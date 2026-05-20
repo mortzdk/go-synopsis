@@ -1,0 +1,39 @@
+# Lessons Learned
+
+This file records technical insights, pitfalls, and patterns discovered during development to prevent regression and improve future implementation speed.
+
+## Go Language & Runtime
+
+### 1. 64-bit Constant Overflows
+- **Problem**: Large hex constants like `0x9E3779B97F4A7C15` (the golden ratio constant) are untyped and can overflow `int64` if not handled correctly.
+- **Lesson**: Use bitwise complement of the negative value (e.g., `^-0x61C8864680B583EB`) or explicit `uint64` casting to represent these constants safely without compilation errors on different architectures.
+
+### 2. Assembly Build Tags
+- **Problem**: Go assembly files (`.s`) are included in all builds by default unless restricted. If a Go fallback file has the same function name, the linker will error with "defined in both Go and assembly".
+- **Lesson**: **ALWAYS** add build tags to the top of `.s` files (e.g., `//go:build amd64 && !nosasm`) if you are providing a pure Go fallback.
+
+### 3. Nil Pointer Dereference in Lazy Init
+- **Problem**: When a struct field (like `rng *rand.Rand`) is initialized in a `New()` function that calls a `Seed()` method, ensure the method handles the case where the field is still nil.
+- **Lesson**: Check for nil and initialize lazily in methods that might be called during the constructor's execution.
+
+## Streaming Algorithms & Hashing
+
+### 4. Independence in Multi-Row Sketches
+- **Problem**: In Tabulation Hashing, ignoring the `data` parameter in `Hash()` caused all rows of a sketch (Count-Min/Count-Median) to use the exact same hash function.
+- **Lesson**: The `data` parameter in the `Uhash` interface exists to provide the unique "random function" instance for that specific row. Ignoring it violates the independence required for $1-\delta$ confidence guarantees.
+
+### 5. Allocation-Free Hot Paths
+- **Problem**: Frequent allocations in `Update` or `Hash` (like `make([]byte, 8)`) significantly degrade performance in streaming contexts.
+- **Lesson**: Use pre-allocated buffers in the struct (e.g., `buf []byte`) or stack-allocated arrays where possible. Pre-serialize hashing parameters during `Init` to avoid repeat work in the `Update` loop.
+
+### 6. Universality Constant (c)
+- **Insight**: The library uses $c$ as the multiplier in the collision bound $P \le c/m$. 
+- **Rule**: Standard $k$-independent families ($k \ge 2$) have $c=1.0$. Heuristic or almost-universal hashes must be carefully evaluated against their specific proofs before assigning this value.
+
+### 7. Sketch Init vs InitFixed for Hierarchical Algorithms
+- **Problem**: Using `InitFixed(hash, base, w, 1)` with depth=1 for intermediate levels fails for Count-Median because its `InitFixed` back-computes delta from depth, and depth=1 always yields delta > 0.5 (rejected by bounds validation).
+- **Lesson**: Use `Init(hash, base, epsilon, delta)` with proper per-level parameters instead. This lets the sketch determine its own width/depth while guaranteeing bounds. For subcritical branching, use `delta_level = alpha/k`.
+
+### 8. Hash State Consistency Across Shared Sketch Instances
+- **Insight**: When multiple `sketch.Sketch` instances share the same `uhash.Uhash`, the hash's `Bins`/`M` must be consistent at call time. Sketches created with the same `epsilon` and `base` compute the same width, so `SetBins`/`SetM` are naturally consistent. No dynamic context switching is needed.
+- **Rule**: If sketches differ only in `delta` (not `epsilon`/`base`), they share the same width. The shared hash state is safe, and explicit `SetBins`/`SetM` calls in Update/Query can be eliminated.

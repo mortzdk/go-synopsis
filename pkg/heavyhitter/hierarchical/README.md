@@ -1,0 +1,79 @@
+# hierarchical
+
+`hierarchical` implements the **Hierarchical Heavy Hitters (HHH)** algorithm. Organised as a dynamic trie (prefix-tree) over the universe of input values, it finds frequently occurring prefixes (or hierarchies) in streaming data, making it ideal for applications like network traffic monitoring (IP address subnets), database query logging, and categorical hierarchy mining.
+
+## Mathematical & Algorithmic Background
+
+In many streaming contexts (e.g., IPv4 addresses), elements are structured hierarchies. An exact leaf-level heavy hitter query might miss frequent patterns if a high volume of traffic is spread across multiple close endpoints. HHH aggregates elements at multiple levels of abstraction.
+
+### Tree Architecture
+For a universe of size $M$ and a user-specified branching factor $k = 2^g$ (where $g$ is the `granularity` in bits per level), the hierarchy is represented as a tree of height:
+$$h = \log_k(M)$$
+
+The algorithm splits prefix frequencies across two storage mechanisms based on a space-efficiency crossover analysis:
+1. **Exact Storage (`top []int64`)**: For early/top-level layers in the trie where the total number of prefixes $k^\ell$ is small, Synopsis maintains exact counts in a linear array.
+2. **Approximate Storage (`tree []sketch.Sketch`)**: For deeper levels where the size $k^\ell$ explodes, Synopsis dynamically swaps linear storage for high-performance streaming sketches (Count-Min or Count-Median sketches) to bound memory.
+
+The crossover point $\ell^*$ is dynamically determined in `Init`:
+$$\ell^* = \max \left\{ \ell \ \middle|\  k^\ell \le \text{Sketch.Space()} \right\}$$
+
+### Traversal and Query Logic
+HHH queries are executed using **Breadth-First Search (BFS)** starting from the root of the tree:
+- Candidates are loaded into a FIFO queue.
+- At each level $\ell$, children are expanded and verified.
+- If the estimated frequency of a prefix $p$ is $\ge \phi \|A\|_1$, it is pursued. If we are at the leaf level ($\ell = h-1$), the item is outputted as a heavy hitter.
+
+---
+
+## Complexity Analysis
+
+Let $h$ be the height of the tree ($\log_k M$), and $d$ be the depth of each sketch in the tree:
+
+| Operation | Time Complexity (Average) | Time Complexity (Worst) | Space Complexity |
+| :--- | :--- | :--- | :--- |
+| **Update** | $O(h \cdot d)$ | $O(h \cdot d)$ | $O(1)$ |
+| **Query (BFS)**| $O(k \cdot |HH| \cdot d)$ | $O(k \cdot M \cdot d)$ | $O(k \cdot |HH|)$ |
+
+---
+
+## Usage Example
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+)
+
+func main() {
+	// Initialize HHH
+	hhh := hierarchical.New()
+
+	// Configure hashing and sketches
+	hash := multiplyshift.New2Uni()
+	sketchFactory := countmin.New
+	fifoFactory := queue.NewFIFO
+
+	// Parameters: phi = 0.1, epsilon = 0.02, delta = 0.01, base = 2.0, universe = 2^32, granularity = 8 bits
+	err := hhh.Init(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.01, 2.0, 4294967296, 8)
+	if err != nil {
+		panic(err)
+	}
+
+	// Update stream values (e.g. IPs parsed as int64)
+	hhh.Update(3232235521, 100) // 192.168.1.1
+	hhh.Update(3232235522, 150) // 192.168.1.2
+	hhh.Update(109051904, 5)    // unrelated IP
+
+	// Get HHH results
+	results := hhh.Query()
+	for _, hh := range results {
+		fmt.Printf("Detected Heavy Hitter Prefix/Value: %d\n", hh)
+	}
+}
+```

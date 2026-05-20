@@ -1,0 +1,88 @@
+# Research Papers and References
+
+This folder contains the original research papers for the algorithms implemented in this project.
+
+## Frequency Estimation (Sketches)
+
+### Count-Min Sketch
+- **Paper**: [An Improved Data Stream Summary: The Count-Min Sketch and its Applications](http://dimacs.rutgers.edu/~graham/pubs/papers/cm-full.pdf)
+- **Authors**: Graham Cormode and S. Muthukrishnan
+- **Year**: 2005
+- **Implementation**: `pkg/sketch/countmin/count_min_sketch.go`
+
+### Count Sketch (Implemented as CountMedianSketch)
+- **Paper**: [Finding frequent items in data streams](https://www.cs.princeton.edu/~moses/papers/frequent.pdf)
+- **Authors**: Moses Charikar, Kevin Chen, and Martin Farach-Colton
+- **Year**: 2002
+- **Implementation**: `pkg/sketch/countmedian/count_median_sketch.go`
+- **Note**: The specific depth formula used in this implementation is derived from Morten Houmøller Nygaard's Master's Thesis (2016).
+
+## Heavy Hitters
+
+### Hierarchical Heavy Hitters
+- **Paper**: [Finding Hierarchical Heavy Hitters in Streaming Data](https://www.vldb.org/conf/2003/papers/S14P01.pdf)
+- **Authors**: Graham Cormode, Flip Korn, S. Muthukrishnan, and Divesh Srivastava
+- **Year**: 2003
+- **Implementation**: `pkg/heavyhitter/hierarchical/hierarchical.go`
+
+### Hierarchical Constant-Min Heavy Hitters
+- **Thesis Reference**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard (Aarhus University, 2016)
+- **Implementation**: `pkg/heavyhitter/hierarchical-constant-min/hierarchical_constant_min.go`
+- **Note**: A variant of Hierarchical Heavy Hitters that uses a constant-sized sketch per level. Originally designed for binary trees ($k = 2$), Synopsis generalizes this algorithm to any branching factor $k \ge 2$ ($granularity \ge 1$) by scaling the counter width $w = \lceil \frac{2k}{\epsilon} \rceil$ and the individual leaf-level verification sketch failure probability $\delta' = \frac{\delta^2 \cdot \phi}{4 k^2}$ to maintain rigorous mathematical guarantees across arbitrary branching factors.
+
+## Universal Hashing
+
+### Carter-Wegman (Universal Hashing)
+- **Paper**: [Universal Classes of Hash Functions](https://dl.acm.org/doi/10.1145/800135.804414)
+- **Authors**: J. Lawrence Carter and Mark N. Wegman
+- **Year**: 1979
+- **Implementation**: `pkg/uhash/carterwegman/carter_wegman.go`
+
+### Multiply-Shift Hashing
+- **Paper**: [A Reliable Randomized Algorithm for the Closest-Pair Problem](https://math.mit.edu/~goemans/18434S06/dietzfelbinger.pdf)
+- **Authors**: Martin Dietzfelbinger, Torben Hagerup, Jyrki Katajainen, and Martti Penttonen
+- **Year**: 1997
+- **Implementation**: `pkg/uhash/multiplyshift/multiply_shift.go`
+
+### Tabulation Hashing
+- **Paper**: [Tabulation-based 5-independent hashing](https://arxiv.org/abs/1011.5200)
+- **Authors**: Mihai Pătrașcu and Mikkel Thorup
+- **Year**: 2011
+- **Implementation**: `pkg/uhash/tabulation/tabulation.go`
+- **Note**: Provides 3-independence and is very fast when tables fit in L1 cache.
+
+### CLHASH
+- **Paper**: [Speeding up universal hashing using carry-less multiplication](https://arxiv.org/abs/1503.03465)
+- **Authors**: Daniel Lemire and Owen Kaser
+- **Year**: 2016
+- **Implementation**: `pkg/uhash/clhash/clhash.go`
+- **Note**: State-of-the-art universal hash using hardware acceleration (CLMUL). Includes pure Go fallback for portability.
+
+### Zobrist Hashing
+- **Paper**: [A New Hashing Method](https://dl.acm.org/doi/10.1145/321592.321596)
+- **Authors**: Albert L. Zobrist
+- **Year**: 1970
+- **Implementation**: `pkg/uhash/zobrist/zobrist.go`
+- **Note**: A form of tabulation hashing using larger (16-bit) chunks. Provides 3-independence.
+
+### Poly1305 / PolyHash
+- **Paper**: [The Poly1305-AES message-authentication code](https://cr.yp.to/mac/poly1305-20050329.pdf)
+- **Authors**: Daniel J. Bernstein
+- **Year**: 2005
+- **Implementation**: `pkg/uhash/poly1305/poly1305.go`
+- **Note**: Strong universal hashing based on polynomial evaluation in a prime field.
+
+### PM+ (Polynomial Multiplication Plus)
+- **Paper**: [Regular and almost universal hashing: an efficient implementation](https://arxiv.org/abs/1707.01452)
+- **Authors**: Daniel Lemire, Dmytro Ivanchykhin, and Sergey Ignatchenko
+- **Year**: 2017
+- **Implementation**: `pkg/uhash/pmplus/pmplus.go`
+- **Note**: Highly optimized for Mersenne prime 2^61-1.
+
+## Theses
+
+### Estimating Frequencies and Finding Heavy Hitters
+- **Authors**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard
+- **Institution**: Aarhus University
+- **Year**: 2016
+- **Note**: This thesis provides the analytical foundation and experimental evaluation for several of the implementations in this repository.

@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Synopsis Quantum Performance Analytics</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-deep: hsl(230, 25%, 7%);
+            --bg-card: hsla(230, 20%, 12%, 0.65);
+            --bg-card-hover: hsla(230, 20%, 16%, 0.85);
+            --border-glow: hsla(230, 20%, 22%, 0.45);
+            --border-glow-active: hsla(180, 100%, 50%, 0.4);
+            --text-primary: hsl(230, 100%, 98%);
+            --text-secondary: hsl(230, 10%, 75%);
+            --text-muted: hsl(230, 10%, 50%);
+            --accent-cyan: hsl(180, 100%, 50%);
+            --accent-emerald: hsl(150, 100%, 50%);
+            --accent-magenta: hsl(330, 100%, 50%);
+            --accent-amber: hsl(40, 100%, 50%);
+            --accent-indigo: hsl(250, 100%, 65%);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-deep);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.6;
+            background-image:
+                radial-gradient(at 0% 0%, hsla(243, 75%, 15%, 0.4) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, hsla(180, 75%, 15%, 0.3) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, hsla(320, 75%, 15%, 0.3) 0px, transparent 50%),
+                linear-gradient(rgba(255, 255, 255, 0.007) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.007) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+        }
+
+         
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-deep);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: hsla(180, 100%, 50%, 0.2);
+            border-radius: 5px;
+            border: 2px solid var(--bg-deep);
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-cyan);
+        }
+
+         
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2.5rem 1.5rem;
+        }
+
+         
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes borderPulse {
+            0%, 100% { border-color: var(--border-glow); }
+            50% { border-color: hsla(180, 100%, 50%, 0.25); }
+        }
+
+        .animate-fade {
+            animation: fadeIn 0.8s ease-out forwards;
+        }
+        .animate-slide {
+            animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            opacity: 0;
+        }
+        .stagger-1 { animation-delay: 0.1s; }
+        .stagger-2 { animation-delay: 0.2s; }
+        .stagger-3 { animation-delay: 0.3s; }
+        .stagger-4 { animation-delay: 0.4s; }
+
+         
+        header {
+            margin-bottom: 3rem;
+            border-bottom: 1px solid var(--border-glow);
+            padding-bottom: 2rem;
+            position: relative;
+        }
+        .logo-area {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+        .brand {
+            display: flex;
+            flex-direction: column;
+        }
+        .brand-pill {
+            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            margin-bottom: 0.5rem;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, var(--text-primary) 30%, hsl(230, 20%, 75%));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .sys-specs {
+            display: flex;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
+        .spec-item {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            padding: 0.5rem 1rem;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .spec-label {
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-size: 0.7rem;
+            letter-spacing: 0.05em;
+        }
+        .spec-value {
+            color: var(--accent-cyan);
+            font-weight: bold;
+        }
+
+         
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+        .card {
+            background: var(--bg-card);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 1.75rem;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: transparent;
+            transition: all 0.4s ease;
+        }
+        .card-cyan::before { background: linear-gradient(90deg, transparent, var(--accent-cyan)); }
+        .card-emerald::before { background: linear-gradient(90deg, transparent, var(--accent-emerald)); }
+        .card-magenta::before { background: linear-gradient(90deg, transparent, var(--accent-magenta)); }
+        .card-amber::before { background: linear-gradient(90deg, transparent, var(--accent-amber)); }
+
+        .card:hover {
+            transform: translateY(-5px);
+            background: var(--bg-card-hover);
+            border-color: hsla(230, 20%, 32%, 0.6);
+            box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+        }
+        .card:hover.card-cyan { border-color: hsla(180, 100%, 50%, 0.2); }
+        .card:hover.card-emerald { border-color: hsla(150, 100%, 50%, 0.2); }
+        .card:hover.card-magenta { border-color: hsla(330, 100%, 50%, 0.2); }
+        .card:hover.card-amber { border-color: hsla(40, 100%, 50%, 0.2); }
+
+        .card-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .card-metric {
+            font-family: 'Space Mono', monospace;
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: var(--text-primary);
+        }
+        .card-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pill-tag {
+            font-size: 0.65rem;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+        .pill-cyan { background: hsla(180, 100%, 50%, 0.1); color: var(--accent-cyan); }
+        .pill-emerald { background: hsla(150, 100%, 50%, 0.1); color: var(--accent-emerald); }
+        .pill-magenta { background: hsla(330, 100%, 50%, 0.1); color: var(--accent-magenta); }
+        .pill-amber { background: hsla(40, 100%, 50%, 0.1); color: var(--accent-amber); }
+
+         
+        .analytics-section {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+            margin-bottom: 3rem;
+        }
+        @media(min-width: 1024px) {
+            .analytics-section {
+                grid-template-columns: 2fr 1fr;
+            }
+        }
+
+        .chart-box {
+            display: flex;
+            flex-direction: column;
+            height: 520px;
+        }
+        .chart-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+        }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        .chart-title-area {
+            display: flex;
+            flex-direction: column;
+        }
+        .chart-title-area h2 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+        .chart-subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+         
+        .tab-bar {
+            display: flex;
+            background: hsla(230, 20%, 8%, 0.6);
+            border: 1px solid var(--border-glow);
+            padding: 0.25rem;
+            border-radius: 8px;
+            gap: 0.25rem;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.4rem 1rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .tab-btn.active {
+            background: var(--bg-deep);
+            color: var(--accent-cyan);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2), inset 0 0 8px rgba(0, 240, 255, 0.1);
+            border: 1px solid hsla(180, 100%, 50%, 0.2);
+        }
+
+         
+        .controls-bar {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+        }
+        .filters-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            align-items: center;
+        }
+        .filter-label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .search-input {
+            background: hsla(230, 20%, 8%, 0.8);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            color: var(--text-primary);
+            padding: 0.5rem 1rem;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.9rem;
+            min-width: 250px;
+            transition: all 0.3s ease;
+        }
+        .search-input:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
+        }
+        .select-input {
+            background: hsla(230, 20%, 8%, 0.8);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            color: var(--text-primary);
+            padding: 0.5rem 1rem;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .select-input:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+        }
+
+         
+        .table-card {
+            padding: 0;
+            overflow: hidden;
+            margin-bottom: 3rem;
+        }
+        .table-scroll {
+            overflow-x: auto;
+            width: 100%;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+        th {
+            background: hsla(230, 20%, 8%, 0.5);
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border-glow);
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.3s ease;
+        }
+        th:hover {
+            background: hsla(230, 20%, 6%, 0.7);
+            color: var(--text-primary);
+        }
+        th.sort-active {
+            color: var(--accent-cyan);
+        }
+        td {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border-glow);
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            transition: background 0.2s ease;
+        }
+        tr:last-child td {
+            border-bottom: none;
+        }
+        tr:hover td {
+            background: hsla(230, 20%, 15%, 0.4);
+            color: var(--text-primary);
+        }
+        .td-name {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .td-mono {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.85rem;
+        }
+        .text-right {
+            text-align: right;
+        }
+
+         
+        .terminal-card {
+            background: hsl(230, 25%, 4%);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 0;
+            overflow: hidden;
+        }
+        .terminal-header {
+            background: hsla(230, 20%, 8%, 0.9);
+            border-bottom: 1px solid var(--border-glow);
+            padding: 0.75rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .terminal-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .dot-red { background: hsl(0, 100%, 60%); }
+        .dot-yellow { background: hsl(45, 100%, 55%); }
+        .dot-green { background: hsl(145, 100%, 50%); }
+        .terminal-title {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+        .terminal-collapse-btn {
+            background: transparent;
+            border: 1px solid var(--border-glow);
+            border-radius: 4px;
+            color: var(--text-secondary);
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+            cursor: pointer;
+            font-family: 'Space Mono', monospace;
+            transition: all 0.3s ease;
+        }
+        .terminal-collapse-btn:hover {
+            color: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+        }
+        .terminal-body {
+            max-height: 400px;
+            overflow-y: auto;
+            padding: 1.5rem;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.8rem;
+            color: hsl(150, 100%, 75%);
+            background-color: #05060b;
+            position: relative;
+        }
+        .terminal-body::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+            background-size: 100% 4px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .terminal-body pre {
+            white-space: pre-wrap;
+            word-break: break-all;
+            margin: 0;
+            position: relative;
+            z-index: 2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container animate-fade">
+        
+        <header>
+            <div class="logo-area">
+                <div class="brand">
+                    <span class="brand-pill">Synopsis Probabilistic Lab</span>
+                    <h1>Quantum Performance Analytics</h1>
+                </div>
+                <div class="sys-specs">
+                    <div class="spec-item">
+                        <span class="spec-label">OS</span>
+                        <span class="spec-value">linux (amd64)</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">CPU</span>
+                        <span class="spec-value" style="color: var(--accent-magenta);">Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz</span>
+                    </div>
+                    <div class="spec-item">
+                        <span class="spec-label">Captured</span>
+                        <span class="spec-value" style="color: var(--accent-emerald);">2026-05-20 15:16:44</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        
+        <div class="summary-grid">
+            <div class="card card-cyan animate-slide stagger-1" id="fastest-hash-card">
+                <div class="card-title">
+                    <span>Fastest Hash Engine</span>
+                    <span class="pill-tag pill-cyan">uhash</span>
+                </div>
+                <div class="card-metric" id="fastest-hash-val">-</div>
+                <div class="card-sub" id="fastest-hash-sub">Scanning benchmarks...</div>
+            </div>
+            
+            <div class="card card-emerald animate-slide stagger-2" id="fastest-sketch-card">
+                <div class="card-title">
+                    <span>Peak Sketch Update</span>
+                    <span class="pill-tag pill-emerald">hot path</span>
+                </div>
+                <div class="card-metric" id="fastest-sketch-val">-</div>
+                <div class="card-sub" id="fastest-sketch-sub">Scanning benchmarks...</div>
+            </div>
+
+            <div class="card card-magenta animate-slide stagger-3" id="max-throughput-card">
+                <div class="card-title">
+                    <span>Highest Query Rate</span>
+                    <span class="pill-tag pill-magenta">latency</span>
+                </div>
+                <div class="card-metric" id="max-throughput-val">-</div>
+                <div class="card-sub" id="max-throughput-sub">Scanning benchmarks...</div>
+            </div>
+
+            <div class="card card-amber animate-slide stagger-4" id="alloc-efficiency-card">
+                <div class="card-title">
+                    <span>Zero Allocation Score</span>
+                    <span class="pill-tag pill-amber">hot-path memory</span>
+                </div>
+                <div class="card-metric" id="alloc-efficiency-val">-</div>
+                <div class="card-sub" id="alloc-efficiency-sub">Allocation optimization check</div>
+            </div>
+        </div>
+
+        
+        <div class="analytics-section">
+            <div class="card chart-box animate-slide stagger-2">
+                <div class="chart-header">
+                    <div class="chart-title-area">
+                        <h2 id="main-chart-title">Universal Hash Throughput</h2>
+                        <span class="chart-subtitle" id="main-chart-subtitle">Operations per second (higher is better)</span>
+                    </div>
+                    <div class="tab-bar">
+                        <button class="tab-btn active" onclick="switchChartTab('hash')">Hash Engines</button>
+                        <button class="tab-btn" onclick="switchChartTab('sketch-ops')">Sketches ns/op</button>
+                        <button class="tab-btn" onclick="switchChartTab('sketch-fixed-dyn')">Fixed vs Dynamic</button>
+                        <button class="tab-btn" onclick="switchChartTab('heavyhitters')">Heavy Hitters</button>
+                        <button class="tab-btn" onclick="switchChartTab('medians')">Median Search</button>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="mainChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card chart-box animate-slide stagger-3">
+                <div class="chart-header">
+                    <div class="chart-title-area">
+                        <h2>Hot Path Allocations</h2>
+                        <span class="chart-subtitle">Bytes and allocs per op</span>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="sideChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        
+        <div class="controls-bar animate-slide stagger-3">
+            <div class="filters-group">
+                <span class="filter-label">Filter Category:</span>
+                <div class="tab-bar">
+                    <button class="tab-btn active" onclick="setCategoryFilter('All', this)">All</button>
+                    <button class="tab-btn" onclick="setCategoryFilter('Sketch', this)">Sketches</button>
+                    <button class="tab-btn" onclick="setCategoryFilter('HeavyHitter', this)">HeavyHitters</button>
+                    <button class="tab-btn" onclick="setCategoryFilter('Hash', this)">Hashes</button>
+                    <button class="tab-btn" onclick="setCategoryFilter('Collection', this)">Collections</button>
+                    <button class="tab-btn" onclick="setCategoryFilter('Median', this)">Medians</button>
+                </div>
+            </div>
+            <div class="filters-group">
+                <select id="modeFilter" class="select-input" onchange="applyFilters()">
+                    <option value="All">All Modes</option>
+                    <option value="Fixed">Fixed-Size Sketches</option>
+                    <option value="Dynamic">Dynamic-Size Sketches</option>
+                    <option value="Standard">Standard / Other</option>
+                </select>
+                <input type="text" id="searchInput" class="search-input" placeholder="Search benchmark names..." oninput="applyFilters()">
+            </div>
+        </div>
+
+        
+        <div class="card table-card animate-slide stagger-4">
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th onclick="handleSort('name')" id="th-name">Benchmark Name</th>
+                            <th onclick="handleSort('iterations')" id="th-iterations" class="text-right">Iterations</th>
+                            <th onclick="handleSort('ns_op')" id="th-ns_op" class="text-right">Speed (ns/op)</th>
+                            <th onclick="handleSort('qps')" id="th-qps" class="text-right">Throughput (ops/sec)</th>
+                            <th onclick="handleSort('bytes_op')" id="th-bytes_op" class="text-right">Bytes/Op</th>
+                            <th onclick="handleSort('allocs_op')" id="th-allocs_op" class="text-right">Allocs/Op</th>
+                        </tr>
+                    </thead>
+                    <tbody id="benchmark-rows">
+                        
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        
+        <div class="card terminal-card animate-slide stagger-4">
+            <div class="terminal-header">
+                <div class="terminal-actions">
+                    <span class="dot dot-red"></span>
+                    <span class="dot dot-yellow"></span>
+                    <span class="dot dot-green"></span>
+                </div>
+                <span class="terminal-title">synopsis_bench_stream.log</span>
+                <button class="terminal-collapse-btn" onclick="toggleTerminal()">[Collapse / Expand]</button>
+            </div>
+            <div class="terminal-body" id="terminal-body">
+                <pre>?   	github.com/mortzdk/go-synopsis/cmd/benchviz	[no test files]
+?   	github.com/mortzdk/go-synopsis/pkg/bitvector	[no test files]
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/bitvector/bytevector	0.005s
+?   	github.com/mortzdk/go-synopsis/pkg/collection	[no test files]
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/collection/list
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkListFIFOPushBack-8       	 8168340	       157.5 ns/op	      56 B/op	       1 allocs/op
+BenchmarkListFIFOPushBackPop-8    	20178939	        50.55 ns/op	      48 B/op	       1 allocs/op
+BenchmarkListLIFOPushBack-8       	 7791675	       170.8 ns/op	      55 B/op	       1 allocs/op
+BenchmarkListLIFOPushFrontPop-8   	21855157	        54.27 ns/op	      48 B/op	       1 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/collection/list	5.001s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/collection/queue
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkQueueFIFOPushBack-8       	12329623	       114.1 ns/op	      51 B/op	       0 allocs/op
+BenchmarkQueueFIFOPushBackPop-8    	161249116	         7.509 ns/op	       0 B/op	       0 allocs/op
+BenchmarkQueueLIFOPushFront-8      	22702149	        86.94 ns/op	      55 B/op	       0 allocs/op
+BenchmarkQueueLIFOPushFrontPop-8   	138205701	         8.610 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/collection/queue	5.887s
+?   	github.com/mortzdk/go-synopsis/pkg/heavyhitter	[no test files]
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkHierarchicalUpdateCW2Uni-8       	 8813917	       138.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalQueryCW2Uni-8        	  978735	      1215 ns/op	     544 B/op	      20 allocs/op
+BenchmarkHierarchicalUpdateMS2Uni-8       	 8330871	       139.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalQueryMS2Uni-8        	  999747	      1852 ns/op	     544 B/op	      20 allocs/op
+BenchmarkHierarchicalUpdateTabulation-8   	 7269888	       152.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalQueryTabulation-8    	  762223	      1390 ns/op	     544 B/op	      20 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical	7.599s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant-min
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkHierarchicalConstantMinUpdateCW2Uni-8       	 2636298	       450.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalConstantMinQueryCW2Uni-8        	 1068850	      1131 ns/op	     528 B/op	      19 allocs/op
+BenchmarkHierarchicalConstantMinUpdateMS2Uni-8       	 4978244	       249.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalConstantMinQueryMS2Uni-8        	  924063	      1147 ns/op	     528 B/op	      19 allocs/op
+BenchmarkHierarchicalConstantMinUpdateTabulation-8   	 2031381	       591.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHierarchicalConstantMinQueryTabulation-8    	 1063666	      1118 ns/op	     528 B/op	      19 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant-min	7.097s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/median
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkMedianSmall-8              	   82303	     14538 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianWirthSmall-8         	   81290	     13543 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianQSSmall-8            	   98187	     11664 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianSortSmall-8          	   20148	     58068 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianRQSSmall-8           	   92176	     13076 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianFloydRivestSmall-8   	   89569	     13142 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianLarge-8              	     811	   1639500 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianWirthLarge-8         	     944	   1273749 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianQSLarge-8            	     960	   1388127 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianSortLarge-8          	      94	  12404950 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianRQSLarge-8           	     908	   1402726 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMedianFloydRivestLarge-8   	    1334	    871110 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/median	55.196s
+?   	github.com/mortzdk/go-synopsis/pkg/sketch	[no test files]
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/sketch/countmedian
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkCountMedianSketchUpdateCW1Uni-8            	  559458	      2159 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateCW1UniP2-8          	 1413025	       852.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateMS1Uni-8            	 1019002	      1162 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateMS2Uni-8            	 1081268	      1120 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateTabulation-8        	  398109	      3108 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateCLHASH-8            	  641456	      1863 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateZobrist-8           	  380306	      3087 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdatePMPlus-8            	  373426	      2720 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdatePoly1305-8          	   31666	     44411 ns/op	   11999 B/op	     299 allocs/op
+BenchmarkCountMedianSketchQueryCW1Uni-8             	  146724	      7216 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryCW1UniP2-8           	  988956	      1224 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryMS1Uni-8             	  490262	      2050 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryMS2Uni-8             	  526658	      2280 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryTabulation-8         	  275306	      4298 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryCLHASH-8             	  572757	      2148 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryZobrist-8            	  328390	      3907 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryPMPlus-8             	  293616	      4042 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryPoly1305-8           	   24412	     46559 ns/op	   11999 B/op	     299 allocs/op
+BenchmarkCountMedianSketchUpdateCW1UniFixed-8       	  388602	      2597 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateCW1UniP2Fixed-8     	 1234345	       967.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateMS1UniFixed-8       	  902053	      1319 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateTabulationFixed-8   	  328216	      3612 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateCLHASHFixed-8       	  479562	      2531 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdateZobristFixed-8      	  148526	      8229 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdatePMPlusFixed-8       	  367509	      3217 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchUpdatePoly1305Fixed-8     	   19580	     57230 ns/op	   15358 B/op	     383 allocs/op
+BenchmarkCountMedianSketchQueryCW1UniFixed-8        	  330706	      3669 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryCW1UniP2Fixed-8      	  993433	      1190 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryMS1UniFixed-8        	  550477	      2166 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryTabulationFixed-8    	  262821	      4584 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryCLHASHFixed-8        	  391506	      2637 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryZobristFixed-8       	  120682	      9840 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryPMPlusFixed-8        	  262191	      4263 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMedianSketchQueryPoly1305Fixed-8      	   18859	     60957 ns/op	   15358 B/op	     383 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/sketch/countmedian	41.566s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/sketch/countmin
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkCountMinSketchUpdateCW1Uni-8            	10993712	       103.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW2Uni-8            	10123324	       101.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW1UniP2-8          	26981157	        46.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW2UniP2-8          	29053046	        42.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateMS1Uni-8            	21054141	        54.81 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateMS2Uni-8            	25819434	        45.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateTabulation-8        	10210861	       107.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCLHASH-8            	11693236	       102.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateZobrist-8           	12505900	        97.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdatePMPlus-8            	 8921912	       124.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdatePoly1305-8          	  553179	      2071 ns/op	     720 B/op	      17 allocs/op
+BenchmarkCountMinSketchQueryCW1Uni-8             	 9305776	       135.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW2Uni-8             	 7565479	       147.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW1UniP2-8           	18735864	        61.40 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW2UniP2-8           	21537354	        56.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryMS1Uni-8             	16840494	        65.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryMS2Uni-8             	18986312	        60.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryTabulation-8         	 9837448	       120.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCLHASH-8             	10846945	       113.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryZobrist-8            	10745623	       112.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryPMPlus-8             	 7826858	       134.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryPoly1305-8           	  475366	      2144 ns/op	     720 B/op	      17 allocs/op
+BenchmarkCountMinSketchUpdateCW1UniFixed-8       	 1000000	      1068 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW2UniFixed-8       	 1000000	      1040 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW1UniP2Fixed-8     	 2236690	       553.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCW2UniP2Fixed-8     	 2178016	       511.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateMS1UniFixed-8       	 1922756	       597.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateMS2UniFixed-8       	 2051020	       574.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateTabulationFixed-8   	  729018	      1738 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateCLHASHFixed-8       	 1041296	      1136 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdateZobristFixed-8      	  697509	      1786 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdatePMPlusFixed-8       	  733820	      1377 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchUpdatePoly1305Fixed-8     	   49324	     22658 ns/op	    7679 B/op	     191 allocs/op
+BenchmarkCountMinSketchQueryCW1UniFixed-8        	  899304	      1275 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW2UniFixed-8        	  770972	      1455 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW1UniP2Fixed-8      	 2042599	       598.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCW2UniP2Fixed-8      	 2314166	       525.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryMS1UniFixed-8        	 1843808	       637.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryMS2UniFixed-8        	 2303266	       537.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryTabulationFixed-8    	  811311	      1447 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryCLHASHFixed-8        	 1109442	      1075 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryZobristFixed-8       	  779635	      1536 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryPMPlusFixed-8        	  800126	      1506 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCountMinSketchQueryPoly1305Fixed-8      	   49146	     23231 ns/op	    7679 B/op	     191 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/sketch/countmin	51.640s
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash	0.003s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkCarterWegman1UniGen-8      	16169943	        74.16 ns/op	      16 B/op	       1 allocs/op
+BenchmarkCarterWegman1UniP2Gen-8    	14170460	        76.72 ns/op	      16 B/op	       1 allocs/op
+BenchmarkCarterWegman2UniGen-8      	28496706	        41.09 ns/op	       8 B/op	       1 allocs/op
+BenchmarkCarterWegman2UniP2Gen-8    	23184832	        44.00 ns/op	       8 B/op	       1 allocs/op
+BenchmarkCarterWegman1UniHash-8     	49653199	        23.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman1UniP2Hash-8   	85689948	        13.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman2UniHash-8     	53521678	        21.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman2UniP2Hash-8   	87236144	        14.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman1UniSign-8     	34300936	        33.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman1UniP2Sign-8   	56815132	        19.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman2UniSign-8     	33570824	        31.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCarterWegman2UniP2Sign-8   	62962052	        19.56 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman	13.793s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/clhash
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkCLHASHGen-8    	24797046	        48.55 ns/op	      16 B/op	       1 allocs/op
+BenchmarkCLHASHHash-8   	49230661	        23.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCLHASHSign-8   	32171604	        34.92 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/clhash	3.491s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkMultiplyShift1UniGen-8    	30740024	        39.06 ns/op	      16 B/op	       1 allocs/op
+BenchmarkMultiplyShift2UniGen-8    	47513350	        24.59 ns/op	       8 B/op	       1 allocs/op
+BenchmarkMultiplyShift1UniHash-8   	81410512	        14.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMultiplyShift2UniHash-8   	85580895	        14.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMultiplyShift1UniSign-8   	59238451	        20.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMultiplyShift2UniSign-8   	58815748	        20.48 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift	7.217s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/pmplus
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkPMPlusGen-8    	28854542	        35.76 ns/op	      16 B/op	       1 allocs/op
+BenchmarkPMPlusHash-8   	42932630	        28.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPMPlusSign-8   	28849138	        40.51 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/pmplus	3.423s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/poly1305
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkPoly1305Gen-8    	20075736	        52.18 ns/op	      16 B/op	       1 allocs/op
+BenchmarkPoly1305Hash-8   	 3121870	       353.5 ns/op	     120 B/op	       3 allocs/op
+BenchmarkPoly1305Sign-8   	 3184771	       370.1 ns/op	     120 B/op	       3 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/poly1305	3.338s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/tabulation
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkTabulationGen-8    	   42142	     28769 ns/op	   16384 B/op	       1 allocs/op
+BenchmarkTabulationHash-8   	45212810	        24.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkTabulationSign-8   	32770792	        34.79 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/tabulation	3.456s
+goos: linux
+goarch: amd64
+pkg: github.com/mortzdk/go-synopsis/pkg/uhash/zobrist
+cpu: Intel(R) Core(TM) i7-6820HQ CPU @ 2.70GHz
+BenchmarkZobristGen-8    	     313	   3891352 ns/op	 2097209 B/op	       1 allocs/op
+BenchmarkZobristHash-8   	40724718	        24.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkZobristSign-8   	31922755	        36.40 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mortzdk/go-synopsis/pkg/uhash/zobrist	3.440s</pre>
+            </div>
+        </div>
+    </div>
+
+    
+    <script>
+        const BENCHMARK_DATA = JSON.parse('[{\u0022name\u0022:\u0022BenchmarkListFIFOPushBack-8\u0022,\u0022iterations\u0022:8168340,\u0022ns_op\u0022:157.5,\u0022bytes_op\u0022:56,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022List\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022FIFOPushBack\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:6349206.349206349},{\u0022name\u0022:\u0022BenchmarkListFIFOPushBackPop-8\u0022,\u0022iterations\u0022:20178939,\u0022ns_op\u0022:50.55,\u0022bytes_op\u0022:48,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022List\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022FIFOPushBackPop\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:19782393.669634026},{\u0022name\u0022:\u0022BenchmarkListLIFOPushBack-8\u0022,\u0022iterations\u0022:7791675,\u0022ns_op\u0022:170.8,\u0022bytes_op\u0022:55,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022List\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022LIFOPushBack\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:5854800.93676815},{\u0022name\u0022:\u0022BenchmarkListLIFOPushFrontPop-8\u0022,\u0022iterations\u0022:21855157,\u0022ns_op\u0022:54.27,\u0022bytes_op\u0022:48,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022List\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022LIFOPushFrontPop\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:18426386.585590564},{\u0022name\u0022:\u0022BenchmarkQueueFIFOPushBack-8\u0022,\u0022iterations\u0022:12329623,\u0022ns_op\u0022:114.1,\u0022bytes_op\u0022:51,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022Queue\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022FIFOPushBack\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:8764241.893076248},{\u0022name\u0022:\u0022BenchmarkQueueFIFOPushBackPop-8\u0022,\u0022iterations\u0022:161249116,\u0022ns_op\u0022:7.509,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022Queue\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022FIFOPushBackPop\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:133173525.10320948},{\u0022name\u0022:\u0022BenchmarkQueueLIFOPushFront-8\u0022,\u0022iterations\u0022:22702149,\u0022ns_op\u0022:86.94,\u0022bytes_op\u0022:55,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022Queue\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022LIFOPushFront\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:11502185.415228894},{\u0022name\u0022:\u0022BenchmarkQueueLIFOPushFrontPop-8\u0022,\u0022iterations\u0022:138205701,\u0022ns_op\u0022:8.61,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Collection\u0022,\u0022type\u0022:\u0022Queue\u0022,\u0022algorithm\u0022:\u0022Slice\/Struct\u0022,\u0022operation\u0022:\u0022LIFOPushFrontPop\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:116144018.58304298},{\u0022name\u0022:\u0022BenchmarkHierarchicalUpdateCW2Uni-8\u0022,\u0022iterations\u0022:8813917,\u0022ns_op\u0022:138.7,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:7209805.335255949},{\u0022name\u0022:\u0022BenchmarkHierarchicalQueryCW2Uni-8\u0022,\u0022iterations\u0022:978735,\u0022ns_op\u0022:1215,\u0022bytes_op\u0022:544,\u0022allocs_op\u0022:20,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:823045.267489712},{\u0022name\u0022:\u0022BenchmarkHierarchicalUpdateMS2Uni-8\u0022,\u0022iterations\u0022:8330871,\u0022ns_op\u0022:139.3,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:7178750.897343862},{\u0022name\u0022:\u0022BenchmarkHierarchicalQueryMS2Uni-8\u0022,\u0022iterations\u0022:999747,\u0022ns_op\u0022:1852,\u0022bytes_op\u0022:544,\u0022allocs_op\u0022:20,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:539956.8034557236},{\u0022name\u0022:\u0022BenchmarkHierarchicalUpdateTabulation-8\u0022,\u0022iterations\u0022:7269888,\u0022ns_op\u0022:152,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:6578947.368421053},{\u0022name\u0022:\u0022BenchmarkHierarchicalQueryTabulation-8\u0022,\u0022iterations\u0022:762223,\u0022ns_op\u0022:1390,\u0022bytes_op\u0022:544,\u0022allocs_op\u0022:20,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022Hierarchical\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:719424.4604316547},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinUpdateCW2Uni-8\u0022,\u0022iterations\u0022:2636298,\u0022ns_op\u0022:450.2,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:2221235.006663705},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinQueryCW2Uni-8\u0022,\u0022iterations\u0022:1068850,\u0022ns_op\u0022:1131,\u0022bytes_op\u0022:528,\u0022allocs_op\u0022:19,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:884173.2979664014},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinUpdateMS2Uni-8\u0022,\u0022iterations\u0022:4978244,\u0022ns_op\u0022:249.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:4009623.09542903},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinQueryMS2Uni-8\u0022,\u0022iterations\u0022:924063,\u0022ns_op\u0022:1147,\u0022bytes_op\u0022:528,\u0022allocs_op\u0022:19,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:871839.5815170009},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinUpdateTabulation-8\u0022,\u0022iterations\u0022:2031381,\u0022ns_op\u0022:591,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:1692047.377326565},{\u0022name\u0022:\u0022BenchmarkHierarchicalConstantMinQueryTabulation-8\u0022,\u0022iterations\u0022:1063666,\u0022ns_op\u0022:1118,\u0022bytes_op\u0022:528,\u0022allocs_op\u0022:19,\u0022category\u0022:\u0022HeavyHitter\u0022,\u0022type\u0022:\u0022HierarchicalConstantMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:894454.3828264759},{\u0022name\u0022:\u0022BenchmarkMedianSmall-8\u0022,\u0022iterations\u0022:82303,\u0022ns_op\u0022:14538,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Pivot-Standard\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:68785.25244187647},{\u0022name\u0022:\u0022BenchmarkMedianWirthSmall-8\u0022,\u0022iterations\u0022:81290,\u0022ns_op\u0022:13543,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Wirth\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:73838.88355608063},{\u0022name\u0022:\u0022BenchmarkMedianQSSmall-8\u0022,\u0022iterations\u0022:98187,\u0022ns_op\u0022:11664,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022QS\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:85733.88203017833},{\u0022name\u0022:\u0022BenchmarkMedianSortSmall-8\u0022,\u0022iterations\u0022:20148,\u0022ns_op\u0022:58068,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Sort\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:17221.18895088517},{\u0022name\u0022:\u0022BenchmarkMedianRQSSmall-8\u0022,\u0022iterations\u0022:92176,\u0022ns_op\u0022:13076,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022RQS\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:76475.98654022637},{\u0022name\u0022:\u0022BenchmarkMedianFloydRivestSmall-8\u0022,\u0022iterations\u0022:89569,\u0022ns_op\u0022:13142,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022FloydRivest\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Small Input\u0022,\u0022qps\u0022:76091.91903819815},{\u0022name\u0022:\u0022BenchmarkMedianLarge-8\u0022,\u0022iterations\u0022:811,\u0022ns_op\u0022:1639500,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Pivot-Standard\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:609.942055504727},{\u0022name\u0022:\u0022BenchmarkMedianWirthLarge-8\u0022,\u0022iterations\u0022:944,\u0022ns_op\u0022:1273749,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Wirth\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:785.0840314693083},{\u0022name\u0022:\u0022BenchmarkMedianQSLarge-8\u0022,\u0022iterations\u0022:960,\u0022ns_op\u0022:1388127,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022QS\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:720.3951799799298},{\u0022name\u0022:\u0022BenchmarkMedianSortLarge-8\u0022,\u0022iterations\u0022:94,\u0022ns_op\u0022:12404950,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022Sort\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:80.61298110834788},{\u0022name\u0022:\u0022BenchmarkMedianRQSLarge-8\u0022,\u0022iterations\u0022:908,\u0022ns_op\u0022:1402726,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022RQS\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:712.8976008144142},{\u0022name\u0022:\u0022BenchmarkMedianFloydRivestLarge-8\u0022,\u0022iterations\u0022:1334,\u0022ns_op\u0022:871110,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Median\u0022,\u0022type\u0022:\u0022Median\u0022,\u0022algorithm\u0022:\u0022FloydRivest\u0022,\u0022operation\u0022:\u0022Find\u0022,\u0022mode\u0022:\u0022Large Input\u0022,\u0022qps\u0022:1147.9606479089896},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCW1Uni-8\u0022,\u0022iterations\u0022:559458,\u0022ns_op\u0022:2159,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:463177.3969430292},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCW1UniP2-8\u0022,\u0022iterations\u0022:1413025,\u0022ns_op\u0022:852,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:1173708.9201877934},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateMS1Uni-8\u0022,\u0022iterations\u0022:1019002,\u0022ns_op\u0022:1162,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:860585.1979345955},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateMS2Uni-8\u0022,\u0022iterations\u0022:1081268,\u0022ns_op\u0022:1120,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:892857.1428571428},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateTabulation-8\u0022,\u0022iterations\u0022:398109,\u0022ns_op\u0022:3108,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:321750.3217503218},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCLHASH-8\u0022,\u0022iterations\u0022:641456,\u0022ns_op\u0022:1863,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:536768.6527106817},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateZobrist-8\u0022,\u0022iterations\u0022:380306,\u0022ns_op\u0022:3087,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:323939.0994493035},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdatePMPlus-8\u0022,\u0022iterations\u0022:373426,\u0022ns_op\u0022:2720,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:367647.0588235294},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdatePoly1305-8\u0022,\u0022iterations\u0022:31666,\u0022ns_op\u0022:44411,\u0022bytes_op\u0022:11999,\u0022allocs_op\u0022:299,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:22516.944000360272},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCW1Uni-8\u0022,\u0022iterations\u0022:146724,\u0022ns_op\u0022:7216,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:138580.9312638581},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCW1UniP2-8\u0022,\u0022iterations\u0022:988956,\u0022ns_op\u0022:1224,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:816993.4640522876},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryMS1Uni-8\u0022,\u0022iterations\u0022:490262,\u0022ns_op\u0022:2050,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:487804.8780487805},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryMS2Uni-8\u0022,\u0022iterations\u0022:526658,\u0022ns_op\u0022:2280,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:438596.49122807017},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryTabulation-8\u0022,\u0022iterations\u0022:275306,\u0022ns_op\u0022:4298,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:232666.35644485807},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCLHASH-8\u0022,\u0022iterations\u0022:572757,\u0022ns_op\u0022:2148,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:465549.34823091247},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryZobrist-8\u0022,\u0022iterations\u0022:328390,\u0022ns_op\u0022:3907,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:255950.8574353724},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryPMPlus-8\u0022,\u0022iterations\u0022:293616,\u0022ns_op\u0022:4042,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:247402.27610094013},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryPoly1305-8\u0022,\u0022iterations\u0022:24412,\u0022ns_op\u0022:46559,\u0022bytes_op\u0022:11999,\u0022allocs_op\u0022:299,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:21478.124530166027},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCW1UniFixed-8\u0022,\u0022iterations\u0022:388602,\u0022ns_op\u0022:2597,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:385059.6842510589},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCW1UniP2Fixed-8\u0022,\u0022iterations\u0022:1234345,\u0022ns_op\u0022:967.6,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1033484.9111202976},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateMS1UniFixed-8\u0022,\u0022iterations\u0022:902053,\u0022ns_op\u0022:1319,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:758150.113722517},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateTabulationFixed-8\u0022,\u0022iterations\u0022:328216,\u0022ns_op\u0022:3612,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:276854.9280177187},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateCLHASHFixed-8\u0022,\u0022iterations\u0022:479562,\u0022ns_op\u0022:2531,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:395100.75069142634},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdateZobristFixed-8\u0022,\u0022iterations\u0022:148526,\u0022ns_op\u0022:8229,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:121521.44853566654},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdatePMPlusFixed-8\u0022,\u0022iterations\u0022:367509,\u0022ns_op\u0022:3217,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:310848.6167236556},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchUpdatePoly1305Fixed-8\u0022,\u0022iterations\u0022:19580,\u0022ns_op\u0022:57230,\u0022bytes_op\u0022:15358,\u0022allocs_op\u0022:383,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:17473.35313646689},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCW1UniFixed-8\u0022,\u0022iterations\u0022:330706,\u0022ns_op\u0022:3669,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:272553.8293813028},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCW1UniP2Fixed-8\u0022,\u0022iterations\u0022:993433,\u0022ns_op\u0022:1190,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:840336.1344537815},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryMS1UniFixed-8\u0022,\u0022iterations\u0022:550477,\u0022ns_op\u0022:2166,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:461680.51708217914},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryTabulationFixed-8\u0022,\u0022iterations\u0022:262821,\u0022ns_op\u0022:4584,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:218150.0872600349},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryCLHASHFixed-8\u0022,\u0022iterations\u0022:391506,\u0022ns_op\u0022:2637,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:379218.80925293895},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryZobristFixed-8\u0022,\u0022iterations\u0022:120682,\u0022ns_op\u0022:9840,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:101626.0162601626},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryPMPlusFixed-8\u0022,\u0022iterations\u0022:262191,\u0022ns_op\u0022:4263,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:234576.5892563922},{\u0022name\u0022:\u0022BenchmarkCountMedianSketchQueryPoly1305Fixed-8\u0022,\u0022iterations\u0022:18859,\u0022ns_op\u0022:60957,\u0022bytes_op\u0022:15358,\u0022allocs_op\u0022:383,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMedian\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:16405.006808077826},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW1Uni-8\u0022,\u0022iterations\u0022:10993712,\u0022ns_op\u0022:103.2,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:9689922.480620155},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW2Uni-8\u0022,\u0022iterations\u0022:10123324,\u0022ns_op\u0022:101.9,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:9813542.688910697},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW1UniP2-8\u0022,\u0022iterations\u0022:26981157,\u0022ns_op\u0022:46.25,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:21621621.62162162},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW2UniP2-8\u0022,\u0022iterations\u0022:29053046,\u0022ns_op\u0022:42.57,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:23490721.16513977},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateMS1Uni-8\u0022,\u0022iterations\u0022:21054141,\u0022ns_op\u0022:54.81,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:18244845.831052728},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateMS2Uni-8\u0022,\u0022iterations\u0022:25819434,\u0022ns_op\u0022:45.12,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:22163120.567375887},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateTabulation-8\u0022,\u0022iterations\u0022:10210861,\u0022ns_op\u0022:107.5,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:9302325.581395349},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCLHASH-8\u0022,\u0022iterations\u0022:11693236,\u0022ns_op\u0022:102.1,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:9794319.294809012},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateZobrist-8\u0022,\u0022iterations\u0022:12505900,\u0022ns_op\u0022:97.14,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:10294420.424130121},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdatePMPlus-8\u0022,\u0022iterations\u0022:8921912,\u0022ns_op\u0022:124.6,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:8025682.182985554},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdatePoly1305-8\u0022,\u0022iterations\u0022:553179,\u0022ns_op\u0022:2071,\u0022bytes_op\u0022:720,\u0022allocs_op\u0022:17,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:482858.5224529213},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW1Uni-8\u0022,\u0022iterations\u0022:9305776,\u0022ns_op\u0022:135.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:7385524.372230428},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW2Uni-8\u0022,\u0022iterations\u0022:7565479,\u0022ns_op\u0022:147.1,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:6798096.532970768},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW1UniP2-8\u0022,\u0022iterations\u0022:18735864,\u0022ns_op\u0022:61.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:16286644.951140065},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW2UniP2-8\u0022,\u0022iterations\u0022:21537354,\u0022ns_op\u0022:56.27,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:17771459.036786918},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryMS1Uni-8\u0022,\u0022iterations\u0022:16840494,\u0022ns_op\u0022:65.04,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:15375153.751537513},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryMS2Uni-8\u0022,\u0022iterations\u0022:18986312,\u0022ns_op\u0022:60.56,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:16512549.537648613},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryTabulation-8\u0022,\u0022iterations\u0022:9837448,\u0022ns_op\u0022:120.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:8305647.8405315615},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCLHASH-8\u0022,\u0022iterations\u0022:10846945,\u0022ns_op\u0022:113.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:8818342.151675485},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryZobrist-8\u0022,\u0022iterations\u0022:10745623,\u0022ns_op\u0022:112.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:8896797.15302491},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryPMPlus-8\u0022,\u0022iterations\u0022:7826858,\u0022ns_op\u0022:134.8,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:7418397.626112759},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryPoly1305-8\u0022,\u0022iterations\u0022:475366,\u0022ns_op\u0022:2144,\u0022bytes_op\u0022:720,\u0022allocs_op\u0022:17,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:466417.9104477612},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW1UniFixed-8\u0022,\u0022iterations\u0022:1000000,\u0022ns_op\u0022:1068,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:936329.5880149812},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW2UniFixed-8\u0022,\u0022iterations\u0022:1000000,\u0022ns_op\u0022:1040,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:961538.4615384615},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW1UniP2Fixed-8\u0022,\u0022iterations\u0022:2236690,\u0022ns_op\u0022:553.9,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1805380.0324968407},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCW2UniP2Fixed-8\u0022,\u0022iterations\u0022:2178016,\u0022ns_op\u0022:511.7,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2UniP2\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1954270.0801250734},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateMS1UniFixed-8\u0022,\u0022iterations\u0022:1922756,\u0022ns_op\u0022:597.1,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1674761.3465081225},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateMS2UniFixed-8\u0022,\u0022iterations\u0022:2051020,\u0022ns_op\u0022:574.6,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1740341.1068569438},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateTabulationFixed-8\u0022,\u0022iterations\u0022:729018,\u0022ns_op\u0022:1738,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:575373.993095512},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateCLHASHFixed-8\u0022,\u0022iterations\u0022:1041296,\u0022ns_op\u0022:1136,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:880281.690140845},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdateZobristFixed-8\u0022,\u0022iterations\u0022:697509,\u0022ns_op\u0022:1786,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:559910.4143337066},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdatePMPlusFixed-8\u0022,\u0022iterations\u0022:733820,\u0022ns_op\u0022:1377,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:726216.4124909223},{\u0022name\u0022:\u0022BenchmarkCountMinSketchUpdatePoly1305Fixed-8\u0022,\u0022iterations\u0022:49324,\u0022ns_op\u0022:22658,\u0022bytes_op\u0022:7679,\u0022allocs_op\u0022:191,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Update\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:44134.52202312649},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW1UniFixed-8\u0022,\u0022iterations\u0022:899304,\u0022ns_op\u0022:1275,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:784313.725490196},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW2UniFixed-8\u0022,\u0022iterations\u0022:770972,\u0022ns_op\u0022:1455,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:687285.2233676976},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW1UniP2Fixed-8\u0022,\u0022iterations\u0022:2042599,\u0022ns_op\u0022:598.3,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW1UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1671402.3065351832},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCW2UniP2Fixed-8\u0022,\u0022iterations\u0022:2314166,\u0022ns_op\u0022:525.5,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CW2UniP2\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1902949.5718363463},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryMS1UniFixed-8\u0022,\u0022iterations\u0022:1843808,\u0022ns_op\u0022:637.1,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS1Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1569612.3057604772},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryMS2UniFixed-8\u0022,\u0022iterations\u0022:2303266,\u0022ns_op\u0022:537.6,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022MS2Uni\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:1860119.0476190476},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryTabulationFixed-8\u0022,\u0022iterations\u0022:811311,\u0022ns_op\u0022:1447,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:691085.003455425},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryCLHASHFixed-8\u0022,\u0022iterations\u0022:1109442,\u0022ns_op\u0022:1075,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:930232.5581395349},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryZobristFixed-8\u0022,\u0022iterations\u0022:779635,\u0022ns_op\u0022:1536,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:651041.6666666666},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryPMPlusFixed-8\u0022,\u0022iterations\u0022:800126,\u0022ns_op\u0022:1506,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:664010.6241699867},{\u0022name\u0022:\u0022BenchmarkCountMinSketchQueryPoly1305Fixed-8\u0022,\u0022iterations\u0022:49146,\u0022ns_op\u0022:23231,\u0022bytes_op\u0022:7679,\u0022allocs_op\u0022:191,\u0022category\u0022:\u0022Sketch\u0022,\u0022type\u0022:\u0022CountMin\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Query\u0022,\u0022mode\u0022:\u0022Fixed\u0022,\u0022qps\u0022:43045.93000731781},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniGen-8\u0022,\u0022iterations\u0022:16169943,\u0022ns_op\u0022:74.16,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman1Uni\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:13484358.14455232},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniP2Gen-8\u0022,\u0022iterations\u0022:14170460,\u0022ns_op\u0022:76.72,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman1UniP2\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:13034410.844629822},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniGen-8\u0022,\u0022iterations\u0022:28496706,\u0022ns_op\u0022:41.09,\u0022bytes_op\u0022:8,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman2Uni\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:24336821.61109759},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniP2Gen-8\u0022,\u0022iterations\u0022:23184832,\u0022ns_op\u0022:44,\u0022bytes_op\u0022:8,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman2UniP2\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:22727272.727272727},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniHash-8\u0022,\u0022iterations\u0022:49653199,\u0022ns_op\u0022:23.2,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman1Uni\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:43103448.27586207},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniP2Hash-8\u0022,\u0022iterations\u0022:85689948,\u0022ns_op\u0022:13.92,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman1UniP2\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:71839080.45977011},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniHash-8\u0022,\u0022iterations\u0022:53521678,\u0022ns_op\u0022:21.98,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman2Uni\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:45495905.36851683},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniP2Hash-8\u0022,\u0022iterations\u0022:87236144,\u0022ns_op\u0022:14.12,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman2UniP2\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:70821529.7450425},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniSign-8\u0022,\u0022iterations\u0022:34300936,\u0022ns_op\u0022:33.6,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman1Uni\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:29761904.76190476},{\u0022name\u0022:\u0022BenchmarkCarterWegman1UniP2Sign-8\u0022,\u0022iterations\u0022:56815132,\u0022ns_op\u0022:19.32,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman1UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman1UniP2\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:51759834.36853002},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniSign-8\u0022,\u0022iterations\u0022:33570824,\u0022ns_op\u0022:31.78,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2Uni\u0022,\u0022algorithm\u0022:\u0022CarterWegman2Uni\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:31466331.02580239},{\u0022name\u0022:\u0022BenchmarkCarterWegman2UniP2Sign-8\u0022,\u0022iterations\u0022:62962052,\u0022ns_op\u0022:19.56,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CarterWegman2UniP2\u0022,\u0022algorithm\u0022:\u0022CarterWegman2UniP2\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:51124744.376278125},{\u0022name\u0022:\u0022BenchmarkCLHASHGen-8\u0022,\u0022iterations\u0022:24797046,\u0022ns_op\u0022:48.55,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CLHASH\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:20597322.34809475},{\u0022name\u0022:\u0022BenchmarkCLHASHHash-8\u0022,\u0022iterations\u0022:49230661,\u0022ns_op\u0022:23.27,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CLHASH\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:42973785.990545765},{\u0022name\u0022:\u0022BenchmarkCLHASHSign-8\u0022,\u0022iterations\u0022:32171604,\u0022ns_op\u0022:34.92,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022CLHASH\u0022,\u0022algorithm\u0022:\u0022CLHASH\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:28636884.306987397},{\u0022name\u0022:\u0022BenchmarkMultiplyShift1UniGen-8\u0022,\u0022iterations\u0022:30740024,\u0022ns_op\u0022:39.06,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift1Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift1Uni\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:25601638.50486431},{\u0022name\u0022:\u0022BenchmarkMultiplyShift2UniGen-8\u0022,\u0022iterations\u0022:47513350,\u0022ns_op\u0022:24.59,\u0022bytes_op\u0022:8,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift2Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift2Uni\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:40666937.7795852},{\u0022name\u0022:\u0022BenchmarkMultiplyShift1UniHash-8\u0022,\u0022iterations\u0022:81410512,\u0022ns_op\u0022:14.61,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift1Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift1Uni\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:68446269.67830254},{\u0022name\u0022:\u0022BenchmarkMultiplyShift2UniHash-8\u0022,\u0022iterations\u0022:85580895,\u0022ns_op\u0022:14.22,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift2Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift2Uni\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:70323488.04500704},{\u0022name\u0022:\u0022BenchmarkMultiplyShift1UniSign-8\u0022,\u0022iterations\u0022:59238451,\u0022ns_op\u0022:20.63,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift1Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift1Uni\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:48473097.43092584},{\u0022name\u0022:\u0022BenchmarkMultiplyShift2UniSign-8\u0022,\u0022iterations\u0022:58815748,\u0022ns_op\u0022:20.48,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022MultiplyShift2Uni\u0022,\u0022algorithm\u0022:\u0022MultiplyShift2Uni\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:48828125},{\u0022name\u0022:\u0022BenchmarkPMPlusGen-8\u0022,\u0022iterations\u0022:28854542,\u0022ns_op\u0022:35.76,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022PMPlus\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:27964205.81655481},{\u0022name\u0022:\u0022BenchmarkPMPlusHash-8\u0022,\u0022iterations\u0022:42932630,\u0022ns_op\u0022:28.3,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022PMPlus\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:35335689.0459364},{\u0022name\u0022:\u0022BenchmarkPMPlusSign-8\u0022,\u0022iterations\u0022:28849138,\u0022ns_op\u0022:40.51,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022PMPlus\u0022,\u0022algorithm\u0022:\u0022PMPlus\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:24685262.898049865},{\u0022name\u0022:\u0022BenchmarkPoly1305Gen-8\u0022,\u0022iterations\u0022:20075736,\u0022ns_op\u0022:52.18,\u0022bytes_op\u0022:16,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Poly1305\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:19164430.816404752},{\u0022name\u0022:\u0022BenchmarkPoly1305Hash-8\u0022,\u0022iterations\u0022:3121870,\u0022ns_op\u0022:353.5,\u0022bytes_op\u0022:120,\u0022allocs_op\u0022:3,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Poly1305\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:2828854.3140028287},{\u0022name\u0022:\u0022BenchmarkPoly1305Sign-8\u0022,\u0022iterations\u0022:3184771,\u0022ns_op\u0022:370.1,\u0022bytes_op\u0022:120,\u0022allocs_op\u0022:3,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Poly1305\u0022,\u0022algorithm\u0022:\u0022Poly1305\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:2701972.439881113},{\u0022name\u0022:\u0022BenchmarkTabulationGen-8\u0022,\u0022iterations\u0022:42142,\u0022ns_op\u0022:28769,\u0022bytes_op\u0022:16384,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Tabulation\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:34759.637109388575},{\u0022name\u0022:\u0022BenchmarkTabulationHash-8\u0022,\u0022iterations\u0022:45212810,\u0022ns_op\u0022:24.24,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Tabulation\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:41254125.412541255},{\u0022name\u0022:\u0022BenchmarkTabulationSign-8\u0022,\u0022iterations\u0022:32770792,\u0022ns_op\u0022:34.79,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Tabulation\u0022,\u0022algorithm\u0022:\u0022Tabulation\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:28743891.92296637},{\u0022name\u0022:\u0022BenchmarkZobristGen-8\u0022,\u0022iterations\u0022:313,\u0022ns_op\u0022:3891352,\u0022bytes_op\u0022:2097209,\u0022allocs_op\u0022:1,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Zobrist\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Gen\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:256.98009329405306},{\u0022name\u0022:\u0022BenchmarkZobristHash-8\u0022,\u0022iterations\u0022:40724718,\u0022ns_op\u0022:24.66,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Zobrist\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Hash\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:40551500.405515},{\u0022name\u0022:\u0022BenchmarkZobristSign-8\u0022,\u0022iterations\u0022:31922755,\u0022ns_op\u0022:36.4,\u0022bytes_op\u0022:0,\u0022allocs_op\u0022:0,\u0022category\u0022:\u0022Hash\u0022,\u0022type\u0022:\u0022Zobrist\u0022,\u0022algorithm\u0022:\u0022Zobrist\u0022,\u0022operation\u0022:\u0022Sign\u0022,\u0022mode\u0022:\u0022Standard\u0022,\u0022qps\u0022:27472527.472527474}]');
+        
+        let filteredData = [...BENCHMARK_DATA];
+        let currentCategory = 'All';
+        let currentSortColumn = 'qps';
+        let currentSortDirection = 'desc';
+        let mainChartInstance = null;
+        let sideChartInstance = null;
+
+        
+        const chartColors = {
+            cyan: 'rgba(0, 240, 255, 0.85)',
+            cyanFill: 'rgba(0, 240, 255, 0.08)',
+            emerald: 'rgba(0, 255, 136, 0.85)',
+            emeraldFill: 'rgba(0, 255, 136, 0.08)',
+            magenta: 'rgba(255, 0, 127, 0.85)',
+            magentaFill: 'rgba(255, 0, 127, 0.08)',
+            amber: 'rgba(255, 170, 0, 0.85)',
+            amberFill: 'rgba(255, 170, 0, 0.08)',
+            indigo: 'rgba(99, 102, 241, 0.85)',
+            indigoFill: 'rgba(99, 102, 241, 0.08)',
+            grid: 'rgba(255, 255, 255, 0.035)',
+            tick: '#8e96aa'
+        };
+
+        window.onload = function() {
+            computeDashboardMetrics();
+            applyFilters();
+            renderMainChart('hash');
+            renderSideChart();
+        };
+
+        function computeDashboardMetrics() {
+            
+            const hashes = BENCHMARK_DATA.filter(r => r.category === 'Hash' && r.operation === 'Hash');
+            if (hashes.length > 0) {
+                const fastest = hashes.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, hashes[0]);
+                document.getElementById('fastest-hash-val').innerText = (fastest.qps / 1e6).toFixed(1) + 'M';
+                document.getElementById('fastest-hash-sub').innerText = fastest.algorithm + ' (' + fastest.ns_op.toFixed(1) + ' ns/op)';
+            }
+
+            
+            const sketchUpdates = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Update');
+            if (sketchUpdates.length > 0) {
+                const fastest = sketchUpdates.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, sketchUpdates[0]);
+                document.getElementById('fastest-sketch-val').innerText = (fastest.qps / 1e6).toFixed(2) + 'M';
+                document.getElementById('fastest-sketch-sub').innerText = fastest.type + ' + ' + fastest.algorithm + ' (' + fastest.mode + ')';
+            }
+
+            
+            const sketchQueries = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Query');
+            if (sketchQueries.length > 0) {
+                const fastest = sketchQueries.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, sketchQueries[0]);
+                document.getElementById('max-throughput-val').innerText = (fastest.qps / 1e6).toFixed(2) + 'M';
+                document.getElementById('max-throughput-sub').innerText = fastest.type + ' + ' + fastest.algorithm + ' (' + fastest.mode + ')';
+            }
+
+            
+            const sketchAndHashAll = BENCHMARK_DATA.filter(r => r.category === 'Sketch' || r.category === 'Hash');
+            const zeroAllocList = sketchAndHashAll.filter(r => r.allocs_op === 0);
+            const efficiency = sketchAndHashAll.length > 0 ? (zeroAllocList.length / sketchAndHashAll.length) * 100 : 100.0;
+            document.getElementById('alloc-efficiency-val').innerText = efficiency.toFixed(0) + '%';
+            document.getElementById('alloc-efficiency-sub').innerText = zeroAllocList.length + ' / ' + sketchAndHashAll.length + ' allocation-free paths';
+        }
+
+        function setCategoryFilter(category, btn) {
+            currentCategory = category;
+            
+            
+            const btns = btn.parentNode.querySelectorAll('.tab-btn');
+            btns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            const modeVal = document.getElementById('modeFilter').value;
+
+            filteredData = BENCHMARK_DATA.filter(r => {
+                const matchesSearch = r.name.toLowerCase().includes(searchVal) || 
+                                     r.algorithm.toLowerCase().includes(searchVal) ||
+                                     r.type.toLowerCase().includes(searchVal);
+                
+                const matchesCategory = currentCategory === 'All' || r.category === currentCategory;
+                
+                const matchesMode = modeVal === 'All' || r.mode === modeVal;
+
+                return matchesSearch && matchesCategory && matchesMode;
+            });
+
+            sortData();
+            renderTable();
+        }
+
+        function handleSort(column) {
+            if (currentSortColumn === column) {
+                currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSortColumn = column;
+                currentSortDirection = 'desc';
+            }
+
+            
+            const thIds = ['th-name', 'th-iterations', 'th-ns_op', 'th-qps', 'th-bytes_op', 'th-allocs_op'];
+            thIds.forEach(id => {
+                const el = document.getElementById(id);
+                el.classList.remove('sort-active');
+                if (el.innerText.includes(' ▲') || el.innerText.includes(' ▼')) {
+                    el.innerText = el.innerText.replace(' ▲', '').replace(' ▼', '');
+                }
+            });
+
+            const activeTh = document.getElementById('th-' + column);
+            activeTh.classList.add('sort-active');
+            activeTh.innerText += currentSortDirection === 'asc' ? ' ▲' : ' ▼';
+
+            sortData();
+            renderTable();
+        }
+
+        function sortData() {
+            filteredData.sort((a, b) => {
+                let valA = a[currentSortColumn];
+                let valB = b[currentSortColumn];
+
+                if (typeof valA === 'string') {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+
+                if (valA < valB) return currentSortDirection === 'asc' ? -1 : 1;
+                if (valA > valB) return currentSortDirection === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('benchmark-rows');
+            tbody.innerHTML = '';
+
+            filteredData.forEach(r => {
+                const tr = document.createElement('tr');
+                
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.name + '</td>' +
+                    '<td class="td-mono text-right">' + r.iterations.toLocaleString() + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(2) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="' + (r.bytes_op > 0 ? 'color: var(--accent-amber);' : 'color: var(--accent-emerald);') + '">' + r.bytes_op.toLocaleString() + '</td>' +
+                    '<td class="td-mono text-right" style="' + (r.allocs_op > 0 ? 'color: var(--accent-amber);' : 'color: var(--accent-emerald);') + '">' + r.allocs_op.toLocaleString() + '</td>';
+                
+                tbody.appendChild(tr);
+            });
+        }
+
+        function toggleTerminal() {
+            const body = document.getElementById('terminal-body');
+            if (body.style.display === 'none') {
+                body.style.display = 'block';
+            } else {
+                body.style.display = 'none';
+            }
+        }
+
+        function switchChartTab(tab) {
+            
+            const header = document.querySelector('.chart-header');
+            const btns = header.querySelectorAll('.tab-btn');
+            btns.forEach(b => {
+                if (b.innerText.toLowerCase().includes(tab.replace('sketch-', '').replace('-ops', '')) || 
+                    (tab === 'hash' && b.innerText.toLowerCase().includes('hash')) ||
+                    (tab === 'sketch-ops' && b.innerText.toLowerCase().includes('ns/op')) ||
+                    (tab === 'sketch-fixed-dyn' && b.innerText.toLowerCase().includes('fixed'))) {
+                    b.classList.add('active');
+                } else {
+                    b.classList.remove('active');
+                }
+            });
+
+            renderMainChart(tab);
+        }
+
+        function renderMainChart(tab) {
+            if (mainChartInstance) {
+                mainChartInstance.destroy();
+            }
+
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            const chartTitle = document.getElementById('main-chart-title');
+            const chartSubtitle = document.getElementById('main-chart-subtitle');
+
+            let chartData = { labels: [], datasets: [] };
+            let options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: { color: 'var(--text-secondary)', font: { family: 'Outfit' } }
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(11, 13, 25, 0.95)',
+                        titleColor: '#fff',
+                        bodyColor: '#f1f3f9',
+                        borderColor: 'var(--border-glow)',
+                        borderWidth: 1,
+                        padding: 12,
+                        bodyFont: { family: 'Space Mono' },
+                        titleFont: { family: 'Outfit', weight: 'bold' }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: chartColors.grid },
+                        ticks: { color: chartColors.tick, font: { family: 'Outfit' } }
+                    },
+                    y: {
+                        grid: { color: chartColors.grid },
+                        ticks: { color: chartColors.tick, font: { family: 'Space Mono' } }
+                    }
+                }
+            };
+
+            if (tab === 'hash') {
+                chartTitle.innerText = "Universal Hash Throughput";
+                chartSubtitle.innerText = "Operations per second (higher is better)";
+                
+                const hashBenches = BENCHMARK_DATA.filter(r => r.category === 'Hash');
+                const algorithms = [...new Set(hashBenches.map(r => r.algorithm))];
+
+                const hashData = [];
+                const signData = [];
+                const genData = [];
+
+                algorithms.forEach(alg => {
+                    const hashOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Hash');
+                    const signOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Sign');
+                    const genOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Gen');
+
+                    hashData.push(hashOp ? hashOp.qps / 1e6 : 0);
+                    signData.push(signOp ? signOp.qps / 1e6 : 0);
+                    genData.push(genOp ? genOp.qps / 1e6 : 0);
+                });
+
+                chartData.labels = algorithms;
+                chartData.datasets = [
+                    {
+                        label: 'Hash (M ops/sec)',
+                        data: hashData,
+                        backgroundColor: chartColors.cyan,
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Sign (M ops/sec)',
+                        data: signData,
+                        backgroundColor: chartColors.magenta,
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Gen (M ops/sec)',
+                        data: genData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6
+                    }
+                ];
+
+                options.scales.y.title = {
+                    display: true,
+                    text: 'Million operations/sec',
+                    color: 'var(--text-secondary)',
+                    font: { family: 'Outfit' }
+                };
+
+            } else if (tab === 'sketch-ops') {
+                chartTitle.innerText = "Sketch Latency Profile";
+                chartSubtitle.innerText = "Nanoseconds per operation (lower is better)";
+
+                const sketchBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.mode === 'Standard');
+                const algorithms = [...new Set(sketchBenches.map(r => r.algorithm))];
+
+                const cmUpdate = [];
+                const cmQuery = [];
+                const cmdUpdate = [];
+                const cmdQuery = [];
+
+                algorithms.forEach(alg => {
+                    const cmu = sketchBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
+                    const cmq = sketchBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                    const cmdu = sketchBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
+                    const cmdq = sketchBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+
+                    cmUpdate.push(cmu ? cmu.ns_op : 0);
+                    cmQuery.push(cmq ? cmq.ns_op : 0);
+                    cmdUpdate.push(cmdu ? cmdu.ns_op : 0);
+                    cmdQuery.push(cmdq ? cmdq.ns_op : 0);
+                });
+
+                chartData.labels = algorithms;
+                chartData.datasets = [
+                    {
+                        label: 'Count-Min Update',
+                        data: cmUpdate,
+                        backgroundColor: chartColors.cyan,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Count-Min Query',
+                        data: cmQuery,
+                        backgroundColor: 'rgba(0, 240, 255, 0.45)',
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Count-Median Update',
+                        data: cmdUpdate,
+                        backgroundColor: chartColors.magenta,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Count-Median Query',
+                        data: cmdQuery,
+                        backgroundColor: 'rgba(255, 0, 127, 0.45)',
+                        borderRadius: 4
+                    }
+                ];
+
+                options.scales.y.title = {
+                    display: true,
+                    text: 'Nanoseconds / Op',
+                    color: 'var(--text-secondary)',
+                    font: { family: 'Outfit' }
+                };
+
+            } else if (tab === 'sketch-fixed-dyn') {
+                chartTitle.innerText = "Fixed vs Dynamic Size Performance";
+                chartSubtitle.innerText = "Count-Median Sketch Update Speed (ns/op, lower is better)";
+
+                const sketchBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.type === 'CountMedian' && r.operation === 'Update');
+                const algorithms = [...new Set(sketchBenches.map(r => r.algorithm))];
+
+                const dynamicData = [];
+                const fixedData = [];
+
+                algorithms.forEach(alg => {
+                    const dyn = sketchBenches.find(r => r.algorithm === alg && r.mode === 'Standard');
+                    const fix = sketchBenches.find(r => r.algorithm === alg && r.mode === 'Fixed');
+
+                    dynamicData.push(dyn ? dyn.ns_op : 0);
+                    fixedData.push(fix ? fix.ns_op : 0);
+                });
+
+                chartData.labels = algorithms;
+                chartData.datasets = [
+                    {
+                        label: 'Dynamic-sized (Epsilon calculated)',
+                        data: dynamicData,
+                        borderColor: chartColors.magenta,
+                        backgroundColor: chartColors.magentaFill,
+                        fill: true,
+                        tension: 0.2,
+                        borderWidth: 3,
+                        pointBackgroundColor: chartColors.magenta
+                    },
+                    {
+                        label: 'Fixed-sized (Exact buffer size)',
+                        data: fixedData,
+                        borderColor: chartColors.cyan,
+                        backgroundColor: chartColors.cyanFill,
+                        fill: true,
+                        tension: 0.2,
+                        borderWidth: 3,
+                        pointBackgroundColor: chartColors.cyan
+                    }
+                ];
+                
+                options.scales.y.title = {
+                    display: true,
+                    text: 'Speed (ns/op)',
+                    color: 'var(--text-secondary)',
+                    font: { family: 'Outfit' }
+                };
+
+            } else if (tab === 'heavyhitters') {
+                chartTitle.innerText = "Heavy Hitter Performance";
+                chartSubtitle.innerText = "Hierarchical Algorithms Latency (ns/op, lower is better)";
+
+                const hhBenches = BENCHMARK_DATA.filter(r => r.category === 'HeavyHitter');
+                const algorithms = [...new Set(hhBenches.map(r => r.algorithm))];
+
+                const hUpdate = [];
+                const hQuery = [];
+                const hcmUpdate = [];
+                const hcmQuery = [];
+
+                algorithms.forEach(alg => {
+                    const hu = hhBenches.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
+                    const hq = hhBenches.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
+                    const hcmu = hhBenches.find(r => r.type === 'HierarchicalConstantMin' && r.algorithm === alg && r.operation === 'Update');
+                    const hcmq = hhBenches.find(r => r.type === 'HierarchicalConstantMin' && r.algorithm === alg && r.operation === 'Query');
+
+                    hUpdate.push(hu ? hu.ns_op : 0);
+                    hQuery.push(hq ? hq.ns_op : 0);
+                    hcmUpdate.push(hcmu ? hcmu.ns_op : 0);
+                    hcmQuery.push(hcmq ? hcmq.ns_op : 0);
+                });
+
+                chartData.labels = algorithms;
+                chartData.datasets = [
+                    {
+                        label: 'Hierarchical Update',
+                        data: hUpdate,
+                        backgroundColor: chartColors.cyan,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Hierarchical Query',
+                        data: hQuery,
+                        backgroundColor: 'rgba(0, 240, 255, 0.45)',
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Const-Min Update',
+                        data: hcmUpdate,
+                        backgroundColor: chartColors.magenta,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Const-Min Query',
+                        data: hcmQuery,
+                        backgroundColor: 'rgba(255, 0, 127, 0.45)',
+                        borderRadius: 4
+                    }
+                ];
+
+                options.scales.y.title = {
+                    display: true,
+                    text: 'Nanoseconds / Op',
+                    color: 'var(--text-secondary)',
+                    font: { family: 'Outfit' }
+                };
+
+            } else if (tab === 'medians') {
+                chartTitle.innerText = "Median Finding Performance";
+                chartSubtitle.innerText = "Algorithm Latency Profile (ns/op, lower is better)";
+
+                const medianBenches = BENCHMARK_DATA.filter(r => r.category === 'Median');
+                const algorithms = [...new Set(medianBenches.map(r => r.algorithm))];
+
+                const smallData = [];
+                const largeData = [];
+
+                algorithms.forEach(alg => {
+                    const small = medianBenches.find(r => r.algorithm === alg && r.mode === 'Small Input');
+                    const large = medianBenches.find(r => r.algorithm === alg && r.mode === 'Large Input');
+
+                    smallData.push(small ? small.ns_op : 0);
+                    largeData.push(large ? large.ns_op / 1000.0 : 0); 
+                });
+
+                chartData.labels = algorithms;
+                chartData.datasets = [
+                    {
+                        label: 'Small Array (ns/op)',
+                        data: smallData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6,
+                        yAxisID: 'y'
+                    },
+                    {
+                        label: 'Large Array (µs/op)',
+                        data: largeData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6,
+                        yAxisID: 'y1'
+                    }
+                ];
+
+                options.scales = {
+                    x: {
+                        grid: { color: chartColors.grid },
+                        ticks: { color: chartColors.tick, font: { family: 'Outfit' } }
+                    },
+                    y: {
+                        type: 'linear',
+                        display: true,
+                        position: 'left',
+                        grid: { color: chartColors.grid },
+                        ticks: { color: chartColors.tick },
+                        title: { display: true, text: 'Small Array (ns/op)', color: chartColors.indigo }
+                    },
+                    y1: {
+                        type: 'linear',
+                        display: true,
+                        position: 'right',
+                        grid: { drawOnChartArea: false },
+                        ticks: { color: chartColors.tick },
+                        title: { display: true, text: 'Large Array (microseconds/op)', color: chartColors.amber }
+                    }
+                };
+            }
+
+            mainChartInstance = new Chart(ctx, {
+                type: tab === 'sketch-fixed-dyn' ? 'line' : 'bar',
+                data: chartData,
+                options: options
+            });
+        }
+
+        function renderSideChart() {
+            if (sideChartInstance) {
+                sideChartInstance.destroy();
+            }
+
+            const ctx = document.getElementById('sideChart').getContext('2d');
+            
+            
+            const cmBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Update');
+            const labels = [...new Set(cmBenches.map(r => r.algorithm))];
+
+            const cminAlloc = [];
+            const cmedAlloc = [];
+
+            labels.forEach(alg => {
+                const cmin = cmBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.mode === 'Standard');
+                const cmed = cmBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.mode === 'Standard');
+
+                cminAlloc.push(cmin ? cmin.bytes_op : 0);
+                cmedAlloc.push(cmed ? cmed.bytes_op : 0);
+            });
+
+            const chartData = {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Count-Min Sketch (Bytes)',
+                        data: cminAlloc,
+                        backgroundColor: chartColors.cyanFill,
+                        borderColor: chartColors.cyan,
+                        borderWidth: 2,
+                        pointBackgroundColor: chartColors.cyan
+                    },
+                    {
+                        label: 'Count-Median Sketch (Bytes)',
+                        data: cmedAlloc,
+                        backgroundColor: chartColors.magentaFill,
+                        borderColor: chartColors.magenta,
+                        borderWidth: 2,
+                        pointBackgroundColor: chartColors.magenta
+                    }
+                ]
+            };
+
+            sideChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: 'var(--text-secondary)', font: { family: 'Outfit', size: 10 } }
+                        }
+                    },
+                    scales: {
+                        r: {
+                            angleLines: { color: chartColors.grid },
+                            grid: { color: chartColors.grid },
+                            pointLabels: { color: varSecondaryColor(), font: { family: 'Outfit', size: 10 } },
+                            ticks: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function varSecondaryColor() {
+            return '#8e96aa';
+        }
+    </script>
+</body>
+</html>

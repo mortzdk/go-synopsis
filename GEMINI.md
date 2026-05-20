@@ -1,0 +1,53 @@
+# Synopsis Project Guidelines
+
+This document defines the architecture, conventions, and workflows for the Synopsis project. All contributors (human and agentic) must adhere to these standards to maintain the project's technical integrity and performance.
+
+## Core Philosophy
+
+Synopsis is a high-performance library for streaming algorithms and probabilistic data structures. Every implementation must be grounded in academic research and optimized for execution speed and memory efficiency.
+
+## Engineering Standards
+
+### 1. Research-First Implementation
+- Every new algorithm or hash function **must** be linked to its original research paper.
+- Store relevant papers in the `papers/` directory.
+- Update `papers/REFERENCES.md` with every new addition, including the paper title, authors, year, and a brief note on its universality or error bounds.
+
+### 2. Performance & Memory
+- **Allocation-Free Hot Paths**: Methods called in loops (e.g., `Update`, `Point`, `Hash`, `Sign`) should avoid allocations. Use pre-allocated buffers in structs where necessary.
+- **Hardware Acceleration**: Prefer assembly (`.s` files) for hardware-specific optimizations (like `PCLMULQDQ` for CLHASH) but always provide a `!nosasm` or generic Go fallback.
+- **Inline Optimization**: Keep small helper functions simple to encourage the Go compiler to inline them.
+
+### 3. Interface Consistency
+- All hash functions **must** implement the `uhash.Uhash` interface.
+- All sketches **must** implement the `sketch.Sketch` interface.
+- Always provide a `New()` factory function and a `Seed(int64)` method for reproducibility.
+
+### 4. Universality & Error Bounds
+- The `Universal()` method must return the constant $c$ such that collision probability $P \le c/m$.
+- Strictly follow the library's convention for $c$:
+    - $c = 1.0$ for strictly universal or $k$-independent families ($k \ge 2$).
+    - $c > 1.0$ for almost-universal families based on their specific proofs.
+
+## Testing & Validation
+
+### 1. Statistical Testing
+- Every hash function must pass distribution tests (uniformity) for both `Hash` and `Sign` outputs.
+- Test with at least $10^7$ runs to ensure `EPSILON` bounds are met.
+
+### 2. Benchmark Integration
+- Every new feature must include benchmarks.
+- For sketches, add benchmarks for both `Update` and `Point` queries using various hash functions to the respective `_test.go` files.
+- Include "Fixed" size benchmarks to measure raw algorithm performance independent of initialization overhead.
+
+### 3. Proof of Correctness
+- Sketch tests must verify that theoretical error bounds ($\epsilon, \delta$) hold across multiple runs with different seeds.
+
+## Workflow
+
+1. **Research**: Find and read the paper. Add it to `papers/`.
+2. **Design**: Draft the Go struct and interface implementation plan.
+3. **Implement**: Prioritize performance and memory safety (`unsafe` is permitted for performance-critical indexing if guarded).
+4. **Optimize**: Run profiles (`pprof`) and benchmarks to identify and resolve bottlenecks.
+5. **Document**: Update `README.md` and `papers/REFERENCES.md`.
+6. **Task Management**: Update `tasks/todo.md` and record any lessons in `tasks/lessons.md`.
