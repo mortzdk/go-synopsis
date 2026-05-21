@@ -25,9 +25,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 2003
 - **Implementation**: `pkg/heavyhitter/hierarchical/hierarchical.go`
 
-### Hierarchical Constant-Min Heavy Hitters
+### Hierarchical Constant Heavy Hitters
 - **Thesis Reference**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard (Aarhus University, 2016)
-- **Implementation**: `pkg/heavyhitter/hierarchical-constant-min/hierarchical_constant_min.go`
+- **Implementation**: `pkg/heavyhitter/hierarchical-constant/hierarchical_constant.go`
+
+### Time lower bounds for nonadaptive turnstile streaming algorithms
+- **Paper**: [Time lower bounds for nonadaptive turnstile streaming algorithms](https://arxiv.org/abs/1407.2151)
+- **Authors**: Kasper Green Larsen, Jelani Nelson, and Huy L. Nguyễn
+- **Year**: 2015
+- **Local Copy**: `papers/1407.2151.pdf`
 - **Note**: A variant of Hierarchical Heavy Hitters that uses a constant-sized sketch per level. Originally designed for binary trees ($k = 2$), Synopsis generalizes this algorithm to any branching factor $k \ge 2$ ($granularity \ge 1$) by scaling the counter width $w = \lceil \frac{2k}{\epsilon} \rceil$ and the individual leaf-level verification sketch failure probability $\delta' = \frac{\delta^2 \cdot \phi}{4 k^2}$ to maintain rigorous mathematical guarantees across arbitrary branching factors.
 
 ## Universal Hashing

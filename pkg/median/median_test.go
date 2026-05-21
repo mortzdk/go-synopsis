@@ -256,50 +256,50 @@ func TestVerifyMedianAlgorithmsAgainstEachOther(t *testing.T) {
 	}
 }
 
-func BenchmarkMedianSmall(b *testing.B) {
+func BenchmarkMedian_size_1024(b *testing.B) {
 	benchmarkMedian(b, Median, 1024)
 }
 
-func BenchmarkMedianWirthSmall(b *testing.B) {
+func BenchmarkMedianWirth_size_1024(b *testing.B) {
 	benchmarkMedian(b, MedianWirth, 1024)
 }
 
-func BenchmarkMedianQSSmall(b *testing.B) {
+func BenchmarkMedianQS_size_1024(b *testing.B) {
 	benchmarkMedian(b, MedianQS, 1024)
 }
 
-func BenchmarkMedianSortSmall(b *testing.B) {
+func BenchmarkMedianSort_size_1024(b *testing.B) {
 	benchmarkMedian(b, MedianSort, 1024)
 }
 
-func BenchmarkMedianRQSSmall(b *testing.B) {
+func BenchmarkMedianRQS_size_1024(b *testing.B) {
 	benchmarkMedian(b, MedianRandomizedQS, 1024)
 }
 
-func BenchmarkMedianFloydRivestSmall(b *testing.B) {
+func BenchmarkMedianFloydRivest_size_1024(b *testing.B) {
 	benchmarkMedian(b, MedianFloydRivest, 1024)
 }
 
-func BenchmarkMedianLarge(b *testing.B) {
+func BenchmarkMedian_size_131072(b *testing.B) {
 	benchmarkMedian(b, Median, 1024*128)
 }
 
-func BenchmarkMedianWirthLarge(b *testing.B) {
+func BenchmarkMedianWirth_size_131072(b *testing.B) {
 	benchmarkMedian(b, MedianWirth, 1024*128)
 }
 
-func BenchmarkMedianQSLarge(b *testing.B) {
+func BenchmarkMedianQS_size_131072(b *testing.B) {
 	benchmarkMedian(b, MedianQS, 1024*128)
 }
 
-func BenchmarkMedianSortLarge(b *testing.B) {
+func BenchmarkMedianSort_size_131072(b *testing.B) {
 	benchmarkMedian(b, MedianSort, 1024*128)
 }
 
-func BenchmarkMedianRQSLarge(b *testing.B) {
+func BenchmarkMedianRQS_size_131072(b *testing.B) {
 	benchmarkMedian(b, MedianRandomizedQS, 1024*128)
 }
 
-func BenchmarkMedianFloydRivestLarge(b *testing.B) {
+func BenchmarkMedianFloydRivest_size_131072(b *testing.B) {
 	benchmarkMedian(b, MedianFloydRivest, 1024*128)
 }

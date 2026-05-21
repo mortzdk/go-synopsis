@@ -1,4 +1,4 @@
-package constantmin
+package constant
 
 import (
 	"errors"
@@ -8,12 +8,13 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/collection"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// HierarchicalConstantMin holds the data structures used to facilitate the
+// HierarchicalConstant holds the data structures used to facilitate the
 // Hierarchical Heavy Hitter algorithm with a constant-sized sketch per level.
-type HierarchicalConstantMin struct {
+type HierarchicalConstant struct {
 	k           uint64
 	top         []int64
 	tree        []sketch.Sketch
@@ -29,16 +30,17 @@ type HierarchicalConstantMin struct {
 	base        float64
 	m           int64
 	logm        uint8
+	threshold   float64
 }
 
-// New creates a new HierarchicalConstantMin HeavyHitter instance
+// New creates a new HierarchicalConstant HeavyHitter instance
 // Seed gives a reproducible generator state.
 func New() heavyhitter.HeavyHitter {
-	return &HierarchicalConstantMin{}
+	return &HierarchicalConstant{}
 }
 
-// Init initializes the HierarchicalConstantMin instance
-func (h *HierarchicalConstantMin) Init(
+// Init initializes the HierarchicalConstant instance
+func (h *HierarchicalConstant) Init(
 	sketchFactory sketch.Factory,
 	hash uhash.Uhash,
 	fifoFactory collection.FIFOFactory,
@@ -50,7 +52,7 @@ func (h *HierarchicalConstantMin) Init(
 	granularity uint8,
 ) (err error) {
 	if granularity < 1 {
-		err = errors.New("Granularity must be at least 1 (k >= 2) for Hierarchical Constant-Min HHH")
+		err = errors.New("Granularity must be at least 1 (k >= 2) for Hierarchical Constant HHH")
 		return
 	}
 
@@ -92,9 +94,19 @@ func (h *HierarchicalConstantMin) Init(
 	// width. This means the shared hash instance's Bins/M configuration is
 	// consistent across all sketches, eliminating hash state conflicts.
 	pilot := sketchFactory()
-	if err = pilot.Init(hash, base, epsilon, deltaLevel); err != nil {
+	eps := epsilon
+	if _, ok := pilot.(*countmedian.Sketch); ok {
+		eps = math.Sqrt(epsilon)
+	}
+	if err = pilot.Init(hash, base, eps, deltaLevel); err != nil {
 		return
 	}
+
+	if phi-epsilon <= 0 {
+		err = errors.New("L1 threshold must be greater than 0. The distance between phi and epsilon need to increase")
+		return
+	}
+
 	w := pilot.Width()
 
 	// Trie level transition point: largest integer L such that k^L <= w.
@@ -115,8 +127,8 @@ func (h *HierarchicalConstantMin) Init(
 	var exactSize uint64
 	if levels >= logm {
 		levels = logm
-		// Levels 0 to logm-2 are stored exactly, plus the leaf level (level logm-1) which has m elements.
-		exactSize = uint64(math.Floor((math.Pow(float64(k), float64(levels-1))-1.0)/float64(k-1.0))) + uint64(m)
+		// Levels 0 to logm-1 are stored exactly, plus the leaf level (level logm) which has m elements.
+		exactSize = uint64(math.Floor((math.Pow(float64(k), float64(levels))-1.0)/float64(k-1.0))) + uint64(m)
 	} else {
 		// Levels 0 to levels-1 are stored exactly.
 		exactSize = uint64(math.Floor((math.Pow(float64(k), float64(levels)) - 1.0) / float64(k-1.0)))
@@ -124,16 +136,16 @@ func (h *HierarchicalConstantMin) Init(
 
 	// Approximate levels allocation using Init for guaranteed bounds.
 	// Each level sketch has delta_level = alpha/k ensuring subcritical branching.
-	// We allocate constant-sized sketches for internal levels (up to logm-2).
+	// We allocate constant-sized sketches for internal levels.
 	var numApprox uint8
-	if logm-1 > levels {
-		numApprox = (logm - 1) - levels
+	if logm > levels {
+		numApprox = logm - levels
 	}
 	h.tree = make([]sketch.Sketch, numApprox)
 	if numApprox > 0 {
 		for i := uint8(0); i < numApprox-1; i++ {
 			h.tree[i] = sketchFactory()
-			if err = h.tree[i].Init(hash, base, epsilon, deltaLevel); err != nil {
+			if err = h.tree[i].Init(hash, base, eps, deltaLevel); err != nil {
 				return
 			}
 		}
@@ -144,7 +156,7 @@ func (h *HierarchicalConstantMin) Init(
 	// Failure probability of the final sketch: delta' = (delta^2 * phi) / ((k / alpha) * k^2)
 	del := (math.Pow(delta, 2) * phi) / ((float64(k) / alpha) * math.Pow(float64(k), 2))
 	s := sketchFactory()
-	if err = s.Init(hash, base, epsilon, del); err != nil {
+	if err = s.Init(hash, base, eps, del); err != nil {
 		return
 	}
 
@@ -164,12 +176,13 @@ func (h *HierarchicalConstantMin) Init(
 	h.base = base
 	h.m = m
 	h.logm = logm
+	h.threshold = phi - epsilon
 
 	return
 }
 
 // Update increments the count of a stream item
-func (h *HierarchicalConstantMin) Update(idx int64, c int64) {
+func (h *HierarchicalConstant) Update(idx int64, c int64) {
 	// Update bottom sketch (Level logm-1)
 	h.sketch.Update(idx, c)
 
@@ -177,7 +190,7 @@ func (h *HierarchicalConstantMin) Update(idx int64, c int64) {
 
 	// Update exact counts if leaf level is exact
 	if h.levels == h.logm {
-		offset := (int64(1)<<(uint8(h.logm-1)*h.granularity) - 1) / int64(h.k-1)
+		offset := (int64(1)<<(uint8(h.logm)*h.granularity) - 1) / int64(h.k-1)
 		h.top[x+offset] += c
 	}
 
@@ -190,11 +203,8 @@ func (h *HierarchicalConstantMin) Update(idx int64, c int64) {
 		x >>= h.granularity
 	}
 
-	// Update exact counts (Levels 0 to min(levels-1, logm-2))
+	// Update exact counts (Levels 0 to levels-1)
 	limit := h.levels
-	if limit == h.logm {
-		limit = h.logm - 1
-	}
 	for i := int8(limit) - 1; i > -1; i-- {
 		offset := ((int64(1) << (uint8(i) * h.granularity)) - 1) / int64(h.k-1)
 		h.top[x+offset] += c
@@ -210,7 +220,7 @@ type query struct {
 }
 
 // Query finds all hierarchical heavy hitters that exceed the threshold fraction
-func (h *HierarchicalConstantMin) Query() []int64 {
+func (h *HierarchicalConstant) Query() []int64 {
 	if h.l1 == 0 {
 		return nil
 	}
@@ -218,7 +228,7 @@ func (h *HierarchicalConstantMin) Query() []int64 {
 	var (
 		q         *query
 		x         int64
-		threshold float64 = h.phi * float64(h.l1)
+		threshold float64 = h.threshold * float64(h.l1)
 	)
 
 	h.queue.PushBack(&query{
@@ -240,7 +250,7 @@ func (h *HierarchicalConstantMin) Query() []int64 {
 				// Exact level check
 				offset := ((uint64(1) << (childLevel * h.granularity)) - 1) / (h.k - 1)
 				if h.top[x+int64(offset)] >= int64(threshold) {
-					if childLevel == h.logm-1 {
+					if childLevel == h.logm {
 						h.result.PushBack(x)
 					} else {
 						h.queue.PushBack(&query{
@@ -249,7 +259,7 @@ func (h *HierarchicalConstantMin) Query() []int64 {
 						})
 					}
 				}
-			} else if childLevel < h.logm-1 {
+			} else if childLevel < h.logm {
 				// Approximate level check for internal levels
 				approxIdx := childLevel - h.levels
 				if h.tree[approxIdx].Point(x) >= int64(threshold) {
@@ -276,7 +286,7 @@ func (h *HierarchicalConstantMin) Query() []int64 {
 }
 
 // Reset resets the state of the heavy hitter structure
-func (h *HierarchicalConstantMin) Reset() {
+func (h *HierarchicalConstant) Reset() {
 	h.l1 = 0
 
 	for i := range h.top {
@@ -299,47 +309,47 @@ func (h *HierarchicalConstantMin) Reset() {
 }
 
 // Granularity returns the bit granularity per tree level
-func (h *HierarchicalConstantMin) Granularity() uint8 {
+func (h *HierarchicalConstant) Granularity() uint8 {
 	return h.granularity
 }
 
 // BranchingFactor returns the branching factor k
-func (h *HierarchicalConstantMin) BranchingFactor() uint64 {
+func (h *HierarchicalConstant) BranchingFactor() uint64 {
 	return h.k
 }
 
 // Base returns the logarithmic base
-func (h *HierarchicalConstantMin) Base() float64 {
+func (h *HierarchicalConstant) Base() float64 {
 	return h.base
 }
 
 // Phi returns the threshold fraction
-func (h *HierarchicalConstantMin) Phi() float64 {
+func (h *HierarchicalConstant) Phi() float64 {
 	return h.phi
 }
 
 // Delta returns the probability of failure
-func (h *HierarchicalConstantMin) Delta() float64 {
+func (h *HierarchicalConstant) Delta() float64 {
 	return h.delta
 }
 
 // Epsilon returns the approximation error factor
-func (h *HierarchicalConstantMin) Epsilon() float64 {
+func (h *HierarchicalConstant) Epsilon() float64 {
 	return h.epsilon
 }
 
 // Universe returns the universe size
-func (h *HierarchicalConstantMin) Universe() int64 {
+func (h *HierarchicalConstant) Universe() int64 {
 	return h.m
 }
 
 // L1 returns the total count of elements
-func (h *HierarchicalConstantMin) L1() uint64 {
+func (h *HierarchicalConstant) L1() uint64 {
 	return h.l1
 }
 
 // Space returns the memory space overhead in bytes
-func (h *HierarchicalConstantMin) Space() uint64 {
+func (h *HierarchicalConstant) Space() uint64 {
 	// Size of hierarchical struct
 	space := uint64(unsafe.Sizeof(*h))
 

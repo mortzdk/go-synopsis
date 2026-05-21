@@ -24,12 +24,13 @@ type BenchmarkResult struct {
 	AllocsOp   uint64  `json:"allocs_op"`
 
 	// Parsed fields for filtering and graphing
-	Category  string  `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
-	Type      string  `json:"type"`      // e.g., "CountMin", "CountMedian", "List", "Queue", "Median"
-	Algorithm string  `json:"algorithm"` // e.g., "CW1Uni", "CLHASH", "Zobrist", "Wirth", "QS"
-	Operation string  `json:"operation"` // e.g., "Update", "Query", "Hash", "Sign", "Gen", "PushBack"
-	Mode      string  `json:"mode"`      // "Fixed", "Dynamic", "Standard"
-	QPS       float64 `json:"qps"`       // Throughput: operations per second (1,000,000,000 / NsOp)
+	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
+	Type      string            `json:"type"`      // e.g., "CountMin", "CountMedian", "List", "Queue", "Median"
+	Algorithm string            `json:"algorithm"` // e.g., "CW1Uni", "CLHASH", "Zobrist", "Wirth", "QS"
+	Operation string            `json:"operation"` // e.g., "Update", "Query", "Hash", "Sign", "Gen", "PushBack"
+	Mode      string            `json:"mode"`      // "Fixed", "Dynamic", "Standard"
+	QPS       float64           `json:"qps"`       // Throughput: operations per second (1,000,000,000 / NsOp)
+	Params    map[string]string `json:"params"`    // Key-value parameters from the benchmark name (e.g. epsilon, delta, size)
 }
 
 // BenchmarkSuite aggregates all results and system info
@@ -217,115 +218,212 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 	}
 
 	res.Mode = "Standard"
+	res.Params = make(map[string]string)
 
-	if strings.Contains(cleanName, "Sketch") {
-		res.Category = "Sketch"
-		if strings.HasPrefix(cleanName, "CountMin") {
-			res.Type = "CountMin"
-		} else if strings.HasPrefix(cleanName, "CountMedian") {
-			res.Type = "CountMedian"
-		}
+	if strings.Contains(cleanName, "_") {
+		parts := strings.Split(cleanName, "_")
+		firstPart := parts[0]
 
-		if strings.Contains(cleanName, "Update") {
-			res.Operation = "Update"
-		} else if strings.Contains(cleanName, "Query") {
-			res.Operation = "Query"
-		}
+		if strings.Contains(firstPart, "Sketch") {
+			res.Category = "Sketch"
+			if strings.HasPrefix(firstPart, "CountMin") {
+				res.Type = "CountMin"
+			} else if strings.HasPrefix(firstPart, "CountMedian") {
+				res.Type = "CountMedian"
+			}
 
-		// Mode check
-		if strings.HasSuffix(cleanName, "Fixed") {
-			res.Mode = "Fixed"
-			cleanName = strings.TrimSuffix(cleanName, "Fixed")
-		} else if strings.HasSuffix(cleanName, "Dynamic") {
-			res.Mode = "Dynamic"
-			cleanName = strings.TrimSuffix(cleanName, "Dynamic")
-		}
+			if strings.Contains(firstPart, "Update") {
+				res.Operation = "Update"
+			} else if strings.Contains(firstPart, "Query") {
+				res.Operation = "Query"
+			}
 
-		// Extract Algorithm by removing prefix + operation
-		prefix := res.Type + "Sketch" + res.Operation
-		res.Algorithm = strings.TrimPrefix(cleanName, prefix)
+			if strings.Contains(firstPart, "Fixed") {
+				res.Mode = "Fixed"
+			} else {
+				res.Mode = "Dynamic"
+			}
 
-	} else if strings.HasPrefix(cleanName, "Hierarchical") {
-		res.Category = "HeavyHitter"
-		if strings.HasPrefix(cleanName, "HierarchicalConstantMin") {
-			res.Type = "HierarchicalConstantMin"
+			if len(parts) > 1 {
+				res.Algorithm = parts[1]
+			}
+			for i := 2; i < len(parts)-1; i += 2 {
+				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+			}
+
+		} else if strings.HasPrefix(firstPart, "Hierarchical") {
+			res.Category = "HeavyHitter"
+			if strings.HasPrefix(firstPart, "HierarchicalConstant") || strings.HasPrefix(firstPart, "HierarchicalConstantMin") {
+				res.Type = "HierarchicalConstant"
+			} else {
+				res.Type = "Hierarchical"
+			}
+
+			if strings.Contains(firstPart, "Update") {
+				res.Operation = "Update"
+			} else if strings.Contains(firstPart, "Query") {
+				res.Operation = "Query"
+			}
+
+			res.Mode = "Standard"
+			if len(parts) > 1 {
+				res.Algorithm = parts[1]
+			}
+			for i := 2; i < len(parts)-1; i += 2 {
+				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+			}
+			if _, exists := res.Params["sketch"]; !exists {
+				res.Params["sketch"] = "countmin"
+			}
+
+		} else if strings.HasPrefix(firstPart, "Median") {
+			res.Category = "Median"
+			res.Type = "Median"
+			res.Operation = "Find"
+
+			alg := strings.TrimPrefix(firstPart, "Median")
+			if alg == "" {
+				res.Algorithm = "Pivot-Standard"
+			} else {
+				res.Algorithm = alg
+			}
+
+			res.Mode = "Standard"
+			for i := 1; i < len(parts)-1; i += 2 {
+				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+			}
+
 		} else {
-			res.Type = "Hierarchical"
+			// Other underscore cases
+			res.Category = "Other"
+			res.Type = firstPart
+			res.Operation = "Run"
+			res.Algorithm = "Unknown"
+			for i := 1; i < len(parts)-1; i += 2 {
+				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+			}
 		}
-
-		if strings.Contains(cleanName, "Update") {
-			res.Operation = "Update"
-		} else if strings.Contains(cleanName, "Query") {
-			res.Operation = "Query"
-		}
-
-		// Extract Algorithm
-		res.Algorithm = strings.TrimPrefix(cleanName, res.Type+res.Operation)
-
-	} else if strings.HasPrefix(cleanName, "CarterWegman") ||
-		strings.HasPrefix(cleanName, "CLHASH") ||
-		strings.HasPrefix(cleanName, "MultiplyShift") ||
-		strings.HasPrefix(cleanName, "PMPlus") ||
-		strings.HasPrefix(cleanName, "Poly1305") ||
-		strings.HasPrefix(cleanName, "Tabulation") ||
-		strings.HasPrefix(cleanName, "Zobrist") {
-
-		res.Category = "Hash"
-
-		// Operation
-		if strings.HasSuffix(cleanName, "Gen") {
-			res.Operation = "Gen"
-			res.Algorithm = strings.TrimSuffix(cleanName, "Gen")
-		} else if strings.HasSuffix(cleanName, "Hash") {
-			res.Operation = "Hash"
-			res.Algorithm = strings.TrimSuffix(cleanName, "Hash")
-		} else if strings.HasSuffix(cleanName, "Sign") {
-			res.Operation = "Sign"
-			res.Algorithm = strings.TrimSuffix(cleanName, "Sign")
-		} else {
-			res.Operation = "Hash"
-			res.Algorithm = cleanName
-		}
-		res.Type = res.Algorithm
-
-	} else if strings.HasPrefix(cleanName, "List") || strings.HasPrefix(cleanName, "Queue") {
-		res.Category = "Collection"
-		if strings.HasPrefix(cleanName, "List") {
-			res.Type = "List"
-			res.Operation = strings.TrimPrefix(cleanName, "List")
-		} else {
-			res.Type = "Queue"
-			res.Operation = strings.TrimPrefix(cleanName, "Queue")
-		}
-		res.Algorithm = "Slice/Struct"
-
-	} else if strings.HasPrefix(cleanName, "Median") {
-		res.Category = "Median"
-		res.Type = "Median"
-		res.Operation = "Find"
-
-		// Median algorithms: MedianSmall, MedianWirthSmall, MedianQSSmall, MedianSortSmall, MedianRQSSmall, MedianFloydRivestSmall
-		// Let's strip Median prefix and Small/Large suffix
-		alg := strings.TrimPrefix(cleanName, "Median")
-		if strings.HasSuffix(alg, "Small") {
-			res.Mode = "Small Input"
-			res.Algorithm = strings.TrimSuffix(alg, "Small")
-		} else if strings.HasSuffix(alg, "Large") {
-			res.Mode = "Large Input"
-			res.Algorithm = strings.TrimSuffix(alg, "Large")
-		} else {
-			res.Algorithm = alg
-		}
-		if res.Algorithm == "" {
-			res.Algorithm = "Pivot-Standard"
-		}
-
 	} else {
-		res.Category = "Other"
-		res.Type = cleanName
-		res.Operation = "Run"
-		res.Algorithm = "Unknown"
+		// Old legacy non-underscore logic
+		if strings.Contains(cleanName, "Sketch") {
+			res.Category = "Sketch"
+			if strings.HasPrefix(cleanName, "CountMin") {
+				res.Type = "CountMin"
+			} else if strings.HasPrefix(cleanName, "CountMedian") {
+				res.Type = "CountMedian"
+			}
+
+			if strings.Contains(cleanName, "Update") {
+				res.Operation = "Update"
+			} else if strings.Contains(cleanName, "Query") {
+				res.Operation = "Query"
+			}
+
+			// Mode check
+			if strings.HasSuffix(cleanName, "Fixed") {
+				res.Mode = "Fixed"
+				cleanName = strings.TrimSuffix(cleanName, "Fixed")
+			} else if strings.HasSuffix(cleanName, "Dynamic") {
+				res.Mode = "Dynamic"
+				cleanName = strings.TrimSuffix(cleanName, "Dynamic")
+			}
+
+			// Extract Algorithm by removing prefix + operation
+			prefix := res.Type + "Sketch" + res.Operation
+			res.Algorithm = strings.TrimPrefix(cleanName, prefix)
+
+		} else if strings.HasPrefix(cleanName, "Hierarchical") {
+			res.Category = "HeavyHitter"
+			if strings.HasPrefix(cleanName, "HierarchicalConstant") || strings.HasPrefix(cleanName, "HierarchicalConstantMin") {
+				res.Type = "HierarchicalConstant"
+			} else {
+				res.Type = "Hierarchical"
+			}
+
+			if strings.Contains(cleanName, "Update") {
+				res.Operation = "Update"
+			} else if strings.Contains(cleanName, "Query") {
+				res.Operation = "Query"
+			}
+
+			// Extract Algorithm
+			res.Algorithm = strings.TrimPrefix(cleanName, res.Type+res.Operation)
+
+		} else if strings.HasPrefix(cleanName, "CarterWegman") ||
+			strings.HasPrefix(cleanName, "CLHASH") ||
+			strings.HasPrefix(cleanName, "MultiplyShift") ||
+			strings.HasPrefix(cleanName, "PMPlus") ||
+			strings.HasPrefix(cleanName, "Poly1305") ||
+			strings.HasPrefix(cleanName, "Tabulation") ||
+			strings.HasPrefix(cleanName, "Zobrist") {
+
+			res.Category = "Hash"
+
+			// Operation
+			if strings.HasSuffix(cleanName, "Gen") {
+				res.Operation = "Gen"
+				res.Algorithm = strings.TrimSuffix(cleanName, "Gen")
+			} else if strings.HasSuffix(cleanName, "Hash") {
+				res.Operation = "Hash"
+				res.Algorithm = strings.TrimSuffix(cleanName, "Hash")
+			} else if strings.HasSuffix(cleanName, "Sign") {
+				res.Operation = "Sign"
+				res.Algorithm = strings.TrimSuffix(cleanName, "Sign")
+			} else {
+				res.Operation = "Hash"
+				res.Algorithm = cleanName
+			}
+			res.Type = res.Algorithm
+
+		} else if strings.HasPrefix(cleanName, "List") || strings.HasPrefix(cleanName, "Queue") {
+			res.Category = "Collection"
+			if strings.HasPrefix(cleanName, "List") {
+				res.Type = "List"
+				res.Operation = strings.TrimPrefix(cleanName, "List")
+			} else {
+				res.Type = "Queue"
+				res.Operation = strings.TrimPrefix(cleanName, "Queue")
+			}
+			res.Algorithm = "Slice/Struct"
+
+		} else if strings.HasPrefix(cleanName, "Median") {
+			res.Category = "Median"
+			res.Type = "Median"
+			res.Operation = "Find"
+
+			// Median algorithms: MedianSmall, MedianWirthSmall, MedianQSSmall, MedianSortSmall, MedianRQSSmall, MedianFloydRivestSmall
+			// Let's strip Median prefix and Small/Large suffix
+			alg := strings.TrimPrefix(cleanName, "Median")
+			if strings.HasSuffix(alg, "Small") {
+				res.Mode = "Small Input"
+				res.Algorithm = strings.TrimSuffix(alg, "Small")
+			} else if strings.HasSuffix(alg, "Large") {
+				res.Mode = "Large Input"
+				res.Algorithm = strings.TrimSuffix(alg, "Large")
+			} else {
+				res.Algorithm = alg
+			}
+			if res.Algorithm == "" {
+				res.Algorithm = "Pivot-Standard"
+			}
+
+		} else {
+			res.Category = "Other"
+			res.Type = cleanName
+			res.Operation = "Run"
+			res.Algorithm = "Unknown"
+		}
 	}
+}
+
+func cleanParamVal(val string) string {
+	if strings.Contains(val, "p") {
+		testVal := strings.ReplaceAll(val, "p", ".")
+		if _, err := strconv.ParseFloat(testVal, 64); err == nil {
+			return testVal
+		}
+	}
+	return val
 }
 
 func generateHTMLReport(suite *BenchmarkSuite, outPath string) error {
@@ -362,28 +460,34 @@ const htmlTemplate = `<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Synopsis Quantum Performance Analytics</title>
-    <!-- Premium Google Fonts Pairing -->
+    <title>Synopsis Performance Analytics Dashboard</title>
+    <!-- Premium Google Fonts pairing -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
-            --bg-deep: hsl(230, 25%, 7%);
-            --bg-card: hsla(230, 20%, 12%, 0.65);
-            --bg-card-hover: hsla(230, 20%, 16%, 0.85);
-            --border-glow: hsla(230, 20%, 22%, 0.45);
-            --border-glow-active: hsla(180, 100%, 50%, 0.4);
+            --bg-deep: hsl(230, 28%, 6%);
+            --bg-sidebar: hsla(230, 24%, 10%, 0.85);
+            --bg-card: hsla(230, 20%, 12%, 0.5);
+            --bg-card-hover: hsla(230, 20%, 15%, 0.65);
+            --border-glow: hsla(230, 20%, 20%, 0.35);
             --text-primary: hsl(230, 100%, 98%);
-            --text-secondary: hsl(230, 10%, 75%);
-            --text-muted: hsl(230, 10%, 50%);
+            --text-secondary: hsl(230, 12%, 78%);
+            --text-muted: hsl(230, 8%, 52%);
+            
             --accent-cyan: hsl(180, 100%, 50%);
             --accent-emerald: hsl(150, 100%, 50%);
-            --accent-magenta: hsl(330, 100%, 50%);
-            --accent-amber: hsl(40, 100%, 50%);
-            --accent-indigo: hsl(250, 100%, 65%);
+            --accent-magenta: hsl(325, 100%, 55%);
+            --accent-amber: hsl(42, 100%, 50%);
+            --accent-indigo: hsl(252, 100%, 65%);
+            --accent-rose: hsl(355, 100%, 60%);
+            
+            --cyan-glow: hsla(180, 100%, 50%, 0.15);
+            --indigo-glow: hsla(252, 100%, 65%, 0.15);
+            --sidebar-width: 280px;
         }
 
         * {
@@ -396,39 +500,183 @@ const htmlTemplate = `<!DOCTYPE html>
             font-family: 'Outfit', sans-serif;
             background-color: var(--bg-deep);
             color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
             overflow-x: hidden;
-            line-height: 1.6;
-            background-image:
-                radial-gradient(at 0% 0%, hsla(243, 75%, 15%, 0.4) 0px, transparent 50%),
-                radial-gradient(at 100% 0%, hsla(180, 75%, 15%, 0.3) 0px, transparent 50%),
-                radial-gradient(at 50% 100%, hsla(320, 75%, 15%, 0.3) 0px, transparent 50%),
-                linear-gradient(rgba(255, 255, 255, 0.007) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.007) 1px, transparent 1px);
-            background-size: 100% 100%, 100% 100%, 100% 100%, 30px 30px, 30px 30px;
         }
 
         /* Custom Scrollbar */
         ::-webkit-scrollbar {
-            width: 10px;
-            height: 10px;
+            width: 8px;
+            height: 8px;
         }
         ::-webkit-scrollbar-track {
             background: var(--bg-deep);
         }
         ::-webkit-scrollbar-thumb {
             background: hsla(180, 100%, 50%, 0.2);
-            border-radius: 5px;
-            border: 2px solid var(--bg-deep);
+            border-radius: 4px;
         }
         ::-webkit-scrollbar-thumb:hover {
             background: var(--accent-cyan);
         }
 
-        /* Layout & Wrapper */
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            padding: 2.5rem 1.5rem;
+        /* Sidebar Navigation Layout */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-sidebar);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--border-glow);
+            display: flex;
+            flex-direction: column;
+            padding: 2rem 1.5rem;
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 100;
+        }
+
+        .sidebar-brand {
+            display: flex;
+            flex-direction: column;
+            border-bottom: 1px solid var(--border-glow);
+            padding-bottom: 1.5rem;
+        }
+
+        .brand-pill {
+            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 0.7rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.25em;
+            margin-bottom: 0.25rem;
+        }
+
+        .sidebar-brand h2 {
+            font-size: 1.6rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--text-primary) 30%, hsl(230, 20%, 75%));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .sidebar-nav {
+            margin-top: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.75rem 1rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.9rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            cursor: pointer;
+        }
+
+        .nav-item:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-primary);
+            transform: translateX(4px);
+        }
+
+        .nav-item.active {
+            background: hsla(180, 100%, 50%, 0.08);
+            color: var(--accent-cyan);
+            border-color: hsla(180, 100%, 50%, 0.2);
+            box-shadow: 0 4px 20px rgba(0, 240, 255, 0.05), inset 0 0 12px rgba(0, 240, 255, 0.05);
+            font-weight: 600;
+        }
+
+        .sidebar-footer {
+            border-top: 1px solid var(--border-glow);
+            padding-top: 1.5rem;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .sidebar-footer .spec-value {
+            font-family: 'Space Mono', monospace;
+            font-weight: bold;
+        }
+
+        /* Main Content Panel */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            padding: 2.5rem;
+            max-width: calc(100% - var(--sidebar-width));
+        }
+
+        header {
+            margin-bottom: 2.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-glow);
+            padding-bottom: 1.5rem;
+        }
+
+        .header-title h1 {
+            font-size: 2.2rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            background: linear-gradient(135deg, var(--text-primary) 30%, hsl(230, 20%, 75%));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-title p {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .sys-specs {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .spec-item {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            padding: 0.4rem 0.85rem;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .spec-label {
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-size: 0.65rem;
+            letter-spacing: 0.05em;
+        }
+
+        .spec-value {
+            color: var(--accent-cyan);
+            font-weight: bold;
         }
 
         /* Animations */
@@ -437,108 +685,53 @@ const htmlTemplate = `<!DOCTYPE html>
             to { opacity: 1; }
         }
         @keyframes slideUp {
-            from { opacity: 0; transform: translateY(20px); }
+            from { opacity: 0; transform: translateY(15px); }
             to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes borderPulse {
-            0%, 100% { border-color: var(--border-glow); }
-            50% { border-color: hsla(180, 100%, 50%, 0.25); }
         }
 
         .animate-fade {
-            animation: fadeIn 0.8s ease-out forwards;
+            animation: fadeIn 0.5s ease-out forwards;
         }
+        
         .animate-slide {
-            animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
             opacity: 0;
         }
-        .stagger-1 { animation-delay: 0.1s; }
-        .stagger-2 { animation-delay: 0.2s; }
-        .stagger-3 { animation-delay: 0.3s; }
-        .stagger-4 { animation-delay: 0.4s; }
+        .stagger-1 { animation-delay: 0.05s; }
+        .stagger-2 { animation-delay: 0.1s; }
+        .stagger-3 { animation-delay: 0.15s; }
+        .stagger-4 { animation-delay: 0.2s; }
 
-        /* Premium Header Styling */
-        header {
-            margin-bottom: 3rem;
-            border-bottom: 1px solid var(--border-glow);
-            padding-bottom: 2rem;
-            position: relative;
+        /* View Panels */
+        .view-pane {
+            display: none;
         }
-        .logo-area {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 1.5rem;
-        }
-        .brand {
-            display: flex;
-            flex-direction: column;
-        }
-        .brand-pill {
-            background: linear-gradient(90deg, var(--accent-indigo), var(--accent-cyan));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            font-size: 0.75rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.2em;
-            margin-bottom: 0.5rem;
-        }
-        h1 {
-            font-size: 2.5rem;
-            font-weight: 800;
-            letter-spacing: -0.03em;
-            background: linear-gradient(135deg, var(--text-primary) 30%, hsl(230, 20%, 75%));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .sys-specs {
-            display: flex;
-            gap: 1.5rem;
-            flex-wrap: wrap;
-        }
-        .spec-item {
-            background: var(--bg-card);
-            border: 1px solid var(--border-glow);
-            border-radius: 8px;
-            padding: 0.5rem 1rem;
-            font-family: 'Space Mono', monospace;
-            font-size: 0.8rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-        }
-        .spec-label {
-            color: var(--text-muted);
-            text-transform: uppercase;
-            font-size: 0.7rem;
-            letter-spacing: 0.05em;
-        }
-        .spec-value {
-            color: var(--accent-cyan);
-            font-weight: bold;
+
+        .view-pane.active {
+            display: block;
+            animation: fadeIn 0.4s ease-out forwards;
         }
 
         /* Summary Dashboard Grid */
         .summary-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
             gap: 1.5rem;
-            margin-bottom: 3rem;
+            margin-bottom: 2.5rem;
         }
+
         .card {
             background: var(--bg-card);
             backdrop-filter: blur(12px);
             border: 1px solid var(--border-glow);
             border-radius: 16px;
-            padding: 1.75rem;
+            padding: 1.5rem;
             transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
             position: relative;
             overflow: hidden;
             box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
         }
+
         .card::before {
             content: '';
             position: absolute;
@@ -549,39 +742,43 @@ const htmlTemplate = `<!DOCTYPE html>
             background: transparent;
             transition: all 0.4s ease;
         }
+
         .card-cyan::before { background: linear-gradient(90deg, transparent, var(--accent-cyan)); }
         .card-emerald::before { background: linear-gradient(90deg, transparent, var(--accent-emerald)); }
         .card-magenta::before { background: linear-gradient(90deg, transparent, var(--accent-magenta)); }
         .card-amber::before { background: linear-gradient(90deg, transparent, var(--accent-amber)); }
 
         .card:hover {
-            transform: translateY(-5px);
+            transform: translateY(-4px);
             background: var(--bg-card-hover);
             border-color: hsla(230, 20%, 32%, 0.6);
             box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
         }
+
         .card:hover.card-cyan { border-color: hsla(180, 100%, 50%, 0.2); }
         .card:hover.card-emerald { border-color: hsla(150, 100%, 50%, 0.2); }
         .card:hover.card-magenta { border-color: hsla(330, 100%, 50%, 0.2); }
         .card:hover.card-amber { border-color: hsla(40, 100%, 50%, 0.2); }
 
         .card-title {
-            font-size: 0.85rem;
+            font-size: 0.8rem;
             text-transform: uppercase;
-            letter-spacing: 0.1em;
+            letter-spacing: 0.08em;
             color: var(--text-secondary);
-            margin-bottom: 1rem;
+            margin-bottom: 0.75rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
+
         .card-metric {
             font-family: 'Space Mono', monospace;
             font-size: 1.8rem;
             font-weight: 700;
-            margin-bottom: 0.5rem;
+            margin-bottom: 0.4rem;
             color: var(--text-primary);
         }
+
         .card-sub {
             font-size: 0.8rem;
             color: var(--text-muted);
@@ -589,6 +786,7 @@ const htmlTemplate = `<!DOCTYPE html>
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
         .pill-tag {
             font-size: 0.65rem;
             padding: 0.2rem 0.5rem;
@@ -596,263 +794,305 @@ const htmlTemplate = `<!DOCTYPE html>
             font-weight: 800;
             text-transform: uppercase;
         }
+
         .pill-cyan { background: hsla(180, 100%, 50%, 0.1); color: var(--accent-cyan); }
         .pill-emerald { background: hsla(150, 100%, 50%, 0.1); color: var(--accent-emerald); }
         .pill-magenta { background: hsla(330, 100%, 50%, 0.1); color: var(--accent-magenta); }
         .pill-amber { background: hsla(40, 100%, 50%, 0.1); color: var(--accent-amber); }
 
-        /* Main Grid: Charts & Analytics */
-        .analytics-section {
+        /* Split-screen Analytics Layout */
+        .analytics-layout {
             display: grid;
             grid-template-columns: 1fr;
             gap: 2rem;
-            margin-bottom: 3rem;
+            margin-bottom: 2.5rem;
         }
-        @media(min-width: 1024px) {
-            .analytics-section {
+
+        @media(min-width: 1200px) {
+            .analytics-layout {
                 grid-template-columns: 2fr 1fr;
+            }
+            .analytics-layout.equal-split {
+                grid-template-columns: 1fr 1fr;
             }
         }
 
         .chart-box {
             display: flex;
             flex-direction: column;
-            height: 520px;
+            min-height: 480px;
         }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.25rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .chart-title-area h3 {
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .chart-title-area p {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
         .chart-container {
             position: relative;
             flex-grow: 1;
             width: 100%;
             height: 100%;
         }
-        .chart-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1.5rem;
-            flex-wrap: wrap;
-            gap: 1rem;
-        }
-        .chart-title-area {
-            display: flex;
-            flex-direction: column;
-        }
-        .chart-title-area h2 {
-            font-size: 1.3rem;
-            font-weight: 700;
-            letter-spacing: -0.01em;
-        }
-        .chart-subtitle {
-            font-size: 0.8rem;
-            color: var(--text-muted);
-        }
 
-        /* Custom Interactive Tabs */
-        .tab-bar {
-            display: flex;
-            background: hsla(230, 20%, 8%, 0.6);
-            border: 1px solid var(--border-glow);
-            padding: 0.25rem;
-            border-radius: 8px;
-            gap: 0.25rem;
-        }
-        .tab-btn {
-            background: transparent;
-            border: none;
-            color: var(--text-secondary);
-            padding: 0.4rem 1rem;
-            border-radius: 6px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-        .tab-btn.active {
-            background: var(--bg-deep);
-            color: var(--accent-cyan);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2), inset 0 0 8px rgba(0, 240, 255, 0.1);
-            border: 1px solid hsla(180, 100%, 50%, 0.2);
-        }
-
-        /* Controls & Filter Bar */
-        .controls-bar {
+        /* Filter Controls Box */
+        .filter-panel {
             background: var(--bg-card);
             border: 1px solid var(--border-glow);
             border-radius: 16px;
-            padding: 1.5rem;
+            padding: 1.25rem 1.5rem;
             display: flex;
             flex-wrap: wrap;
-            gap: 1.5rem;
+            gap: 1.25rem;
             margin-bottom: 2rem;
             align-items: center;
-            justify-content: space-between;
             box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
         }
-        .filters-group {
+
+        .filter-title {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .filter-inputs {
             display: flex;
             flex-wrap: wrap;
             gap: 0.75rem;
-            align-items: center;
+            flex-grow: 1;
         }
-        .filter-label {
-            font-size: 0.8rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--text-muted);
-            font-weight: 600;
-        }
-        .search-input {
-            background: hsla(230, 20%, 8%, 0.8);
+
+        .select-input, .search-input {
+            background: hsla(230, 20%, 8%, 0.85);
             border: 1px solid var(--border-glow);
             border-radius: 8px;
             color: var(--text-primary);
-            padding: 0.5rem 1rem;
+            padding: 0.45rem 0.85rem;
             font-family: 'Outfit', sans-serif;
-            font-size: 0.9rem;
-            min-width: 250px;
-            transition: all 0.3s ease;
-        }
-        .search-input:focus {
-            outline: none;
-            border-color: var(--accent-cyan);
-            box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
-        }
-        .select-input {
-            background: hsla(230, 20%, 8%, 0.8);
-            border: 1px solid var(--border-glow);
-            border-radius: 8px;
-            color: var(--text-primary);
-            padding: 0.5rem 1rem;
-            font-family: 'Outfit', sans-serif;
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             cursor: pointer;
             transition: all 0.3s ease;
         }
-        .select-input:focus {
+
+        .select-input:focus, .search-input:focus {
             outline: none;
             border-color: var(--accent-cyan);
+            box-shadow: 0 0 8px rgba(0, 240, 255, 0.15);
         }
 
-        /* Beautiful Data Grid / Table */
+        .search-input {
+            min-width: 200px;
+            cursor: text;
+        }
+
+        /* Empty state notification banner */
+        .empty-state {
+            background: hsla(355, 100%, 60%, 0.05);
+            border: 1px dashed hsla(355, 100%, 60%, 0.3);
+            border-radius: 12px;
+            padding: 2.5rem;
+            text-align: center;
+            margin: 2rem 0;
+            display: none;
+        }
+
+        .empty-state svg {
+            width: 48px;
+            height: 48px;
+            stroke: var(--accent-rose);
+            margin-bottom: 1rem;
+        }
+
+        .empty-state h4 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.25rem;
+        }
+
+        .empty-state p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        /* Beautiful Tables */
         .table-card {
             padding: 0;
             overflow: hidden;
-            margin-bottom: 3rem;
+            margin-bottom: 2.5rem;
         }
+
         .table-scroll {
             overflow-x: auto;
             width: 100%;
         }
+
         table {
             width: 100%;
             border-collapse: collapse;
             text-align: left;
         }
+
         th {
-            background: hsla(230, 20%, 8%, 0.5);
+            background: hsla(230, 20%, 8%, 0.6);
             color: var(--text-secondary);
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            padding: 1rem 1.5rem;
+            letter-spacing: 0.08em;
+            padding: 0.85rem 1.25rem;
             border-bottom: 1px solid var(--border-glow);
             cursor: pointer;
             user-select: none;
-            transition: background 0.3s ease;
+            transition: all 0.3s ease;
         }
+
         th:hover {
-            background: hsla(230, 20%, 6%, 0.7);
+            background: hsla(230, 20%, 6%, 0.8);
             color: var(--text-primary);
         }
+
         th.sort-active {
             color: var(--accent-cyan);
+            background: hsla(180, 100%, 50%, 0.03);
         }
+
         td {
-            padding: 1rem 1.5rem;
+            padding: 0.85rem 1.25rem;
             border-bottom: 1px solid var(--border-glow);
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             color: var(--text-secondary);
             transition: background 0.2s ease;
         }
+
         tr:last-child td {
             border-bottom: none;
         }
+
         tr:hover td {
             background: hsla(230, 20%, 15%, 0.4);
             color: var(--text-primary);
         }
+
         .td-name {
             font-weight: 600;
             color: var(--text-primary);
         }
+
         .td-mono {
             font-family: 'Space Mono', monospace;
-            font-size: 0.85rem;
+            font-size: 0.75rem;
         }
+
         .text-right {
             text-align: right;
         }
 
-        /* Raw Terminal Output Section */
-        .terminal-card {
-            background: hsl(230, 25%, 4%);
-            border: 1px solid var(--border-glow);
-            border-radius: 16px;
-            padding: 0;
-            overflow: hidden;
+        /* Theoretical explanation section cards */
+        .theory-box {
+            background: linear-gradient(135deg, hsla(230, 20%, 12%, 0.3), hsla(230, 20%, 15%, 0.1));
+            border-left: 4px solid var(--accent-cyan);
+            border-radius: 4px 12px 12px 4px;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 2rem;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--text-secondary);
         }
+
+        .theory-box h4 {
+            color: var(--text-primary);
+            font-weight: bold;
+            font-size: 0.95rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .theory-box p {
+            color: var(--text-secondary);
+        }
+
+        .theory-box.magenta { border-left-color: var(--accent-magenta); }
+        .theory-box.emerald { border-left-color: var(--accent-emerald); }
+        .theory-box.indigo { border-left-color: var(--accent-indigo); }
+
+        /* Terminal View Panel */
+        .terminal-panel {
+            background: hsl(230, 25%, 3%);
+            border: 1px solid var(--border-glow);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 160px);
+            min-height: 500px;
+        }
+
         .terminal-header {
             background: hsla(230, 20%, 8%, 0.9);
             border-bottom: 1px solid var(--border-glow);
-            padding: 0.75rem 1.5rem;
+            padding: 0.75rem 1.25rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
         }
-        .terminal-actions {
+
+        .terminal-dots {
             display: flex;
-            gap: 0.5rem;
+            gap: 0.4rem;
         }
+
         .dot {
-            width: 12px;
-            height: 12px;
+            width: 10px;
+            height: 10px;
             border-radius: 50%;
             display: inline-block;
         }
         .dot-red { background: hsl(0, 100%, 60%); }
         .dot-yellow { background: hsl(45, 100%, 55%); }
         .dot-green { background: hsl(145, 100%, 50%); }
+
         .terminal-title {
             font-family: 'Space Mono', monospace;
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             color: var(--text-muted);
         }
-        .terminal-collapse-btn {
-            background: transparent;
-            border: 1px solid var(--border-glow);
-            border-radius: 4px;
-            color: var(--text-secondary);
-            font-size: 0.75rem;
-            padding: 0.25rem 0.5rem;
-            cursor: pointer;
-            font-family: 'Space Mono', monospace;
-            transition: all 0.3s ease;
-        }
-        .terminal-collapse-btn:hover {
-            color: var(--accent-cyan);
-            border-color: var(--accent-cyan);
-        }
+
         .terminal-body {
-            max-height: 400px;
+            flex-grow: 1;
             overflow-y: auto;
-            padding: 1.5rem;
+            padding: 1.25rem;
             font-family: 'Space Mono', monospace;
             font-size: 0.8rem;
             color: hsl(150, 100%, 75%);
-            background-color: #05060b;
+            background-color: #030407;
             position: relative;
+            line-height: 1.4;
         }
+
         .terminal-body::before {
             content: '';
             position: absolute;
@@ -862,6 +1102,7 @@ const htmlTemplate = `<!DOCTYPE html>
             z-index: 10;
             pointer-events: none;
         }
+
         .terminal-body pre {
             white-space: pre-wrap;
             word-break: break-all;
@@ -872,178 +1113,624 @@ const htmlTemplate = `<!DOCTYPE html>
     </style>
 </head>
 <body>
-    <div class="container animate-fade">
-        <!-- Dashboard Header -->
+    <!-- Navigation Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-pill">Synopsis Lab</span>
+            <h2>Synopsis</h2>
+        </div>
+        <nav class="sidebar-nav">
+            <div class="nav-item active" onclick="switchView('global', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                Global Overview
+            </div>
+            <div class="nav-item" onclick="switchView('uhash', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                Hash Engines (uhash)
+            </div>
+            <div class="nav-item" onclick="switchView('sketch', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                Sketches (sketch)
+            </div>
+            <div class="nav-item" onclick="switchView('heavyhitter', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                Heavy Hitters (heavyhitter)
+            </div>
+            <div class="nav-item" onclick="switchView('median', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                Median Search (median)
+            </div>
+            <div class="nav-item" onclick="switchView('collection', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                Collections (collection)
+            </div>
+            <div class="nav-item" onclick="switchView('raw', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                Raw Test Logs
+            </div>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="spec-label">Generated At</div>
+            <div class="spec-value" style="color: var(--accent-emerald);">{{.Suite.Date}}</div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="main-content animate-fade">
         <header>
-            <div class="logo-area">
-                <div class="brand">
-                    <span class="brand-pill">Synopsis Probabilistic Lab</span>
-                    <h1>Quantum Performance Analytics</h1>
+            <div class="header-title">
+                <h1 id="current-view-title">Global Overview</h1>
+                <p id="current-view-subtitle">High-level comparative metrics and cross-package efficiency scorecard</p>
+            </div>
+            <div class="sys-specs">
+                <div class="spec-item">
+                    <span class="spec-label">OS</span>
+                    <span class="spec-value">{{.Suite.Goos}} ({{.Suite.Goarch}})</span>
                 </div>
-                <div class="sys-specs">
-                    <div class="spec-item">
-                        <span class="spec-label">OS</span>
-                        <span class="spec-value">{{.Suite.Goos}} ({{.Suite.Goarch}})</span>
-                    </div>
-                    <div class="spec-item">
-                        <span class="spec-label">CPU</span>
-                        <span class="spec-value" style="color: var(--accent-magenta);">{{.Suite.CPU}}</span>
-                    </div>
-                    <div class="spec-item">
-                        <span class="spec-label">Captured</span>
-                        <span class="spec-value" style="color: var(--accent-emerald);">{{.Suite.Date}}</span>
-                    </div>
+                <div class="spec-item">
+                    <span class="spec-label">CPU</span>
+                    <span class="spec-value" style="color: var(--accent-magenta);">{{.Suite.CPU}}</span>
                 </div>
             </div>
         </header>
 
-        <!-- Summary Metrics -->
-        <div class="summary-grid">
-            <div class="card card-cyan animate-slide stagger-1" id="fastest-hash-card">
-                <div class="card-title">
-                    <span>Fastest Hash Engine</span>
-                    <span class="pill-tag pill-cyan">uhash</span>
+        <!-- VIEWS -->
+
+        <!-- 1. Global View Pane -->
+        <div id="view-global" class="view-pane active">
+            <!-- Metrics Summary -->
+            <div class="summary-grid">
+                <div class="card card-cyan animate-slide stagger-1">
+                    <div class="card-title">
+                        <span>Fastest Hash Engine</span>
+                        <span class="pill-tag pill-cyan">uhash</span>
+                    </div>
+                    <div class="card-metric" id="fastest-hash-val">-</div>
+                    <div class="card-sub" id="fastest-hash-sub">Scanning benchmarks...</div>
                 </div>
-                <div class="card-metric" id="fastest-hash-val">-</div>
-                <div class="card-sub" id="fastest-hash-sub">Scanning benchmarks...</div>
-            </div>
-            
-            <div class="card card-emerald animate-slide stagger-2" id="fastest-sketch-card">
-                <div class="card-title">
-                    <span>Peak Sketch Update</span>
-                    <span class="pill-tag pill-emerald">hot path</span>
+                
+                <div class="card card-emerald animate-slide stagger-2">
+                    <div class="card-title">
+                        <span>Peak Sketch Update</span>
+                        <span class="pill-tag pill-emerald">hot path</span>
+                    </div>
+                    <div class="card-metric" id="fastest-sketch-val">-</div>
+                    <div class="card-sub" id="fastest-sketch-sub">Scanning benchmarks...</div>
                 </div>
-                <div class="card-metric" id="fastest-sketch-val">-</div>
-                <div class="card-sub" id="fastest-sketch-sub">Scanning benchmarks...</div>
+
+                <div class="card card-magenta animate-slide stagger-3">
+                    <div class="card-title">
+                        <span>Peak Query Throughput</span>
+                        <span class="pill-tag pill-magenta">latency</span>
+                    </div>
+                    <div class="card-metric" id="max-throughput-val">-</div>
+                    <div class="card-sub" id="max-throughput-sub">Scanning benchmarks...</div>
+                </div>
+
+                <div class="card card-amber animate-slide stagger-4">
+                    <div class="card-title">
+                        <span>Zero Allocation Score</span>
+                        <span class="pill-tag pill-amber">memory</span>
+                    </div>
+                    <div class="card-metric" id="alloc-efficiency-val">-</div>
+                    <div class="card-sub" id="alloc-efficiency-sub">Allocation free hot-paths ratio</div>
+                </div>
             </div>
 
-            <div class="card card-magenta animate-slide stagger-3" id="max-throughput-card">
-                <div class="card-title">
-                    <span>Highest Query Rate</span>
-                    <span class="pill-tag pill-magenta">latency</span>
+            <!-- Global Charts and Leaderboard -->
+            <div class="analytics-layout animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Average Algorithm Latency</h3>
+                            <p>Comparison of execution time in nanoseconds (lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="globalChart"></canvas>
+                    </div>
                 </div>
-                <div class="card-metric" id="max-throughput-val">-</div>
-                <div class="card-sub" id="max-throughput-sub">Scanning benchmarks...</div>
+
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Allocation Profile</h3>
+                            <p>Bytes and allocations per operation</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="globalAllocChart"></canvas>
+                    </div>
+                </div>
             </div>
 
-            <div class="card card-amber animate-slide stagger-4" id="alloc-efficiency-card">
-                <div class="card-title">
-                    <span>Zero Allocation Score</span>
-                    <span class="pill-tag pill-amber">hot-path memory</span>
-                </div>
-                <div class="card-metric" id="alloc-efficiency-val">-</div>
-                <div class="card-sub" id="alloc-efficiency-sub">Allocation optimization check</div>
-            </div>
-        </div>
-
-        <!-- Main Charting Area -->
-        <div class="analytics-section">
-            <div class="card chart-box animate-slide stagger-2">
-                <div class="chart-header">
+            <!-- Global Leaderboard -->
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
                     <div class="chart-title-area">
-                        <h2 id="main-chart-title">Universal Hash Throughput</h2>
-                        <span class="chart-subtitle" id="main-chart-subtitle">Operations per second (higher is better)</span>
-                    </div>
-                    <div class="tab-bar">
-                        <button class="tab-btn active" onclick="switchChartTab('hash')">Hash Engines</button>
-                        <button class="tab-btn" onclick="switchChartTab('sketch-ops')">Sketches ns/op</button>
-                        <button class="tab-btn" onclick="switchChartTab('sketch-fixed-dyn')">Fixed vs Dynamic</button>
-                        <button class="tab-btn" onclick="switchChartTab('heavyhitters')">Heavy Hitters</button>
-                        <button class="tab-btn" onclick="switchChartTab('medians')">Median Search</button>
+                        <h3>Performance Leaderboard</h3>
+                        <p>Fastest universal algorithms ranked by throughput operations/sec</p>
                     </div>
                 </div>
-                <div class="chart-container">
-                    <canvas id="mainChart"></canvas>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="sort-active">Rank</th>
+                                <th>Benchmark Function</th>
+                                <th>Category</th>
+                                <th>Algorithm</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Hash View Pane -->
+        <div id="view-uhash" class="view-pane">
+            <div class="theory-box animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Universal Hashing Design Axioms
+                </h4>
+                <p>
+                    Universal hashing provides mathematical collision bounds crucial for streaming algorithms. Synopsis implements <strong>2-universal</strong> (e.g. Carter-Wegman, Multiply-Shift), <strong>k-independent</strong>, and high-performance hardware-accelerated <strong>CLHASH</strong> families. <em>Allocation-free hot paths</em> in <code>Hash</code> and <code>Sign</code> are fundamental to ensure high streaming throughput.
+                </p>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Hash Throughput</h3>
+                            <p>Million operations per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="hashChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Signature / Sign Throughput</h3>
+                            <p>Million operations per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="hashSignChart"></canvas>
+                    </div>
                 </div>
             </div>
 
-            <div class="card chart-box animate-slide stagger-3">
-                <div class="chart-header">
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
                     <div class="chart-title-area">
-                        <h2>Hot Path Allocations</h2>
-                        <span class="chart-subtitle">Bytes and allocs per op</span>
+                        <h3>Universal Hash Performance Registry</h3>
+                        <p>Complete execution breakdown for hashing algorithms</p>
                     </div>
                 </div>
-                <div class="chart-container">
-                    <canvas id="sideChart"></canvas>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th onclick="handleSort('name', 'uhash')">Algorithm</th>
+                                <th onclick="handleSort('operation', 'uhash')">Operation</th>
+                                <th onclick="handleSort('ns_op', 'uhash')" class="text-right">Speed (ns/op)</th>
+                                <th onclick="handleSort('qps', 'uhash')" class="text-right">Throughput (ops/sec)</th>
+                                <th onclick="handleSort('bytes_op', 'uhash')" class="text-right">Bytes/Op</th>
+                                <th onclick="handleSort('allocs_op', 'uhash')" class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hash-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
 
-        <!-- Controls Bar -->
-        <div class="controls-bar animate-slide stagger-3">
-            <div class="filters-group">
-                <span class="filter-label">Filter Category:</span>
-                <div class="tab-bar">
-                    <button class="tab-btn active" onclick="setCategoryFilter('All', this)">All</button>
-                    <button class="tab-btn" onclick="setCategoryFilter('Sketch', this)">Sketches</button>
-                    <button class="tab-btn" onclick="setCategoryFilter('HeavyHitter', this)">HeavyHitters</button>
-                    <button class="tab-btn" onclick="setCategoryFilter('Hash', this)">Hashes</button>
-                    <button class="tab-btn" onclick="setCategoryFilter('Collection', this)">Collections</button>
-                    <button class="tab-btn" onclick="setCategoryFilter('Median', this)">Medians</button>
+        <!-- 3. Sketch View Pane -->
+        <div id="view-sketch" class="view-pane">
+            <div class="theory-box emerald animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Frequency Sketches under Equal Parameters
+                </h4>
+                <p>
+                    A rigorous comparison between <strong>Count-Min Sketch</strong> (provides one-sided error $a_i \le \hat{a}_i \le a_i + \epsilon N$ with probability $1 - \delta$) and <strong>Count-Median Sketch</strong> (provides two-sided error with tighter bounds but higher latency). Filter by mathematical parameters below to compare their exact performance apple-to-apple under identical target bounds.
+                </p>
+            </div>
+
+            <!-- Parameters Filtering Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Sketch Configuration Filters
+                </div>
+                <div class="filter-inputs">
+                    <select id="sketch-mode-select" class="select-input" onchange="onSketchFilterChange()">
+                        <option value="Dynamic">Dynamic Size Mode (eps/delta based)</option>
+                        <option value="Fixed">Fixed Size Mode (width/depth based)</option>
+                    </select>
+                    
+                    <!-- Dynamic mode filters -->
+                    <div id="sketch-dyn-filters" style="display: flex; gap: 0.75rem;">
+                        <select id="sketch-eps-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                        <select id="sketch-delta-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                        <select id="sketch-base-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                    </div>
+
+                    <!-- Fixed mode filters -->
+                    <div id="sketch-fixed-filters" style="display: none; gap: 0.75rem;">
+                        <select id="sketch-width-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                        <select id="sketch-depth-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                        <select id="sketch-fixed-base-select" class="select-input" onchange="onSketchFilterChange()">
+                            <!-- JS populated -->
+                        </select>
+                    </div>
                 </div>
             </div>
-            <div class="filters-group">
-                <select id="modeFilter" class="select-input" onchange="applyFilters()">
-                    <option value="All">All Modes</option>
-                    <option value="Fixed">Fixed-Size Sketches</option>
-                    <option value="Dynamic">Dynamic-Size Sketches</option>
-                    <option value="Standard">Standard / Other</option>
-                </select>
-                <input type="text" id="searchInput" class="search-input" placeholder="Search benchmark names..." oninput="applyFilters()">
+
+            <!-- Empty State Banner -->
+            <div id="sketch-empty-state" class="empty-state">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <h4>No Matching Sketch Setups Found</h4>
+                <p>No benchmarks matching this parameter combination exist in the dataset. Try adjusting the filters above.</p>
+            </div>
+
+            <!-- Analytics Visualizations -->
+            <div id="sketch-viz-area">
+                <div class="analytics-layout equal-split animate-slide stagger-3">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Sketch Throughput Comparison</h3>
+                                <p>Operations per second (higher is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="sketchThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Latency Comparison</h3>
+                                <p>Nanoseconds per operation (lower is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="sketchLatencyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card animate-slide stagger-4">
+                    <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                        <div class="chart-title-area">
+                            <h3>Matching Sketch Benchmarks</h3>
+                            <p>Raw performance metrics of matching sketches</p>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Sketch Type</th>
+                                    <th>Algorithm</th>
+                                    <th>Operation</th>
+                                    <th>Parameters</th>
+                                    <th class="text-right">Speed (ns/op)</th>
+                                    <th class="text-right">Throughput (ops/sec)</th>
+                                    <th class="text-right">Allocs/Op</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sketch-rows">
+                                <!-- JS populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- Data Grid -->
-        <div class="card table-card animate-slide stagger-4">
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th onclick="handleSort('name')" id="th-name">Benchmark Name</th>
-                            <th onclick="handleSort('iterations')" id="th-iterations" class="text-right">Iterations</th>
-                            <th onclick="handleSort('ns_op')" id="th-ns_op" class="text-right">Speed (ns/op)</th>
-                            <th onclick="handleSort('qps')" id="th-qps" class="text-right">Throughput (ops/sec)</th>
-                            <th onclick="handleSort('bytes_op')" id="th-bytes_op" class="text-right">Bytes/Op</th>
-                            <th onclick="handleSort('allocs_op')" id="th-allocs_op" class="text-right">Allocs/Op</th>
-                        </tr>
-                    </thead>
-                    <tbody id="benchmark-rows">
-                        <!-- Populated by JS -->
-                    </tbody>
-                </table>
+        <!-- 4. Heavy Hitter View Pane -->
+        <div id="view-heavyhitter" class="view-pane">
+            <div class="theory-box magenta animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Hierarchical Heavy Hitters & Constant-Space HHH
+                </h4>
+                <p>
+                    Hierarchical Heavy Hitters (HHH) track nodes in a hierarchy that exceed a threshold frequency $\phi$. Synopsis implements standard <strong>Hierarchical HHH</strong> (which queries CM sketches at each tier) and a premium <strong>Hierarchical Constant HHH</strong> (Constant-Space HHH) that achieves faster throughput by avoiding tier query expansions and supporting multiple sketch backends (Count-Min and Count-Median). Select matching parameters to evaluate their scaling.
+                </p>
+            </div>
+
+            <!-- Parameters Filter Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                    HHH Parameter Filters
+                </div>
+                <div class="filter-inputs">
+                    <select id="hh-sketch-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-phi-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-eps-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-delta-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-base-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-gran-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                    <select id="hh-uni-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
+                </div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="hh-empty-state" class="empty-state">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <h4>No Matching HHH Setups Found</h4>
+                <p>Try adjusting the mathematical configuration filters above to find matching benchmark runs.</p>
+            </div>
+
+            <!-- Analytics Visualizations -->
+            <div id="hh-viz-area">
+                <div class="analytics-layout equal-split animate-slide stagger-3">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Throughput Profile</h3>
+                                <p>Standard Hierarchical vs Hierarchical Constant (ops/sec, higher is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="hhThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Latency scaling</h3>
+                                <p>Average execution time (ns/op, lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="hhLatencyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card animate-slide stagger-4">
+                    <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                        <div class="chart-title-area">
+                            <h3>Matching HHH Benchmarks</h3>
+                            <p>Performance profiles of heavy hitters algorithms matching chosen filters</p>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Algorithm Type</th>
+                                    <th>Hash Engine</th>
+                                    <th>Operation</th>
+                                    <th>Parameters</th>
+                                    <th class="text-right">Speed (ns/op)</th>
+                                    <th class="text-right">Throughput (ops/sec)</th>
+                                    <th class="text-right">Allocs/Op</th>
+                                </tr>
+                            </thead>
+                            <tbody id="hh-rows">
+                                <!-- JS populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- Raw Logs Terminal View -->
-        <div class="card terminal-card animate-slide stagger-4">
-            <div class="terminal-header">
-                <div class="terminal-actions">
-                    <span class="dot dot-red"></span>
-                    <span class="dot dot-yellow"></span>
-                    <span class="dot dot-green"></span>
-                </div>
-                <span class="terminal-title">synopsis_bench_stream.log</span>
-                <button class="terminal-collapse-btn" onclick="toggleTerminal()">[Collapse / Expand]</button>
+        <!-- 5. Median View Pane -->
+        <div id="view-median" class="view-pane">
+            <div class="theory-box indigo animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Linear-Time Selection Algorithms Comparison
+                </h4>
+                <p>
+                    Median selection is crucial in Count-Median Sketches. Synopsis compares various linear and sublinear sorting and selection algorithms: <strong>Wirth Selection</strong>, <strong>QuickSelect (standard/randomized)</strong>, and the optimal <strong>Floyd-Rivest Selection</strong>. Filter by array sizes to analyze scaling efficiency.
+                </p>
             </div>
-            <div class="terminal-body" id="terminal-body">
-                <pre>{{.Suite.RawOutput}}</pre>
+
+            <!-- Parameters Filter Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 17v-2m3 2v-4m3 4v-6m2 10H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2z"></path></svg>
+                    Array Input Size
+                </div>
+                <div class="filter-inputs">
+                    <select id="median-size-select" class="select-input" onchange="onMedianSizeChange()">
+                        <!-- JS populated -->
+                    </select>
+                </div>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-3">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Selection Speed Comparison</h3>
+                            <p>Nanoseconds per selection (lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="medianLatencyChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Allocations & Bytes</h3>
+                            <p>Bytes allocated per selection search</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="medianAllocChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card animate-slide stagger-4">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Median Selection Performance Registry</h3>
+                        <p>Complete selection algorithm statistics</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Selection Algorithm</th>
+                                <th>Array Size</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Bytes/Op</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="median-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6. Collection View Pane -->
+        <div id="view-collection" class="view-pane">
+            <div class="theory-box emerald animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Auxiliary Data Structures
+                </h4>
+                <p>
+                    General helper data collections used during tier updates and sketch node storage, including generic allocation-optimal double-ended queues and linked lists.
+                </p>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Throughput Profile</h3>
+                            <p>Operations per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="collectionChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Footprint</h3>
+                            <p>Bytes allocated per container operation</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="collectionAllocChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Auxiliary Collections Registry</h3>
+                        <p>Complete data stats for lists and queues</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Structure</th>
+                                <th>Operation</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Bytes/Op</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="collection-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 7. Raw Logs Pane -->
+        <div id="view-raw" class="view-pane">
+            <div class="terminal-panel animate-slide stagger-1">
+                <div class="terminal-header">
+                    <div class="terminal-dots">
+                        <span class="dot dot-red"></span>
+                        <span class="dot dot-yellow"></span>
+                        <span class="dot dot-green"></span>
+                    </div>
+                    <span class="terminal-title">synopsis_benchmark_execution.log</span>
+                    <span style="color: var(--accent-cyan); font-size: 0.7rem; font-family: monospace;">go test -benchmem</span>
+                </div>
+                <div class="terminal-body">
+                    <pre>{{.Suite.RawOutput}}</pre>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Data Injection -->
+    <!-- Data Injection & JavaScript Controller -->
     <script>
         const BENCHMARK_DATA = JSON.parse('{{.ResultsJSON}}');
         
-        let filteredData = [...BENCHMARK_DATA];
-        let currentCategory = 'All';
-        let currentSortColumn = 'qps';
-        let currentSortDirection = 'desc';
-        let mainChartInstance = null;
-        let sideChartInstance = null;
+        // Active Chart References
+        let activeCharts = {};
 
-        // Custom HSL Colors mapping to JS variables
+        // Color Constants
         const chartColors = {
             cyan: 'rgba(0, 240, 255, 0.85)',
             cyanFill: 'rgba(0, 240, 255, 0.08)',
@@ -1055,19 +1742,83 @@ const htmlTemplate = `<!DOCTYPE html>
             amberFill: 'rgba(255, 170, 0, 0.08)',
             indigo: 'rgba(99, 102, 241, 0.85)',
             indigoFill: 'rgba(99, 102, 241, 0.08)',
+            rose: 'rgba(255, 99, 132, 0.85)',
+            roseFill: 'rgba(255, 99, 132, 0.08)',
             grid: 'rgba(255, 255, 255, 0.035)',
             tick: '#8e96aa'
         };
 
         window.onload = function() {
-            computeDashboardMetrics();
-            applyFilters();
-            renderMainChart('hash');
-            renderSideChart();
+            computeGlobalMetrics();
+            initFilters();
+            renderGlobalView();
         };
 
-        function computeDashboardMetrics() {
-            // 1. Fastest Hash Engine
+        // Switch Sidebar Tab View
+        function switchView(viewName, element) {
+            // Update active navbar state
+            const items = document.querySelectorAll('.nav-item');
+            items.forEach(i => i.classList.remove('active'));
+            element.classList.add('active');
+
+            // Toggle active view pane
+            const panes = document.querySelectorAll('.view-pane');
+            panes.forEach(p => p.classList.remove('active'));
+            
+            const activePane = document.getElementById('view-' + viewName);
+            activePane.classList.add('active');
+
+            // Update Page Header Info
+            const titleEl = document.getElementById('current-view-title');
+            const subEl = document.getElementById('current-view-subtitle');
+
+            // Destroy all active charts before drawing new view to prevent overlay bugs
+            destroyAllCharts();
+
+            if (viewName === 'global') {
+                titleEl.innerText = 'Global Overview';
+                subEl.innerText = 'High-level comparative metrics and cross-package efficiency scorecard';
+                renderGlobalView();
+            } else if (viewName === 'uhash') {
+                titleEl.innerText = 'Hash Engines';
+                subEl.innerText = 'Throughput metrics comparing hash operations across universal hashing packages';
+                renderHashView();
+            } else if (viewName === 'sketch') {
+                titleEl.innerText = 'Sketches';
+                subEl.innerText = 'Side-by-side performance of Count-Min vs Count-Median sketches under identical bounds';
+                renderSketchView();
+            } else if (viewName === 'heavyhitter') {
+                titleEl.innerText = 'Heavy Hitters';
+                subEl.innerText = 'Performance comparing Hierarchical Heavy Hitters vs constant-space optimization';
+                renderHeavyHitterView();
+            } else if (viewName === 'median') {
+                titleEl.innerText = 'Median selection';
+                subEl.innerText = 'Linear-time selection algorithms compared across varying input array dimensions';
+                renderMedianView();
+            } else if (viewName === 'collection') {
+                titleEl.innerText = 'Auxiliary Collections';
+                subEl.innerText = 'Speed and memory benchmarks of lists and queues containers';
+                renderCollectionView();
+            } else if (viewName === 'raw') {
+                titleEl.innerText = 'Raw Execution Logs';
+                subEl.innerText = 'Direct stdout execution logging output from Go benchmark runtime';
+            }
+        }
+
+        // Global Chart Destroyer helper
+        function destroyAllCharts() {
+            Object.keys(activeCharts).forEach(key => {
+                if (activeCharts[key]) {
+                    activeCharts[key].destroy();
+                    activeCharts[key] = null;
+                }
+            });
+            activeCharts = {};
+        }
+
+        // Compute Metric Cards
+        function computeGlobalMetrics() {
+            // 1. Peak Hash Throughput
             const hashes = BENCHMARK_DATA.filter(r => r.category === 'Hash' && r.operation === 'Hash');
             if (hashes.length > 0) {
                 const fastest = hashes.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, hashes[0]);
@@ -1075,7 +1826,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 document.getElementById('fastest-hash-sub').innerText = fastest.algorithm + ' (' + fastest.ns_op.toFixed(1) + ' ns/op)';
             }
 
-            // 2. Fastest Sketch Update
+            // 2. Peak Sketch Update
             const sketchUpdates = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Update');
             if (sketchUpdates.length > 0) {
                 const fastest = sketchUpdates.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, sketchUpdates[0]);
@@ -1083,534 +1834,837 @@ const htmlTemplate = `<!DOCTYPE html>
                 document.getElementById('fastest-sketch-sub').innerText = fastest.type + ' + ' + fastest.algorithm + ' (' + fastest.mode + ')';
             }
 
-            // 3. Fastest Sketch Query
-            const sketchQueries = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Query');
-            if (sketchQueries.length > 0) {
-                const fastest = sketchQueries.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, sketchQueries[0]);
+            // 3. Peak Query Throughput
+            const queries = BENCHMARK_DATA.filter(r => r.operation === 'Query');
+            if (queries.length > 0) {
+                const fastest = queries.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, queries[0]);
                 document.getElementById('max-throughput-val').innerText = (fastest.qps / 1e6).toFixed(2) + 'M';
-                document.getElementById('max-throughput-sub').innerText = fastest.type + ' + ' + fastest.algorithm + ' (' + fastest.mode + ')';
+                document.getElementById('max-throughput-sub').innerText = fastest.category + ' + ' + fastest.algorithm + ' (' + fastest.operation + ')';
             }
 
-            // 4. Memory score (Zero Allocation Ratio)
-            const sketchAndHashAll = BENCHMARK_DATA.filter(r => r.category === 'Sketch' || r.category === 'Hash');
-            const zeroAllocList = sketchAndHashAll.filter(r => r.allocs_op === 0);
-            const efficiency = sketchAndHashAll.length > 0 ? (zeroAllocList.length / sketchAndHashAll.length) * 100 : 100.0;
-            document.getElementById('alloc-efficiency-val').innerText = efficiency.toFixed(0) + '%';
-            document.getElementById('alloc-efficiency-sub').innerText = zeroAllocList.length + ' / ' + sketchAndHashAll.length + ' allocation-free paths';
+            // 4. Memory Alloc Score
+            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter');
+            const zeroAllocs = allocationChecks.filter(r => r.allocs_op === 0);
+            const score = allocationChecks.length > 0 ? (zeroAllocs.length / allocationChecks.length) * 100 : 100.0;
+            document.getElementById('alloc-efficiency-val').innerText = score.toFixed(0) + '%';
+            document.getElementById('alloc-efficiency-sub').innerText = zeroAllocs.length + ' / ' + allocationChecks.length + ' zero-alloc hot paths';
         }
 
-        function setCategoryFilter(category, btn) {
-            currentCategory = category;
+        // Initialize dynamic dropdown filters
+        function initFilters() {
+            // Sketches unique params mapping
+            populateSketchDropdowns();
+            populateHHDropdowns();
+            populateMedianDropdowns();
+        }
+
+        function getUniqueValues(category, paramKey) {
+            const values = new Set();
+            BENCHMARK_DATA.forEach(r => {
+                if (r.category === category && r.params && r.params[paramKey]) {
+                    values.add(r.params[paramKey]);
+                }
+            });
+            return Array.from(values).sort((a, b) => {
+                const na = parseFloat(a);
+                const nb = parseFloat(b);
+                if (!isNaN(na) && !isNaN(nb)) {
+                    return na - nb;
+                }
+                return a.localeCompare(b);
+            });
+        }
+
+        function populateSketchDropdowns() {
+            // Dynamic mode uniques
+            const epsVals = getUniqueValues('Sketch', 'eps');
+            const deltaVals = getUniqueValues('Sketch', 'delta');
             
-            // Toggle active class
-            const btns = btn.parentNode.querySelectorAll('.tab-btn');
-            btns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            applyFilters();
-        }
-
-        function applyFilters() {
-            const searchVal = document.getElementById('searchInput').value.toLowerCase();
-            const modeVal = document.getElementById('modeFilter').value;
-
-            filteredData = BENCHMARK_DATA.filter(r => {
-                const matchesSearch = r.name.toLowerCase().includes(searchVal) || 
-                                     r.algorithm.toLowerCase().includes(searchVal) ||
-                                     r.type.toLowerCase().includes(searchVal);
-                
-                const matchesCategory = currentCategory === 'All' || r.category === currentCategory;
-                
-                const matchesMode = modeVal === 'All' || r.mode === modeVal;
-
-                return matchesSearch && matchesCategory && matchesMode;
+            // Branching can be base or k
+            const bases = new Set();
+            BENCHMARK_DATA.forEach(r => {
+                if (r.category === 'Sketch' && r.params) {
+                    if (r.params.base) bases.add(r.params.base);
+                    if (r.params.k) bases.add(r.params.k);
+                }
             });
+            const baseVals = Array.from(bases).sort((a, b) => parseFloat(a) - parseFloat(b));
 
-            sortData();
-            renderTable();
+            // Fixed mode uniques
+            const widths = getUniqueValues('Sketch', 'width');
+            const depths = getUniqueValues('Sketch', 'depth');
+
+            // Populate HTML selectors
+            const epsSelect = document.getElementById('sketch-eps-select');
+            epsSelect.innerHTML = '';
+            epsVals.forEach(v => epsSelect.innerHTML += '<option value="' + v + '">Epsilon (eps): ' + v + '</option>');
+            
+            const deltaSelect = document.getElementById('sketch-delta-select');
+            deltaSelect.innerHTML = '';
+            deltaVals.forEach(v => deltaSelect.innerHTML += '<option value="' + v + '">Delta: ' + v + '</option>');
+
+            const baseSelect = document.getElementById('sketch-base-select');
+            baseSelect.innerHTML = '';
+            baseVals.forEach(v => baseSelect.innerHTML += '<option value="' + v + '">Base (b): ' + v + '</option>');
+
+            const widthSelect = document.getElementById('sketch-width-select');
+            widthSelect.innerHTML = '';
+            widths.forEach(v => widthSelect.innerHTML += '<option value="' + v + '">Width: ' + v + '</option>');
+
+            const depthSelect = document.getElementById('sketch-depth-select');
+            depthSelect.innerHTML = '';
+            depths.forEach(v => depthSelect.innerHTML += '<option value="' + v + '">Depth: ' + v + '</option>');
+
+            const fixBaseSelect = document.getElementById('sketch-fixed-base-select');
+            fixBaseSelect.innerHTML = '';
+            baseVals.forEach(v => fixBaseSelect.innerHTML += '<option value="' + v + '">Base (b): ' + v + '</option>');
+            
+            // Find first valid configuration matching sketch data and pre-select
+            preselectValidCombination('Sketch');
         }
 
-        function handleSort(column) {
-            if (currentSortColumn === column) {
-                currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
-            } else {
-                currentSortColumn = column;
-                currentSortDirection = 'desc';
+        function preselectValidCombination(category) {
+            if (category === 'Sketch') {
+                const dynamicBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.mode === 'Dynamic');
+                if (dynamicBenches.length > 0) {
+                    const first = dynamicBenches[0];
+                    if (first.params) {
+                        if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
+                        if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
+                        const firstBase = first.params.base || first.params.k;
+                        if (firstBase) document.getElementById('sketch-base-select').value = firstBase;
+                    }
+                }
+            } else if (category === 'HeavyHitter') {
+                const hhBenches = BENCHMARK_DATA.filter(r => r.category === 'HeavyHitter');
+                if (hhBenches.length > 0) {
+                    const first = hhBenches[0];
+                    if (first.params) {
+                        if (first.params.sketch) document.getElementById('hh-sketch-select').value = first.params.sketch;
+                        if (first.params.phi) document.getElementById('hh-phi-select').value = first.params.phi;
+                        if (first.params.eps) document.getElementById('hh-eps-select').value = first.params.eps;
+                        if (first.params.delta) document.getElementById('hh-delta-select').value = first.params.delta;
+                        if (first.params.base) document.getElementById('hh-base-select').value = first.params.base;
+                        if (first.params.gran) document.getElementById('hh-gran-select').value = first.params.gran;
+                        if (first.params.uni) document.getElementById('hh-uni-select').value = first.params.uni;
+                    }
+                }
             }
-
-            // Update UI th header active states
-            const thIds = ['th-name', 'th-iterations', 'th-ns_op', 'th-qps', 'th-bytes_op', 'th-allocs_op'];
-            thIds.forEach(id => {
-                const el = document.getElementById(id);
-                el.classList.remove('sort-active');
-                if (el.innerText.includes(' ▲') || el.innerText.includes(' ▼')) {
-                    el.innerText = el.innerText.replace(' ▲', '').replace(' ▼', '');
-                }
-            });
-
-            const activeTh = document.getElementById('th-' + column);
-            activeTh.classList.add('sort-active');
-            activeTh.innerText += currentSortDirection === 'asc' ? ' ▲' : ' ▼';
-
-            sortData();
-            renderTable();
         }
 
-        function sortData() {
-            filteredData.sort((a, b) => {
-                let valA = a[currentSortColumn];
-                let valB = b[currentSortColumn];
+        function populateHHDropdowns() {
+            const sketches = getUniqueValues('HeavyHitter', 'sketch');
+            const phis = getUniqueValues('HeavyHitter', 'phi');
+            const epss = getUniqueValues('HeavyHitter', 'eps');
+            const deltas = getUniqueValues('HeavyHitter', 'delta');
+            const bases = getUniqueValues('HeavyHitter', 'base');
+            const grans = getUniqueValues('HeavyHitter', 'gran');
+            const unis = getUniqueValues('HeavyHitter', 'uni');
 
-                if (typeof valA === 'string') {
-                    valA = valA.toLowerCase();
-                    valB = valB.toLowerCase();
-                }
-
-                if (valA < valB) return currentSortDirection === 'asc' ? -1 : 1;
-                if (valA > valB) return currentSortDirection === 'asc' ? 1 : -1;
-                return 0;
+            const sketchSel = document.getElementById('hh-sketch-select');
+            sketchSel.innerHTML = '';
+            sketches.forEach(v => {
+                const label = v === 'countmin' ? 'Count-Min' : (v === 'countmedian' ? 'Count-Median' : v);
+                sketchSel.innerHTML += '<option value="' + v + '">Sketch Type: ' + label + '</option>';
             });
+
+            const phiSel = document.getElementById('hh-phi-select');
+            phiSel.innerHTML = '';
+            phis.forEach(v => phiSel.innerHTML += '<option value="' + v + '">Threshold (phi): ' + v + '</option>');
+
+            const epsSel = document.getElementById('hh-eps-select');
+            epsSel.innerHTML = '';
+            epss.forEach(v => epsSel.innerHTML += '<option value="' + v + '">Target Error (eps): ' + v + '</option>');
+
+            const delSel = document.getElementById('hh-delta-select');
+            delSel.innerHTML = '';
+            deltas.forEach(v => delSel.innerHTML += '<option value="' + v + '">Delta: ' + v + '</option>');
+
+            const baseSel = document.getElementById('hh-base-select');
+            baseSel.innerHTML = '';
+            bases.forEach(v => baseSel.innerHTML += '<option value="' + v + '">Sketch Base (b): ' + v + '</option>');
+
+            const granSel = document.getElementById('hh-gran-select');
+            granSel.innerHTML = '';
+            grans.forEach(v => {
+                const k = Math.pow(2, parseInt(v));
+                granSel.innerHTML += '<option value="' + v + '">Branch factor (k): ' + k + ' (gran=' + v + ')</option>';
+            });
+
+            const uniSel = document.getElementById('hh-uni-select');
+            uniSel.innerHTML = '';
+            unis.forEach(v => {
+                const num = parseInt(v);
+                let label = v;
+                if (num === 1048576) label = '2^20 (1,048,576)';
+                else if (num === 4194304) label = '2^22 (4,194,304)';
+                else if (num === 16777216) label = '2^24 (16,777,216)';
+                else if (num === 67108864) label = '2^26 (67,108,864)';
+                else if (num === 1024) label = '2^10 (1,024)';
+                uniSel.innerHTML += '<option value="' + v + '">Universe size: ' + label + '</option>';
+            });
+            
+            preselectValidCombination('HeavyHitter');
         }
 
-        function renderTable() {
-            const tbody = document.getElementById('benchmark-rows');
-            tbody.innerHTML = '';
+        function populateMedianDropdowns() {
+            const sizes = getUniqueValues('Median', 'size');
+            const select = document.getElementById('median-size-select');
+            select.innerHTML = '';
+            sizes.forEach(v => select.innerHTML += '<option value="' + v + '">Array size: ' + v + '</option>');
+        }
 
-            filteredData.forEach(r => {
+        // Global Overview View Renderer
+        function renderGlobalView() {
+            // Renders comparative average times across the major categories
+            const categories = ['Hash', 'Sketch', 'HeavyHitter', 'Median'];
+            const averages = categories.map(cat => {
+                const list = BENCHMARK_DATA.filter(r => r.category === cat);
+                if (list.length === 0) return 0;
+                const total = list.reduce((sum, r) => sum + r.ns_op, 0);
+                return total / list.length;
+            });
+
+            const ctx = document.getElementById('globalChart').getContext('2d');
+            activeCharts.global = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians'],
+                    datasets: [{
+                        label: 'Average Latency (ns/op)',
+                        data: averages,
+                        backgroundColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo],
+                        borderRadius: 8
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            // Renders Allocation breakdown in global view
+            const memAverages = categories.map(cat => {
+                const list = BENCHMARK_DATA.filter(r => r.category === cat);
+                if (list.length === 0) return 0;
+                return list.reduce((sum, r) => sum + r.bytes_op, 0) / list.length;
+            });
+
+            const ctxAlloc = document.getElementById('globalAllocChart').getContext('2d');
+            activeCharts.globalAlloc = new Chart(ctxAlloc, {
+                type: 'bar',
+                data: {
+                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians'],
+                    datasets: [{
+                        label: 'Average Allocated Bytes/Op',
+                        data: memAverages,
+                        backgroundColor: [chartColors.cyanFill, chartColors.emeraldFill, chartColors.magentaFill, chartColors.indigoFill],
+                        borderColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo],
+                        borderWidth: 2,
+                        borderRadius: 8
+                    }]
+                },
+                options: getStandardOptions('Bytes / Operation')
+            });
+
+            // Populate leaderboard
+            const leaderboardBody = document.getElementById('leaderboard-rows');
+            leaderboardBody.innerHTML = '';
+            
+            // Sort all by QPS descending
+            const ranked = [...BENCHMARK_DATA].sort((a, b) => b.qps - a.qps).slice(0, 5);
+            ranked.forEach((r, idx) => {
                 const tr = document.createElement('tr');
-                
                 const formattedQPS = r.qps >= 1e6 
                     ? (r.qps / 1e6).toFixed(2) + 'M' 
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
                 tr.innerHTML = 
+                    '<td style="font-weight: bold; color: var(--accent-amber);">#' + (idx + 1) + '</td>' +
                     '<td class="td-name">' + r.name + '</td>' +
-                    '<td class="td-mono text-right">' + r.iterations.toLocaleString() + '</td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(2) + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.category + '</span></td>' +
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right" style="' + (r.bytes_op > 0 ? 'color: var(--accent-amber);' : 'color: var(--accent-emerald);') + '">' + r.bytes_op.toLocaleString() + '</td>' +
-                    '<td class="td-mono text-right" style="' + (r.allocs_op > 0 ? 'color: var(--accent-amber);' : 'color: var(--accent-emerald);') + '">' + r.allocs_op.toLocaleString() + '</td>';
-                
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                leaderboardBody.appendChild(tr);
+            });
+        }
+
+        // Hash Engines View Renderer
+        function renderHashView() {
+            const hashBenches = BENCHMARK_DATA.filter(r => r.category === 'Hash');
+            const algSet = new Set(hashBenches.map(r => r.algorithm));
+            const algorithms = Array.from(algSet);
+
+            const hashQPS = [];
+            const signQPS = [];
+            const genQPS = [];
+
+            algorithms.forEach(alg => {
+                const h = hashBenches.find(r => r.algorithm === alg && r.operation === 'Hash');
+                const s = hashBenches.find(r => r.algorithm === alg && r.operation === 'Sign');
+                const g = hashBenches.find(r => r.algorithm === alg && r.operation === 'Gen');
+
+                hashQPS.push(h ? h.qps / 1e6 : 0);
+                signQPS.push(s ? s.qps / 1e6 : 0);
+                genQPS.push(g ? g.qps / 1e6 : 0);
+            });
+
+            // Draw Throughput Chart
+            const ctxTh = document.getElementById('hashChart').getContext('2d');
+            activeCharts.hashTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Hashing (M ops/sec)', data: hashQPS, backgroundColor: chartColors.cyan, borderRadius: 6 },
+                        { label: 'Generation (M ops/sec)', data: genQPS, backgroundColor: chartColors.amber, borderRadius: 6 }
+                    ]
+                },
+                options: getStandardOptions('Million Operations / Sec (higher is better)')
+            });
+
+            // Draw Sign Chart
+            const ctxSign = document.getElementById('hashSignChart').getContext('2d');
+            activeCharts.hashSign = new Chart(ctxSign, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Signature / Sign (M ops/sec)', data: signQPS, backgroundColor: chartColors.magenta, borderRadius: 6 }
+                    ]
+                },
+                options: getStandardOptions('Million Operations / Sec (higher is better)')
+            });
+
+            // Fill Registry Table
+            const body = document.getElementById('hash-rows');
+            body.innerHTML = '';
+            hashBenches.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(1) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                body.appendChild(tr);
+            });
+        }
+
+        // Sketches Filtering Controller
+        function onSketchFilterChange() {
+            const mode = document.getElementById('sketch-mode-select').value;
+            const dynFilters = document.getElementById('sketch-dyn-filters');
+            const fixedFilters = document.getElementById('sketch-fixed-filters');
+
+            if (mode === 'Fixed') {
+                dynFilters.style.display = 'none';
+                fixedFilters.style.display = 'flex';
+            } else {
+                dynFilters.style.display = 'flex';
+                fixedFilters.style.display = 'none';
+            }
+
+            renderSketchView();
+        }
+
+        function renderSketchView() {
+            destroyAllCharts();
+
+            const mode = document.getElementById('sketch-mode-select').value;
+            let matching = [];
+
+            if (mode === 'Fixed') {
+                const w = document.getElementById('sketch-width-select').value;
+                const d = document.getElementById('sketch-depth-select').value;
+                const base = document.getElementById('sketch-fixed-base-select').value;
+
+                matching = BENCHMARK_DATA.filter(r => {
+                    return r.category === 'Sketch' && 
+                           r.mode === 'Fixed' && 
+                           r.params && 
+                           r.params.width === w && 
+                           r.params.depth === d && 
+                           (r.params.base === base || r.params.k === base);
+                });
+            } else {
+                const eps = document.getElementById('sketch-eps-select').value;
+                const delta = document.getElementById('sketch-delta-select').value;
+                const base = document.getElementById('sketch-base-select').value;
+
+                matching = BENCHMARK_DATA.filter(r => {
+                    return r.category === 'Sketch' && 
+                           r.mode === 'Dynamic' && 
+                           r.params && 
+                           r.params.eps === eps && 
+                           r.params.delta === delta && 
+                           (r.params.base === base || r.params.k === base);
+                });
+            }
+
+            const emptyState = document.getElementById('sketch-empty-state');
+            const vizArea = document.getElementById('sketch-viz-area');
+
+            if (matching.length === 0) {
+                emptyState.style.display = 'block';
+                vizArea.style.display = 'none';
+                return;
+            } else {
+                emptyState.style.display = 'none';
+                vizArea.style.display = 'block';
+            }
+
+            // Group into CM and CMedian for side-by-side comparison
+            const algorithms = Array.from(new Set(matching.map(r => r.algorithm)));
+            const cmUpdate = [];
+            const cmQuery = [];
+            const cmdUpdate = [];
+            const cmdQuery = [];
+
+            algorithms.forEach(alg => {
+                const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
+                const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
+                const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+
+                cmUpdate.push(cmu ? cmu.qps / 1e6 : 0);
+                cmQuery.push(cmq ? cmq.qps / 1e6 : 0);
+                cmdUpdate.push(cmdu ? cmdu.qps / 1e6 : 0);
+                cmdQuery.push(cmdq ? cmdq.qps / 1e6 : 0);
+            });
+
+            // Draw Throughput Comparison
+            const ctxTh = document.getElementById('sketchThroughputChart').getContext('2d');
+            activeCharts.sketchTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Count-Min Update', data: cmUpdate, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Count-Min Query', data: cmQuery, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 },
+                        { label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 },
+                        { label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Throughput (Million ops/sec)')
+            });
+
+            // Draw Latency Comparison
+            const cmUpdateLat = [];
+            const cmQueryLat = [];
+            const cmdUpdateLat = [];
+            const cmdQueryLat = [];
+
+            algorithms.forEach(alg => {
+                const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
+                const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
+                const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+
+                cmUpdateLat.push(cmu ? cmu.ns_op : 0);
+                cmQueryLat.push(cmq ? cmq.ns_op : 0);
+                cmdUpdateLat.push(cmdu ? cmdu.ns_op : 0);
+                cmdQueryLat.push(cmdq ? cmdq.ns_op : 0);
+            });
+
+            const ctxLat = document.getElementById('sketchLatencyChart').getContext('2d');
+            activeCharts.sketchLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Count-Min Update', data: cmUpdateLat, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Count-Min Query', data: cmQueryLat, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 },
+                        { label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 },
+                        { label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Latency (ns/op - lower is better)')
+            });
+
+            // Render Table
+            const tbody = document.getElementById('sketch-rows');
+            tbody.innerHTML = '';
+            matching.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                let paramString = '';
+                if (r.mode === 'Fixed') {
+                    paramString = 'w=' + r.params.width + ', d=' + r.params.depth + ', b=' + (r.params.base || r.params.k);
+                } else {
+                    paramString = 'eps=' + r.params.eps + ', dlt=' + r.params.delta + ', b=' + (r.params.base || r.params.k);
+                }
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.type + ' Sketch</td>' +
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
                 tbody.appendChild(tr);
             });
         }
 
-        function toggleTerminal() {
-            const body = document.getElementById('terminal-body');
-            if (body.style.display === 'none') {
-                body.style.display = 'block';
-            } else {
-                body.style.display = 'none';
-            }
+        // Heavy Hitters Controller
+        function onHHFilterChange() {
+            renderHeavyHitterView();
         }
 
-        function switchChartTab(tab) {
-            // update tabs UI
-            const header = document.querySelector('.chart-header');
-            const btns = header.querySelectorAll('.tab-btn');
-            btns.forEach(b => {
-                if (b.innerText.toLowerCase().includes(tab.replace('sketch-', '').replace('-ops', '')) || 
-                    (tab === 'hash' && b.innerText.toLowerCase().includes('hash')) ||
-                    (tab === 'sketch-ops' && b.innerText.toLowerCase().includes('ns/op')) ||
-                    (tab === 'sketch-fixed-dyn' && b.innerText.toLowerCase().includes('fixed'))) {
-                    b.classList.add('active');
-                } else {
-                    b.classList.remove('active');
-                }
+        function renderHeavyHitterView() {
+            destroyAllCharts();
+
+            const sketch = document.getElementById('hh-sketch-select').value;
+            const phi = document.getElementById('hh-phi-select').value;
+            const eps = document.getElementById('hh-eps-select').value;
+            const delta = document.getElementById('hh-delta-select').value;
+            const base = document.getElementById('hh-base-select').value;
+            const gran = document.getElementById('hh-gran-select').value;
+            const uni = document.getElementById('hh-uni-select').value;
+
+            const matching = BENCHMARK_DATA.filter(r => {
+                return r.category === 'HeavyHitter' && 
+                       r.params && 
+                       r.params.sketch === sketch &&
+                       r.params.phi === phi && 
+                       r.params.eps === eps && 
+                       r.params.delta === delta && 
+                       r.params.base === base && 
+                       r.params.gran === gran &&
+                       r.params.uni === uni;
             });
 
-            renderMainChart(tab);
-        }
+            const emptyState = document.getElementById('hh-empty-state');
+            const vizArea = document.getElementById('hh-viz-area');
 
-        function renderMainChart(tab) {
-            if (mainChartInstance) {
-                mainChartInstance.destroy();
+            if (matching.length === 0) {
+                emptyState.style.display = 'block';
+                vizArea.style.display = 'none';
+                return;
+            } else {
+                emptyState.style.display = 'none';
+                vizArea.style.display = 'block';
             }
 
-            const ctx = document.getElementById('mainChart').getContext('2d');
-            const chartTitle = document.getElementById('main-chart-title');
-            const chartSubtitle = document.getElementById('main-chart-subtitle');
+            const algorithms = Array.from(new Set(matching.map(r => r.algorithm)));
+            const stdUpdate = [];
+            const stdQuery = [];
+            const constUpdate = [];
+            const constQuery = [];
 
-            let chartData = { labels: [], datasets: [] };
-            let options = {
+            algorithms.forEach(alg => {
+                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
+                const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
+                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
+                const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
+
+                stdUpdate.push(su ? su.qps / 1000.0 : 0); // Kilo ops/sec
+                stdQuery.push(sq ? sq.qps / 1000.0 : 0);
+                constUpdate.push(cu ? cu.qps / 1000.0 : 0);
+                constQuery.push(cq ? cq.qps / 1000.0 : 0);
+            });
+
+            // Throughput Chart
+            const ctxTh = document.getElementById('hhThroughputChart').getContext('2d');
+            activeCharts.hhTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Standard HHH Update', data: stdUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Standard HHH Query', data: stdQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
+                        { label: 'Constant-Space Update', data: constUpdate, backgroundColor: chartColors.emerald, borderRadius: 4 },
+                        { label: 'Constant-Space Query', data: constQuery, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Throughput (Kilo operations/sec)')
+            });
+
+            // Latency Chart
+            const stdUpdateLat = [];
+            const stdQueryLat = [];
+            const constUpdateLat = [];
+            const constQueryLat = [];
+
+            algorithms.forEach(alg => {
+                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
+                const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
+                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
+                const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
+
+                stdUpdateLat.push(su ? su.ns_op : 0);
+                stdQueryLat.push(sq ? sq.ns_op : 0);
+                constUpdateLat.push(cu ? cu.ns_op : 0);
+                constQueryLat.push(cq ? cq.ns_op : 0);
+            });
+
+            const ctxLat = document.getElementById('hhLatencyChart').getContext('2d');
+            activeCharts.hhLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Standard HHH Update', data: stdUpdateLat, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Standard HHH Query', data: stdQueryLat, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
+                        { label: 'Constant-Space Update', data: constUpdateLat, backgroundColor: chartColors.emerald, borderRadius: 4 },
+                        { label: 'Constant-Space Query', data: constQueryLat, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Latency (ns/op - lower is better)')
+            });
+
+            // Table registry
+            const tbody = document.getElementById('hh-rows');
+            tbody.innerHTML = '';
+            matching.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1000 
+                    ? (r.qps / 1000).toFixed(1) + 'K' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                const k = Math.pow(2, parseInt(r.params.gran || "1"));
+                let formattedUni = r.params.uni;
+                const uniInt = parseInt(r.params.uni || "0");
+                if (uniInt === 1048576) formattedUni = "2^20";
+                else if (uniInt === 4194304) formattedUni = "2^22";
+                else if (uniInt === 16777216) formattedUni = "2^24";
+                else if (uniInt === 67108864) formattedUni = "2^26";
+                else if (uniInt === 1024) formattedUni = "2^10";
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + ((r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') ? 'Constant-Space' : 'Standard HHH') + '</td>' +
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono" style="font-size: 0.65rem;">phi=' + r.params.phi + ', eps=' + r.params.eps + ', sketch_b=' + r.params.base + ', k=' + k + ', uni=' + formattedUni + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(0) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Medians selection View Renderer
+        function onMedianSizeChange() {
+            renderMedianView();
+        }
+
+        function renderMedianView() {
+            destroyAllCharts();
+
+            const size = document.getElementById('median-size-select').value;
+            const matching = BENCHMARK_DATA.filter(r => r.category === 'Median' && r.params && r.params.size === size);
+
+            const algorithms = matching.map(r => r.algorithm);
+            const latencies = matching.map(r => r.ns_op);
+            const bytesAlloc = matching.map(r => r.bytes_op);
+
+            // Latency comparison
+            const ctxLat = document.getElementById('medianLatencyChart').getContext('2d');
+            activeCharts.medianLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: 'Selection Latency (ns/op)',
+                        data: latencies,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Latency (ns/op - lower is better)')
+            });
+
+            // Allocations comparison
+            const ctxAlloc = document.getElementById('medianAllocChart').getContext('2d');
+            activeCharts.medianAlloc = new Chart(ctxAlloc, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: 'Allocated Bytes/Op',
+                        data: bytesAlloc,
+                        backgroundColor: chartColors.amberFill,
+                        borderColor: chartColors.amber,
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Bytes allocated per selection')
+            });
+
+            // Fill table
+            const tbody = document.getElementById('median-rows');
+            tbody.innerHTML = '';
+            matching.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1000 
+                    ? (r.qps / 1000).toFixed(1) + 'K' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td class="td-mono">' + r.params.size + ' elements</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Auxiliary Collections View Renderer
+        function renderCollectionView() {
+            const collections = BENCHMARK_DATA.filter(r => r.category === 'Collection');
+            
+            const labels = collections.map(r => r.type + ' ' + r.operation);
+            const latencies = collections.map(r => r.ns_op);
+            const bytesAlloc = collections.map(r => r.bytes_op);
+
+            const ctxTh = document.getElementById('collectionChart').getContext('2d');
+            activeCharts.collectionTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (ns/op - lower is better)',
+                        data: latencies,
+                        backgroundColor: chartColors.emerald,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Latency (ns/op)')
+            });
+
+            const ctxAlloc = document.getElementById('collectionAllocChart').getContext('2d');
+            activeCharts.collectionAlloc = new Chart(ctxAlloc, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Allocated Bytes',
+                        data: bytesAlloc,
+                        backgroundColor: chartColors.roseFill,
+                        borderColor: chartColors.rose,
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Bytes / Operation')
+            });
+
+            // Table registry
+            const tbody = document.getElementById('collection-rows');
+            tbody.innerHTML = '';
+            collections.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(1) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.type + ' Container</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Shared Sorting helper for registry tables
+        let currentSortField = '';
+        let currentSortAsc = true;
+        
+        function handleSort(field, category) {
+            if (currentSortField === field) {
+                currentSortAsc = !currentSortAsc;
+            } else {
+                currentSortField = field;
+                currentSortAsc = true;
+            }
+
+            let sorted = [];
+            let tbodyId = '';
+
+            if (category === 'uhash') {
+                sorted = BENCHMARK_DATA.filter(r => r.category === 'Hash');
+                tbodyId = 'hash-rows';
+            }
+
+            sorted.sort((a, b) => {
+                let valA = a[field];
+                let valB = b[field];
+                if (typeof valA === 'string') {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+                if (valA < valB) return currentSortAsc ? -1 : 1;
+                if (valA > valB) return currentSortAsc ? 1 : -1;
+                return 0;
+            });
+
+            const tbody = document.getElementById(tbodyId);
+            tbody.innerHTML = '';
+            sorted.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(1) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Standard Options for Chart.js
+        function getStandardOptions(yTitle) {
+            return {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
                     legend: {
                         position: 'top',
-                        labels: { color: 'var(--text-secondary)', font: { family: 'Outfit' } }
+                        labels: { color: 'var(--text-secondary)', font: { family: 'Outfit', size: 11 } }
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(11, 13, 25, 0.95)',
-                        titleColor: '#fff',
-                        bodyColor: '#f1f3f9',
+                        backgroundColor: 'rgba(9, 10, 16, 0.95)',
                         borderColor: 'var(--border-glow)',
                         borderWidth: 1,
-                        padding: 12,
-                        bodyFont: { family: 'Space Mono' },
-                        titleFont: { family: 'Outfit', weight: 'bold' }
+                        titleColor: '#fff',
+                        bodyColor: '#f1f3f9',
+                        padding: 10,
+                        bodyFont: { family: 'Space Mono', size: 11 },
+                        titleFont: { family: 'Outfit', weight: 'bold', size: 12 }
                     }
                 },
                 scales: {
                     x: {
                         grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.tick, font: { family: 'Outfit' } }
+                        ticks: { color: chartColors.tick, font: { family: 'Outfit', size: 11 } }
                     },
                     y: {
                         grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.tick, font: { family: 'Space Mono' } }
+                        ticks: { color: chartColors.tick, font: { family: 'Space Mono', size: 10 } },
+                        title: { display: !!yTitle, text: yTitle, color: 'var(--text-secondary)', font: { family: 'Outfit', size: 11 } }
                     }
                 }
             };
-
-            if (tab === 'hash') {
-                chartTitle.innerText = "Universal Hash Throughput";
-                chartSubtitle.innerText = "Operations per second (higher is better)";
-                
-                const hashBenches = BENCHMARK_DATA.filter(r => r.category === 'Hash');
-                const algorithms = [...new Set(hashBenches.map(r => r.algorithm))];
-
-                const hashData = [];
-                const signData = [];
-                const genData = [];
-
-                algorithms.forEach(alg => {
-                    const hashOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Hash');
-                    const signOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Sign');
-                    const genOp = hashBenches.find(r => r.algorithm === alg && r.operation === 'Gen');
-
-                    hashData.push(hashOp ? hashOp.qps / 1e6 : 0);
-                    signData.push(signOp ? signOp.qps / 1e6 : 0);
-                    genData.push(genOp ? genOp.qps / 1e6 : 0);
-                });
-
-                chartData.labels = algorithms;
-                chartData.datasets = [
-                    {
-                        label: 'Hash (M ops/sec)',
-                        data: hashData,
-                        backgroundColor: chartColors.cyan,
-                        borderRadius: 6
-                    },
-                    {
-                        label: 'Sign (M ops/sec)',
-                        data: signData,
-                        backgroundColor: chartColors.magenta,
-                        borderRadius: 6
-                    },
-                    {
-                        label: 'Gen (M ops/sec)',
-                        data: genData,
-                        backgroundColor: chartColors.amber,
-                        borderRadius: 6
-                    }
-                ];
-
-                options.scales.y.title = {
-                    display: true,
-                    text: 'Million operations/sec',
-                    color: 'var(--text-secondary)',
-                    font: { family: 'Outfit' }
-                };
-
-            } else if (tab === 'sketch-ops') {
-                chartTitle.innerText = "Sketch Latency Profile";
-                chartSubtitle.innerText = "Nanoseconds per operation (lower is better)";
-
-                const sketchBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.mode === 'Standard');
-                const algorithms = [...new Set(sketchBenches.map(r => r.algorithm))];
-
-                const cmUpdate = [];
-                const cmQuery = [];
-                const cmdUpdate = [];
-                const cmdQuery = [];
-
-                algorithms.forEach(alg => {
-                    const cmu = sketchBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
-                    const cmq = sketchBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
-                    const cmdu = sketchBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
-                    const cmdq = sketchBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
-
-                    cmUpdate.push(cmu ? cmu.ns_op : 0);
-                    cmQuery.push(cmq ? cmq.ns_op : 0);
-                    cmdUpdate.push(cmdu ? cmdu.ns_op : 0);
-                    cmdQuery.push(cmdq ? cmdq.ns_op : 0);
-                });
-
-                chartData.labels = algorithms;
-                chartData.datasets = [
-                    {
-                        label: 'Count-Min Update',
-                        data: cmUpdate,
-                        backgroundColor: chartColors.cyan,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Count-Min Query',
-                        data: cmQuery,
-                        backgroundColor: 'rgba(0, 240, 255, 0.45)',
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Count-Median Update',
-                        data: cmdUpdate,
-                        backgroundColor: chartColors.magenta,
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Count-Median Query',
-                        data: cmdQuery,
-                        backgroundColor: 'rgba(255, 0, 127, 0.45)',
-                        borderRadius: 4
-                    }
-                ];
-
-                options.scales.y.title = {
-                    display: true,
-                    text: 'Nanoseconds / Op',
-                    color: 'var(--text-secondary)',
-                    font: { family: 'Outfit' }
-                };
-
-            } else if (tab === 'sketch-fixed-dyn') {
-                chartTitle.innerText = "Fixed vs Dynamic Size Performance";
-                chartSubtitle.innerText = "Count-Median Sketch Update Speed (ns/op, lower is better)";
-
-                const sketchBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.type === 'CountMedian' && r.operation === 'Update');
-                const algorithms = [...new Set(sketchBenches.map(r => r.algorithm))];
-
-                const dynamicData = [];
-                const fixedData = [];
-
-                algorithms.forEach(alg => {
-                    const dyn = sketchBenches.find(r => r.algorithm === alg && r.mode === 'Standard');
-                    const fix = sketchBenches.find(r => r.algorithm === alg && r.mode === 'Fixed');
-
-                    dynamicData.push(dyn ? dyn.ns_op : 0);
-                    fixedData.push(fix ? fix.ns_op : 0);
-                });
-
-                chartData.labels = algorithms;
-                chartData.datasets = [
-                    {
-                        label: 'Dynamic-sized (Epsilon calculated)',
-                        data: dynamicData,
-                        borderColor: chartColors.magenta,
-                        backgroundColor: chartColors.magentaFill,
-                        fill: true,
-                        tension: 0.2,
-                        borderWidth: 3,
-                        pointBackgroundColor: chartColors.magenta
-                    },
-                    {
-                        label: 'Fixed-sized (Exact buffer size)',
-                        data: fixedData,
-                        borderColor: chartColors.cyan,
-                        backgroundColor: chartColors.cyanFill,
-                        fill: true,
-                        tension: 0.2,
-                        borderWidth: 3,
-                        pointBackgroundColor: chartColors.cyan
-                    }
-                ];
-                
-                options.scales.y.title = {
-                    display: true,
-                    text: 'Speed (ns/op)',
-                    color: 'var(--text-secondary)',
-                    font: { family: 'Outfit' }
-                };
-
-            } else if (tab === 'heavyhitters') {
-                chartTitle.innerText = "Heavy Hitter Performance";
-                chartSubtitle.innerText = "Hierarchical Algorithms Comparison (ns/op, lower is better)";
-
-                const hhBenches = BENCHMARK_DATA.filter(r => r.category === 'HeavyHitter');
-                const algorithms = [...new Set(hhBenches.map(r => r.algorithm))];
-
-                chartData.labels = [
-                    'Hierarchical Update', 
-                    'Hierarchical Query', 
-                    'Const-Min Update', 
-                    'Const-Min Query'
-                ];
-                
-                const palette = [
-                    'rgba(0, 240, 255, 0.85)',  // Cyan
-                    'rgba(255, 0, 127, 0.85)',  // Magenta
-                    'rgba(255, 170, 0, 0.85)',  // Amber
-                    'rgba(99, 102, 241, 0.85)', // Indigo
-                    'rgba(0, 255, 136, 0.85)',  // Emerald
-                    'rgba(255, 99, 132, 0.85)', // Rose
-                    'rgba(54, 162, 235, 0.85)', // Blue
-                    'rgba(255, 206, 86, 0.85)'  // Yellow
-                ];
-
-                chartData.datasets = algorithms.map((alg, index) => {
-                    const hu = hhBenches.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
-                    const hq = hhBenches.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
-                    const hcmu = hhBenches.find(r => r.type === 'HierarchicalConstantMin' && r.algorithm === alg && r.operation === 'Update');
-                    const hcmq = hhBenches.find(r => r.type === 'HierarchicalConstantMin' && r.algorithm === alg && r.operation === 'Query');
-
-                    return {
-                        label: alg,
-                        data: [
-                            hu ? hu.ns_op : 0,
-                            hq ? hq.ns_op : 0,
-                            hcmu ? hcmu.ns_op : 0,
-                            hcmq ? hcmq.ns_op : 0
-                        ],
-                        backgroundColor: palette[index % palette.length],
-                        borderRadius: 4
-                    };
-                });
-
-                options.scales.y.title = {
-                    display: true,
-                    text: 'Nanoseconds / Op',
-                    color: 'var(--text-secondary)',
-                    font: { family: 'Outfit' }
-                };
-
-            } else if (tab === 'medians') {
-                chartTitle.innerText = "Median Finding Performance";
-                chartSubtitle.innerText = "Algorithm Latency Profile (ns/op, lower is better)";
-
-                const medianBenches = BENCHMARK_DATA.filter(r => r.category === 'Median');
-                const algorithms = [...new Set(medianBenches.map(r => r.algorithm))];
-
-                const smallData = [];
-                const largeData = [];
-
-                algorithms.forEach(alg => {
-                    const small = medianBenches.find(r => r.algorithm === alg && r.mode === 'Small Input');
-                    const large = medianBenches.find(r => r.algorithm === alg && r.mode === 'Large Input');
-
-                    smallData.push(small ? small.ns_op : 0);
-                    largeData.push(large ? large.ns_op / 1000.0 : 0); // Convert large to microseconds
-                });
-
-                chartData.labels = algorithms;
-                chartData.datasets = [
-                    {
-                        label: 'Small Array (ns/op)',
-                        data: smallData,
-                        backgroundColor: chartColors.indigo,
-                        borderRadius: 6,
-                        yAxisID: 'y'
-                    },
-                    {
-                        label: 'Large Array (µs/op)',
-                        data: largeData,
-                        backgroundColor: chartColors.amber,
-                        borderRadius: 6,
-                        yAxisID: 'y1'
-                    }
-                ];
-
-                options.scales = {
-                    x: {
-                        grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.tick, font: { family: 'Outfit' } }
-                    },
-                    y: {
-                        type: 'linear',
-                        display: true,
-                        position: 'left',
-                        grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.tick },
-                        title: { display: true, text: 'Small Array (ns/op)', color: chartColors.indigo }
-                    },
-                    y1: {
-                        type: 'linear',
-                        display: true,
-                        position: 'right',
-                        grid: { drawOnChartArea: false },
-                        ticks: { color: chartColors.tick },
-                        title: { display: true, text: 'Large Array (microseconds/op)', color: chartColors.amber }
-                    }
-                };
-            }
-
-            mainChartInstance = new Chart(ctx, {
-                type: tab === 'sketch-fixed-dyn' ? 'line' : 'bar',
-                data: chartData,
-                options: options
-            });
-        }
-
-        function renderSideChart() {
-            if (sideChartInstance) {
-                sideChartInstance.destroy();
-            }
-
-            const ctx = document.getElementById('sideChart').getContext('2d');
-            
-            // Get data for hot paths (we check Sketches standard vs fixed memory B/op)
-            const cmBenches = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.operation === 'Update');
-            const labels = [...new Set(cmBenches.map(r => r.algorithm))];
-
-            const cminAlloc = [];
-            const cmedAlloc = [];
-
-            labels.forEach(alg => {
-                const cmin = cmBenches.find(r => r.type === 'CountMin' && r.algorithm === alg && r.mode === 'Standard');
-                const cmed = cmBenches.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.mode === 'Standard');
-
-                cminAlloc.push(cmin ? cmin.bytes_op : 0);
-                cmedAlloc.push(cmed ? cmed.bytes_op : 0);
-            });
-
-            const chartData = {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Count-Min Sketch (Bytes)',
-                        data: cminAlloc,
-                        backgroundColor: chartColors.cyanFill,
-                        borderColor: chartColors.cyan,
-                        borderWidth: 2,
-                        pointBackgroundColor: chartColors.cyan
-                    },
-                    {
-                        label: 'Count-Median Sketch (Bytes)',
-                        data: cmedAlloc,
-                        backgroundColor: chartColors.magentaFill,
-                        borderColor: chartColors.magenta,
-                        borderWidth: 2,
-                        pointBackgroundColor: chartColors.magenta
-                    }
-                ]
-            };
-
-            sideChartInstance = new Chart(ctx, {
-                type: 'radar',
-                data: chartData,
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: { color: 'var(--text-secondary)', font: { family: 'Outfit', size: 10 } }
-                        }
-                    },
-                    scales: {
-                        r: {
-                            angleLines: { color: chartColors.grid },
-                            grid: { color: chartColors.grid },
-                            pointLabels: { color: varSecondaryColor(), font: { family: 'Outfit', size: 10 } },
-                            ticks: { display: false }
-                        }
-                    }
-                }
-            });
-        }
-
-        function varSecondaryColor() {
-            return '#8e96aa';
         }
     </script>
 </body>
-</html>
-`
+</html>`

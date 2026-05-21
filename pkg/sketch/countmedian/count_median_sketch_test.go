@@ -729,164 +729,140 @@ func TestCountMedianSketchError(t *testing.T) {
 	testCountMedianSketchError(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
 }
 
-func BenchmarkCountMedianSketchUpdateCW1Uni(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMedianSketchUpdate(b, carterwegman.New1Uni(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_CW1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, carterwegman.New1Uni(), 4, 0.03125, 0.015625000, "CW1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateCW1UniP2(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMedianSketchUpdate(b, carterwegman.New1UniP2(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_CW1UniP2_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, carterwegman.New1UniP2(), 4, 0.03125, 0.015625000, "CW1UniP2_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateMS1Uni(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMedianSketchUpdate(b, multiplyshift.New1Uni(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_MS1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, multiplyshift.New1Uni(), 4, 0.03125, 0.015625000, "MS1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateMS2Uni(b *testing.B) {
-	name := "MS2Uni"
-	benchmarkCountMedianSketchUpdate(b, multiplyshift.New2Uni(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_MS2Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, multiplyshift.New2Uni(), 4, 0.03125, 0.015625000, "MS2Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateTabulation(b *testing.B) {
-	name := "Tabulation"
-	benchmarkCountMedianSketchUpdate(b, tabulation.New(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_Tabulation_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, tabulation.New(), 4, 0.03125, 0.015625000, "Tabulation_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateCLHASH(b *testing.B) {
-	name := "CLHASH"
-	benchmarkCountMedianSketchUpdate(b, clhash.New(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_CLHASH_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, clhash.New(), 4, 0.03125, 0.015625000, "CLHASH_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdateZobrist(b *testing.B) {
-	name := "Zobrist"
-	benchmarkCountMedianSketchUpdate(b, zobrist.New(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_Zobrist_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, zobrist.New(), 4, 0.03125, 0.015625000, "Zobrist_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdatePMPlus(b *testing.B) {
-	name := "PMPlus"
-	benchmarkCountMedianSketchUpdate(b, pmplus.New(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_PMPlus_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, pmplus.New(), 4, 0.03125, 0.015625000, "PMPlus_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchUpdatePoly1305(b *testing.B) {
-	name := "Poly1305"
-	benchmarkCountMedianSketchUpdate(b, poly1305.New(), 4, 0.03125, 0.015625000, name)
+func BenchmarkCountMedianSketchUpdate_Poly1305_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchUpdate(b, poly1305.New(), 4, 0.03125, 0.015625000, "Poly1305_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryCW1Uni(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQuery_CW1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CW1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryCW1UniP2(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQuery_CW1UniP2_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CW1UniP2_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryMS1Uni(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQuery_MS1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "MS1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryMS2Uni(b *testing.B) {
-	name := "MS2Uni"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQuery_MS2Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "MS2Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryTabulation(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Tabulation")
+func BenchmarkCountMedianSketchQuery_Tabulation_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Tabulation_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryCLHASH(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "CLHASH")
+func BenchmarkCountMedianSketchQuery_CLHASH_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CLHASH_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryZobrist(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Zobrist")
+func BenchmarkCountMedianSketchQuery_Zobrist_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Zobrist_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryPMPlus(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "PMPlus")
+func BenchmarkCountMedianSketchQuery_PMPlus_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "PMPlus_k_4_eps_0p03125_delta_0p015625")
 }
 
-func BenchmarkCountMedianSketchQueryPoly1305(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Poly1305")
+func BenchmarkCountMedianSketchQuery_Poly1305_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Poly1305_k_4_eps_0p03125_delta_0p015625")
 }
 
 // Fixed-sized benchmarks
 
-func BenchmarkCountMedianSketchUpdateCW1UniFixed(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1Uni(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_CW1Uni_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1Uni(), 4, 1024, 64, "CW1Uni_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdateCW1UniP2Fixed(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1UniP2(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_CW1UniP2_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1UniP2(), 4, 1024, 64, "CW1UniP2_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdateMS1UniFixed(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMedianSketchUpdateFixed(b, multiplyshift.New1Uni(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_MS1Uni_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, multiplyshift.New1Uni(), 4, 1024, 64, "MS1Uni_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdateTabulationFixed(b *testing.B) {
-	name := "Tabulation"
-	benchmarkCountMedianSketchUpdateFixed(b, tabulation.New(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_Tabulation_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, tabulation.New(), 4, 1024, 64, "Tabulation_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdateCLHASHFixed(b *testing.B) {
-	name := "CLHASH"
-	benchmarkCountMedianSketchUpdateFixed(b, clhash.New(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_CLHASH_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, clhash.New(), 4, 1024, 64, "CLHASH_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdateZobristFixed(b *testing.B) {
-	name := "Zobrist"
-	benchmarkCountMedianSketchUpdateFixed(b, zobrist.New(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_Zobrist_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, zobrist.New(), 4, 1024, 64, "Zobrist_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdatePMPlusFixed(b *testing.B) {
-	name := "PMPlus"
-	benchmarkCountMedianSketchUpdateFixed(b, pmplus.New(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_PMPlus_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, pmplus.New(), 4, 1024, 64, "PMPlus_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchUpdatePoly1305Fixed(b *testing.B) {
-	name := "Poly1305"
-	benchmarkCountMedianSketchUpdateFixed(b, poly1305.New(), 4, 1024, 64, name)
+func BenchmarkCountMedianSketchUpdateFixed_Poly1305_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchUpdateFixed(b, poly1305.New(), 4, 1024, 64, "Poly1305_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryCW1UniFixed(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQueryFixed_CW1Uni_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CW1Uni_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryCW1UniP2Fixed(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQueryFixed_CW1UniP2_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CW1UniP2_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryMS1UniFixed(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMedianSketchQuery(b, name)
+func BenchmarkCountMedianSketchQueryFixed_MS1Uni_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "MS1Uni_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryTabulationFixed(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Tabulation")
+func BenchmarkCountMedianSketchQueryFixed_Tabulation_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Tabulation_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryCLHASHFixed(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "CLHASH")
+func BenchmarkCountMedianSketchQueryFixed_CLHASH_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "CLHASH_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryZobristFixed(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Zobrist")
+func BenchmarkCountMedianSketchQueryFixed_Zobrist_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Zobrist_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryPMPlusFixed(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "PMPlus")
+func BenchmarkCountMedianSketchQueryFixed_PMPlus_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "PMPlus_k_4_width_1024_depth_64")
 }
 
-func BenchmarkCountMedianSketchQueryPoly1305Fixed(b *testing.B) {
-	benchmarkCountMedianSketchQuery(b, "Poly1305")
+func BenchmarkCountMedianSketchQueryFixed_Poly1305_k_4_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMedianSketchQuery(b, "Poly1305_k_4_width_1024_depth_64")
 }

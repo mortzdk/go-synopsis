@@ -37,3 +37,19 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 8. Hash State Consistency Across Shared Sketch Instances
 - **Insight**: When multiple `sketch.Sketch` instances share the same `uhash.Uhash`, the hash's `Bins`/`M` must be consistent at call time. Sketches created with the same `epsilon` and `base` compute the same width, so `SetBins`/`SetM` are naturally consistent. No dynamic context switching is needed.
 - **Rule**: If sketches differ only in `delta` (not `epsilon`/`base`), they share the same width. The shared hash state is safe, and explicit `SetBins`/`SetM` calls in Update/Query can be eliminated.
+
+## Hierarchical Heavy Hitters & Benchmarking
+
+### 9. Decoupling Logarithmic Base and Branching Factor in Tree-based Streaming
+- **Insight**: In Hierarchical Heavy Hitter (HHH) algorithms, the logarithmic `base` (for sizing Count-Min sketches) and the tree `branching factor` $k = 2^{\text{granularity}}$ are conceptually and mathematically distinct parameters.
+- **Lesson**: Do not couple them in UI visualization, dashboards, or test configurations. Treat the sketch's base as independent, and parameterize HHH tests and filters directly with `granularity` / branching factor `k` and universe size `uni` to ensure maximum scaling flexibility and clarity.
+
+### 10. Large Universe Scale Sweeps for Hierarchical Sketches
+- **Problem**: Small universe sizes (like $1024$) are too tiny to accurately measure the scaling properties, cache locality, and branching overhead of Hierarchical Heavy Hitter trees.
+- **Lesson**: Use large, realistic universe sizes ($2^{20}$ up to $2^{26}$) in benchmarks. Sweeping these sizes under identical $\phi, \epsilon, \delta$ bounds provides realistic operational insight into hierarchical depth overhead, and guarantees zero-allocation performance holds at production scale.
+
+### 11. Theorem 10: Count-Median Sketch Width/Epsilon Scaling in HHH
+- **Insight**: In heavy hitter algorithms, standard Count-Min sketches have counter width $O(1/\epsilon)$, while standard Count-Median sketches have counter width $O(1/\epsilon^2)$. This difference results in extreme memory overhead and a dramatic slowdown for Count-Median sketches at small $\epsilon$ values.
+- **Lesson**: Per Theorem 10 of the thesis, we can achieve identical $L_1$ error guarantees with Count-Median sketches by scaling the input approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$. This scales the width back down to $O(1/\epsilon)$ to perfectly align with Count-Min width.
+- **Crucial Rule**: Because the sketch internal $\epsilon$ parameter is scaled to $\sqrt{\epsilon}$, calling `s.L1Threshold(phi)` would return the incorrect scaled L1 bound `phi - math.Sqrt(epsilon)`. To preserve correct academic error bounds, we must bypass the sketch's L1Threshold method and use the correct `phi - epsilon` threshold manually in the HHH query evaluation.
+

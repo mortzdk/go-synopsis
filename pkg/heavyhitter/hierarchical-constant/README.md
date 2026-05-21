@@ -1,12 +1,12 @@
-# hierarchical-constant-min
+# hierarchical-constant
 
-`constantmin` implements the **Hierarchical Constant-Min Heavy Hitters (Hierarchical Constant-Min HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016), it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with a **single constant-sized row of counters per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees.
+`constant` implements the **Hierarchical Constant Heavy Hitters (Hierarchical Constant HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016), it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with a **single constant-sized row of counters per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees.
 
 ## Mathematical & Algorithmic Background
 
 Traditional Hierarchical Heavy Hitters allocate a complete approximate sketch (having width $w$ and depth $d$) for each tree level below the exact storage boundary. 
 
-In contrast, the **Hierarchical Constant-Min HHH** reduces the per-level approximate storage to a **single row of $w$ counters** coupled with an independent universal hashing block. The final leaf-level candidates are then verified using a standard, robust Count-Min sketch.
+In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate storage to a **single row of $w$ counters** coupled with an independent universal hashing block. The final leaf-level candidates are then verified using a standard, robust Count-Min sketch.
 
 ### Trie Crossover & Storage Architecture
 For a universe of size $M$ and a branching factor $k = 2^g$ (where $g$ is the `granularity` in bits per level), the tree structure is organized as:
@@ -77,14 +77,14 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant-min"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
 )
 
 func main() {
-	// Create Hierarchical Constant-Min HHH instance
-	hhh := constantmin.New()
+	// Create Hierarchical Constant HHH instance
+	hhh := constant.New()
 
 	// Setup hashing, sketches, and FIFO queue factories
 	hash := multiplyshift.New2Uni()

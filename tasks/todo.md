@@ -10,11 +10,50 @@ yet but are planned for future work.
 
 ## To Do
 
+* [ ] FM Sketch implementation
+* [ ] Reservoir HHH implementations
 
 ## Active Tasks
 
 
+
 ## Completed tasks 
+
+* [x] Thesis Metric Verification (Recall, False Positives, Actual Errors)
+  - [x] Implemented `TestHierarchicalThesisMetrics` in `hierarchical_test.go` verifying 100% Recall and 0 Actual Errors
+  - [x] Implemented `TestHierarchicalConstantThesisMetrics` in `hierarchical_constant_test.go` verifying 100% Recall and 0 Actual Errors
+  - [x] Swept all sketch backends (Count-Min, Count-Median), hashes (CarterWegman, MultiplyShift, Tabulation), and granularities (1, 2, 3)
+  - [x] Confirmed mathematical correctness bounds under synthetic skewed data distribution
+
+
+* [x] Theorem 10: Count-Median Sketch L1-Guarantee Optimization in HHH
+  - [x] Integrated L1 parameter scaling directly in production code (`hierarchical.go` and `hierarchical_constant.go`)
+  - [x] Detected Count-Median sketch via type-assertion inside HHH Init and scaled `epsilon` parameter to `math.Sqrt(epsilon)`
+  - [x] Corrected query threshold computation to `phi - epsilon` to bypass incorrect scaled `L1Threshold`
+  - [x] Confirmed all 100% standard and constant-space heavy hitter unit tests compile and pass perfectly
+  - [x] Verified zero memory allocations (`0 B/op`) and dramatically standardized throughput times in sweeps
+  - [x] Regenerated visual performance dashboard showcasing uniform scale results for both Count-Min and Count-Median
+
+* [x] File and Directory Reorganization
+
+
+* [x] Decouple Base and Branching Factor (k) in Sketch & Heavy Hitter Reporting
+  * [x] Update `cmd/benchviz/main.go` to present Sketch `base` as strictly `Base (b)`
+  * [x] Update `cmd/benchviz/main.go` to show HHH `base` (sketch base) and `k` (branching factor) separately
+  * [x] Relabel HHH dropdowns, filters, and headers to show $k = 2^{granularity}$ (e.g. `k = 2`, `k = 4`, `k = 8`) and universe size (`uni`)
+* [x] Introduce Real-World Universe Size HHH Benchmarks and Unit Tests
+  * [x] Symmetrically refactor `hierarchical_test.go` Sweep 1 (universes 2^20, 2^22, 2^24, 2^26) and Sweep 2 (universe 2^26)
+  * [x] Symmetrically refactor `hierarchical_constant_min_test.go` Sweep 1 (universes 2^20, 2^22, 2^24, 2^26) and Sweep 2 (universe 2^26)
+  * [x] Symmetrically update Extensive Parameter unit tests to sweep large universes ($2^{20}$ and $2^{24}$), forcing sketch levels in dyadic trees
+  * [x] Verify compilation and execution of the complete benchmark and test suites
+  * [x] Re-run all workspace benchmarks and generate updated `benchmark_report.html`
+* [x] Symmetrically expand hierarchical heavy hitter benchmarks across standard and constant-min algorithms
+  * [x] Refactor `hierarchical_test.go` and `hierarchical_constant_min_test.go` benchmark helpers to accept dynamic parameters
+  * [x] Implement matching 24-benchmark sweeps spanning universal hashes (CW2Uni, MS2Uni, Tabulation), operations (Update/Query), bases (2/4), and tight error parameter grids
+  * [x] Verify clean compilation and zero-allocation execution paths across both HHH packages
+  * [x] Regenerate full performance report logs containing 179 benchmarks and build the interactive HTML visualizer
+* [x] Expose benchmark variables to reporting to compare algorithms with equal parameters
+* [x] Redesign benchmark report to distinguish algorithms with detailed views, tab navigation, package overviews, and live parameters filtering
 
 * [x] Refactor Hierarchical Constant-Min HHH to use `sketch.Sketch` with `Init` for approximate levels
   * [x] Use `Init(hash, base, epsilon, deltaLevel)` where `deltaLevel = alpha/k` (subcritical branching)
@@ -102,6 +141,19 @@ yet but are planned for future work.
 
 ### Cardinality
 * [ ] Add HyperLogLog implementation
+
+## Review (May 21, 2026)
+
+We successfully implemented the **L1-guarantee optimization from Theorem 10** of the thesis directly in the production source code of both standard and constant-space hierarchical heavy hitters. We also standardized the entire benchmark suite and rebuilt the performance visualization dashboard (`benchmark_report.html`).
+
+### Key Outcomes
+1. **Theorem 10 Production Integration**: Symmetrically integrated L1 scaling in `hierarchical.go` and `hierarchical_constant.go`. If the HHH factory returns a `*countmedian.Sketch`, the `Init` function scales $\epsilon$ to $\sqrt{\epsilon}$. This aligns the internal width of the Count-Median sketch perfectly with the Count-Min sketch.
+2. **Correct Thresholding**: Bypassed the incorrect scaled `s.L1Threshold(phi)` bound and manually evaluated queries using `phi - epsilon`, preserving the original academic error guarantees.
+3. **Correctness Verification**: Verified that all standard and constant-space heavy hitter unit tests compile and pass perfectly across different hashes, granularities, and large universes.
+4. **Performance Boost**: Verified that Count-Median HHH update operations now run at speeds highly comparable to Count-Min, resolving the severe slowdown issue.
+5. **Zero dynamic memory allocation** (`0 B/op` and `0 allocs/op`) is strictly maintained across all `Update` loops in both HHH implementations.
+6. **Premium Analytics Dashboard**: Executed the complete suite of **491 benchmark records** and rebuilt the visualizer dashboard (`benchmark_report.html`) to showcase comparative analytics, standardizing scaling curves and metrics.
+
 
 ## Review (May 20, 2026)
 

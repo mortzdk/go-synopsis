@@ -661,202 +661,180 @@ func TestCountMinSketchError(t *testing.T) {
 	testCountMinSketchError(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
 }
 
-func BenchmarkCountMinSketchUpdateCW1Uni(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New1Uni(), 2, 0.000976562, 0.015625000, "CW1Uni")
+func BenchmarkCountMinSketchUpdate_CW1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, carterwegman.New1Uni(), 2, 0.000976562, 0.015625000, "CW1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateCW2Uni(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New2Uni(), 2, 0.000976562, 0.015625000, "CW2Uni")
+func BenchmarkCountMinSketchUpdate_CW2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, carterwegman.New2Uni(), 2, 0.000976562, 0.015625000, "CW2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateCW1UniP2(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New1UniP2(), 2, 0.000976562, 0.015625000, "CW1UniP2")
+func BenchmarkCountMinSketchUpdate_CW1UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, carterwegman.New1UniP2(), 2, 0.000976562, 0.015625000, "CW1UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateCW2UniP2(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New2UniP2(), 2, 0.000976562, 0.015625000, "CW2UniP2")
+func BenchmarkCountMinSketchUpdate_CW2UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, carterwegman.New2UniP2(), 2, 0.000976562, 0.015625000, "CW2UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateMS1Uni(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, multiplyshift.New1Uni(), 2, 0.000976562, 0.015625000, "MS1Uni")
+func BenchmarkCountMinSketchUpdate_MS1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, multiplyshift.New1Uni(), 2, 0.000976562, 0.015625000, "MS1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateMS2Uni(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, multiplyshift.New2Uni(), 2, 0.000976562, 0.015625000, "MS2Uni")
+func BenchmarkCountMinSketchUpdate_MS2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, multiplyshift.New2Uni(), 2, 0.000976562, 0.015625000, "MS2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateTabulation(b *testing.B) {
-	name := "Tabulation"
-	benchmarkCountMinSketchUpdate(b, tabulation.New(), 2, 0.000976562, 0.015625000, name)
+func BenchmarkCountMinSketchUpdate_Tabulation_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, tabulation.New(), 2, 0.000976562, 0.015625000, "Tabulation_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateCLHASH(b *testing.B) {
-	name := "CLHASH"
-	benchmarkCountMinSketchUpdate(b, clhash.New(), 2, 0.000976562, 0.015625000, name)
+func BenchmarkCountMinSketchUpdate_CLHASH_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, clhash.New(), 2, 0.000976562, 0.015625000, "CLHASH_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdateZobrist(b *testing.B) {
-	name := "Zobrist"
-	benchmarkCountMinSketchUpdate(b, zobrist.New(), 2, 0.000976562, 0.015625000, name)
+func BenchmarkCountMinSketchUpdate_Zobrist_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, zobrist.New(), 2, 0.000976562, 0.015625000, "Zobrist_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdatePMPlus(b *testing.B) {
-	name := "PMPlus"
-	benchmarkCountMinSketchUpdate(b, pmplus.New(), 2, 0.000976562, 0.015625000, name)
+func BenchmarkCountMinSketchUpdate_PMPlus_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, pmplus.New(), 2, 0.000976562, 0.015625000, "PMPlus_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchUpdatePoly1305(b *testing.B) {
-	name := "Poly1305"
-	benchmarkCountMinSketchUpdate(b, poly1305.New(), 2, 0.000976562, 0.015625000, name)
+func BenchmarkCountMinSketchUpdate_Poly1305_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchUpdate(b, poly1305.New(), 2, 0.000976562, 0.015625000, "Poly1305_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryCW1Uni(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CW1Uni")
+func BenchmarkCountMinSketchQuery_CW1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryCW2Uni(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CW2Uni")
+func BenchmarkCountMinSketchQuery_CW2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryCW1UniP2(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CW1UniP2")
+func BenchmarkCountMinSketchQuery_CW1UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW1UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryCW2UniP2(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CW2UniP2")
+func BenchmarkCountMinSketchQuery_CW2UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW2UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryMS1Uni(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "MS1Uni")
+func BenchmarkCountMinSketchQuery_MS1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "MS1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryMS2Uni(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "MS2Uni")
+func BenchmarkCountMinSketchQuery_MS2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "MS2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryTabulation(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Tabulation")
+func BenchmarkCountMinSketchQuery_Tabulation_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Tabulation_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryCLHASH(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CLHASH")
+func BenchmarkCountMinSketchQuery_CLHASH_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CLHASH_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryZobrist(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Zobrist")
+func BenchmarkCountMinSketchQuery_Zobrist_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Zobrist_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryPMPlus(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "PMPlus")
+func BenchmarkCountMinSketchQuery_PMPlus_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "PMPlus_base_2_eps_0p000976562_delta_0p015625")
 }
 
-func BenchmarkCountMinSketchQueryPoly1305(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Poly1305")
+func BenchmarkCountMinSketchQuery_Poly1305_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Poly1305_base_2_eps_0p000976562_delta_0p015625")
 }
 
 // Fixed-sized benchmarks
 
-func BenchmarkCountMinSketchUpdateCW1UniFixed(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1Uni(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_CW1Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1Uni(), 2, 1024, 64, "CW1Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateCW2UniFixed(b *testing.B) {
-	name := "CW2Uni"
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2Uni(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_CW2Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2Uni(), 2, 1024, 64, "CW2Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateCW1UniP2Fixed(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1UniP2(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_CW1UniP2_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1UniP2(), 2, 1024, 64, "CW1UniP2_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateCW2UniP2Fixed(b *testing.B) {
-	name := "CW2UniP2"
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2UniP2(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_CW2UniP2_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2UniP2(), 2, 1024, 64, "CW2UniP2_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateMS1UniFixed(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New1Uni(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_MS1Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New1Uni(), 2, 1024, 64, "MS1Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateMS2UniFixed(b *testing.B) {
-	name := "MS2Uni"
-	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New2Uni(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_MS2Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New2Uni(), 2, 1024, 64, "MS2Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateTabulationFixed(b *testing.B) {
-	name := "Tabulation"
-	benchmarkCountMinSketchUpdateFixed(b, tabulation.New(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_Tabulation_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, tabulation.New(), 2, 1024, 64, "Tabulation_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateCLHASHFixed(b *testing.B) {
-	name := "CLHASH"
-	benchmarkCountMinSketchUpdateFixed(b, clhash.New(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_CLHASH_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, clhash.New(), 2, 1024, 64, "CLHASH_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdateZobristFixed(b *testing.B) {
-	name := "Zobrist"
-	benchmarkCountMinSketchUpdateFixed(b, zobrist.New(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_Zobrist_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, zobrist.New(), 2, 1024, 64, "Zobrist_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdatePMPlusFixed(b *testing.B) {
-	name := "PMPlus"
-	benchmarkCountMinSketchUpdateFixed(b, pmplus.New(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_PMPlus_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, pmplus.New(), 2, 1024, 64, "PMPlus_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchUpdatePoly1305Fixed(b *testing.B) {
-	name := "Poly1305"
-	benchmarkCountMinSketchUpdateFixed(b, poly1305.New(), 2, 1024, 64, name)
+func BenchmarkCountMinSketchUpdateFixed_Poly1305_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchUpdateFixed(b, poly1305.New(), 2, 1024, 64, "Poly1305_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryCW1UniFixed(b *testing.B) {
-	name := "CW1Uni"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_CW1Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW1Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryCW2UniFixed(b *testing.B) {
-	name := "CW2Uni"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_CW2Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW2Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryCW1UniP2Fixed(b *testing.B) {
-	name := "CW1UniP2"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_CW1UniP2_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW1UniP2_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryCW2UniP2Fixed(b *testing.B) {
-	name := "CW2UniP2"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_CW2UniP2_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CW2UniP2_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryMS1UniFixed(b *testing.B) {
-	name := "MS1Uni"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_MS1Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "MS1Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryMS2UniFixed(b *testing.B) {
-	name := "MS2Uni"
-	benchmarkCountMinSketchQuery(b, name)
+func BenchmarkCountMinSketchQueryFixed_MS2Uni_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "MS2Uni_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryTabulationFixed(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Tabulation")
+func BenchmarkCountMinSketchQueryFixed_Tabulation_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Tabulation_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryCLHASHFixed(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CLHASH")
+func BenchmarkCountMinSketchQueryFixed_CLHASH_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "CLHASH_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryZobristFixed(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Zobrist")
+func BenchmarkCountMinSketchQueryFixed_Zobrist_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Zobrist_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryPMPlusFixed(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "PMPlus")
+func BenchmarkCountMinSketchQueryFixed_PMPlus_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "PMPlus_base_2_width_1024_depth_64")
 }
 
-func BenchmarkCountMinSketchQueryPoly1305Fixed(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "Poly1305")
+func BenchmarkCountMinSketchQueryFixed_Poly1305_base_2_width_1024_depth_64(b *testing.B) {
+	benchmarkCountMinSketchQuery(b, "Poly1305_base_2_width_1024_depth_64")
 }

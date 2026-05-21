@@ -8,6 +8,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/collection"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -28,6 +29,7 @@ type Hierarchical struct {
 	base        float64
 	m           int64
 	logm        uint8
+	threshold   float64
 }
 
 // New creates a new Hierarchical HeavyHitter instance
@@ -87,7 +89,16 @@ func (h *Hierarchical) Init(
 
 	// Create initial sketch to get the size of the sketch
 	s = sketchFactory()
-	if err = s.Init(hash, base, epsilon, del); err != nil {
+	eps := epsilon
+	if _, ok := s.(*countmedian.Sketch); ok {
+		eps = math.Sqrt(epsilon)
+	}
+	if err = s.Init(hash, base, eps, del); err != nil {
+		return
+	}
+
+	if phi-epsilon <= 0 {
+		err = errors.New("L1 threshold must be greater than 0. The distance between phi and epsilon need to increase")
 		return
 	}
 
@@ -107,7 +118,7 @@ func (h *Hierarchical) Init(
 		h.tree = make([]sketch.Sketch, logm-levels)
 		for i = 0; i < logm-levels-1; i++ {
 			h.tree[i] = sketchFactory()
-			if err = h.tree[i].Init(hash, base, epsilon, del); err != nil {
+			if err = h.tree[i].Init(hash, base, eps, del); err != nil {
 				return
 			}
 		}
@@ -126,6 +137,7 @@ func (h *Hierarchical) Init(
 	h.k = k
 	h.m = m
 	h.granularity = granularity
+	h.threshold = phi - epsilon
 
 	return
 }
@@ -161,7 +173,7 @@ func (h *Hierarchical) Query() []int64 {
 	var (
 		q         *query
 		x         int64
-		threshold float64 = h.phi * float64(h.l1)
+		threshold float64 = h.threshold * float64(h.l1)
 	)
 
 	h.queue.PushBack(&query{
