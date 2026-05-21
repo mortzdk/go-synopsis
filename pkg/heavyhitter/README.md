@@ -78,4 +78,15 @@ type HeavyHitter interface {
 
 ## Implementations
 
-- **[Hierarchical Heavy Hitters (HHH)](hierarchical/README.md)**: Organizes the universe hierarchically in a trie structure, using sketches (like Count-Min or Count-Median) to track frequencies at different prefix granularities. This is ideal for finding frequent prefixes in network traffic analysis (e.g., subnets like `/24`, `/16`).
+- **[Hierarchical Heavy Hitters (HHH)](hierarchical/README.md)**: Organizes the universe hierarchically in a trie structure, using sketches (Count-Min or Count-Median) to track frequencies at different prefix granularities. Each level below a space-efficiency crossover stores a full sketch instance. This is ideal for finding frequent prefixes in network traffic analysis (e.g., subnets like `/24`, `/16`).
+- **[Hierarchical Constant Heavy Hitters](hierarchical-constant/README.md)**: A variant adapted from Larsen et al. and Hovmand & Nygaard (2016) that replaces per-level full sketches with constant-sized sketch instances, reducing the $\log M$ space factor while maintaining rigorous error guarantees via subcritical branching analysis.
+
+---
+
+## Count-Median Sketch L1 Scaling (Theorem 10)
+
+Both implementations transparently support the **Count-Median Sketch** as a drop-in replacement for the Count-Min Sketch. The Count-Median Sketch natively provides $L_2$-norm error guarantees, but Theorem 10 of Hovmand & Nygaard (2016) shows that by setting the sketch width to $\lceil 1/\epsilon \rceil$ (instead of the standard $\lceil e/\epsilon \rceil$), the Count-Median Sketch achieves an $L_1$-norm guarantee comparable to Count-Min.
+
+In practice, both `hierarchical` and `hierarchical-constant` detect the Count-Median Sketch via a type assertion during `Init` and automatically scale the internal $\epsilon$ parameter to $\sqrt{\epsilon}$. This ensures that the resulting sketch width matches the Count-Min configuration, enabling fair comparison under equivalent space and identical $L_1$ error bounds.
+
+The query threshold is always evaluated as $(\phi - \epsilon) \cdot \|v\|_1$, which is the correct $L_1$ approximate heavy hitter bound regardless of which sketch backend is in use.

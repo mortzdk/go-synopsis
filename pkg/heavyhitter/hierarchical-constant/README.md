@@ -1,18 +1,23 @@
 # hierarchical-constant
 
-`constant` implements the **Hierarchical Constant Heavy Hitters (Hierarchical Constant HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016), it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with a **single constant-sized row of counters per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees.
+`constant` implements the **Hierarchical Constant Heavy Hitters (Hierarchical Constant HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016) and Larsen et al., it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with **constant-sized sketch instances per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees. The algorithm supports both **Count-Min** and **Count-Median** sketches as interchangeable backends.
 
 ## Mathematical & Algorithmic Background
 
 Traditional Hierarchical Heavy Hitters allocate a complete approximate sketch (having width $w$ and depth $d$) for each tree level below the exact storage boundary. 
 
-In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate storage to a **single row of $w$ counters** coupled with an independent universal hashing block. The final leaf-level candidates are then verified using a standard, robust Count-Min sketch.
+In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate storage to a **constant-sized sketch instance** with per-level failure probability $\delta_\ell = \alpha/k$ from the subcritical branching requirement. The final leaf-level candidates are then verified using a robust verification sketch (Count-Min or Count-Median).
 
 ### Trie Crossover & Storage Architecture
 For a universe of size $M$ and a branching factor $k = 2^g$ (where $g$ is the `granularity` in bits per level), the tree structure is organized as:
 1. **Exact Storage (`top []int64`)**: Early tree layers where the possible number of prefix nodes $k^\ell \le w$ are stored exactly.
-2. **Approximate Storage (`approx []sketch.Sketch`)**: Deeper layers where each level holds a proper sketch instance (Count-Min or Count-Median) initialized via `Init` with per-level $\delta_\ell = \alpha/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
-3. **Leaf Verification Sketch (`sketch.Sketch`)**: A sketch used exclusively at the leaf level to verify surviving candidates and eliminate false positives.
+2. **Approximate Storage (`tree []sketch.Sketch`)**: Deeper layers where each level holds a constant-sized sketch instance (Count-Min or Count-Median) initialized via `Init` with per-level $\delta_\ell = \alpha/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
+3. **Leaf Verification Sketch (`sketch sketch.Sketch`)**: A sketch used exclusively at the leaf level to verify surviving candidates and eliminate false positives. Its failure probability is derived from the union bound over expected candidate leaves.
+
+### Sketch Backends
+The algorithm accepts any `sketch.Factory` and supports two backends:
+- **Count-Min Sketch** (`countmin.New`): Provides $L_1$-norm error guarantees natively. Frequencies are never underestimated, guaranteeing 100% recall.
+- **Count-Median Sketch** (`countmedian.New`): Natively provides $L_2$-norm guarantees, but by Theorem 10 (Hovmand & Nygaard, 2016), setting the width to $\lceil 1/\epsilon \rceil$ yields an $L_1$ guarantee. During `Init`, if a Count-Median Sketch is detected, $\epsilon$ is automatically scaled to $\sqrt{\epsilon}$, so that both backends operate under equivalent space and identical $L_1$ error bounds.
 
 ---
 

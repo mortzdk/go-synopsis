@@ -21,7 +21,12 @@ $$\ell^* = \max \left\{ \ell \ \middle|\  k^\ell \le \text{Sketch.Space()} \righ
 HHH queries are executed using **Breadth-First Search (BFS)** starting from the root of the tree:
 - Candidates are loaded into a FIFO queue.
 - At each level $\ell$, children are expanded and verified.
-- If the estimated frequency of a prefix $p$ is $\ge \phi \|A\|_1$, it is pursued. If we are at the leaf level ($\ell = h-1$), the item is outputted as a heavy hitter.
+- If the estimated frequency of a prefix $p$ is $\ge (\phi - \epsilon) \|A\|_1$, it is pursued. If we are at the leaf level ($\ell = h-1$), the item is outputted as a heavy hitter.
+
+### Sketch Backends
+The algorithm accepts any `sketch.Factory` and supports two backends:
+- **Count-Min Sketch** (`countmin.New`): Provides $L_1$-norm error guarantees natively. Never underestimates frequencies, so recall is always 100%.
+- **Count-Median Sketch** (`countmedian.New`): Natively provides $L_2$-norm guarantees, but by Theorem 10 (Hovmand & Nygaard, 2016), setting the width to $\lceil 1/\epsilon \rceil$ yields an $L_1$ guarantee. During `Init`, if a Count-Median Sketch is detected, $\epsilon$ is automatically scaled to $\sqrt{\epsilon}$ so that both backends operate under equivalent space and error bounds.
 
 ---
 
