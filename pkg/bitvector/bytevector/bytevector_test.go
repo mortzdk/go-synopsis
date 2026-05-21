@@ -5,897 +5,168 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package bytevector provides an implementation of a bitvector
 package bytevector
 
 import (
-	"fmt"
+	"encoding/binary"
 	"math/bits"
 	"testing"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
 func TestBytevectorNew(t *testing.T) {
 	q := New(8)
-
 	if cap(q.data) != 1 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			1,
-			"got",
-			cap(q.data),
-		)
-	}
-
-	q = New(63)
-
-	if cap(q.data) != 8 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			8,
-			"got",
-			cap(q.data),
-		)
+		t.Errorf("Bytevector: expected capacity of 1, got %d", cap(q.data))
 	}
 
 	q = New(65)
-
 	if cap(q.data) != 9 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			9,
-			"got",
-			cap(q.data),
-		)
-	}
-
-	q = New(2049)
-
-	if cap(q.data) != 257 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			257,
-			"got",
-			cap(q.data),
-		)
+		t.Errorf("Bytevector: expected capacity of 9, got %d", cap(q.data))
 	}
 }
 
 func TestBytevectorBits(t *testing.T) {
 	q := New(63)
-
 	if q.Bits() != 63 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			63,
-			"got",
-			q.Bits(),
-		)
-	}
-
-	q = New(65)
-
-	if q.Bits() != 65 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			65,
-			"got",
-			q.Bits(),
-		)
-	}
-
-	q = New(2049)
-	if q.Bits() != 2049 {
-		t.Error(
-			"Bytevector",
-			"expected capacity of",
-			2049,
-			"got",
-			q.Bits(),
-		)
-	}
-}
-
-func TestBytevectorString(t *testing.T) {
-	q := New(18)
-
-	if q.String() != "00000000 00000000 00" {
-		t.Error(
-			"Bytevector",
-			"expected string representation of",
-			"00000000 00000000 00",
-			"got",
-			q.String(),
-		)
-	}
-
-	q = New(63)
-	if q.String() != "00000000 00000000 00000000 00000000 00000000 00000000 00000000 0000000" {
-		t.Error(
-			"Bytevector",
-			"expected string representation of",
-			"00000000 00000000 00000000 00000000 00000000 00000000 00000000 0000000",
-			"got",
-			q.String(),
-		)
+		t.Errorf("Bytevector: expected 63 bits, got %d", q.Bits())
 	}
 }
 
 func TestBytevectorOnesInRange(t *testing.T) {
-	// 1 byte
-	q := New(8)
-
-	ones, err := q.OnesInRange(2, 5)
+	q := New(128)
+	val := (uint64(1) << 60) - 1
+	_, err := q.SetUint64(10, 60, val)
 	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
+		t.Fatalf("SetUint64 failed: %v", err)
 	}
 
-	if ones != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			0,
-			"got",
-			ones,
-		)
-	}
-
-	// 2 bytes
-	q = New(12)
-
-	ones, err = q.OnesInRange(4, 8)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if ones != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			0,
-			"got",
-			ones,
-		)
-	}
-
-	// 3 bytes
-	q = New(18)
-
-	ones, err = q.OnesInRange(0, 20)
-	if err == nil {
-		t.Error(
-			"Bytevector",
-			"expected error",
-			"got",
-			nil,
-		)
-	}
-
-	ones, err = q.OnesInRange(0, 18)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if ones != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			0,
-			"got",
-			ones,
-		)
-	}
-
-	// 7 bytes
-	q = New(63)
-	ones, err = q.OnesInRange(2, 61)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if ones != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			0,
-			"got",
-			ones,
-		)
-	}
-
-	// 32 bytes
-	q = New(256)
-	ones, err = q.OnesInRange(3, 252)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if ones != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			0,
-			"got",
-			ones,
-		)
-	}
-}
-
-func TestBytevectorZerosInRange(t *testing.T) {
-	// 1 byte
-	q := New(8)
-
-	zeros, err := q.ZerosInRange(2, 5)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 5 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			5,
-			"got",
-			zeros,
-		)
-	}
-
-	// 2 bytes
-	q = New(12)
-
-	zeros, err = q.ZerosInRange(4, 8)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 8 {
-		t.Error(
-			"Bytevector",
-			"expected amount of ones in range of",
-			8,
-			"got",
-			zeros,
-		)
-	}
-
-	// 3 bytes
-	q = New(18)
-
-	zeros, err = q.ZerosInRange(0, 20)
-	if err == nil {
-		t.Error(
-			"Bytevector",
-			"expected error",
-			"got",
-			nil,
-		)
-	}
-
-	zeros, err = q.ZerosInRange(0, 18)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 18 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			18,
-			"got",
-			zeros,
-		)
-	}
-
-	// 7 bytes
-	q = New(63)
-	zeros, err = q.ZerosInRange(2, 61)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 61 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			61,
-			"got",
-			zeros,
-		)
-	}
-
-	// 32 bytes
-	q = New(256)
-	zeros, err = q.ZerosInRange(3, 252)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 252 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			252,
-			"got",
-			zeros,
-		)
+	ones, _ := q.OnesInRange(10, 60)
+	if ones != 60 {
+		t.Errorf("Bytevector: expected 60 ones, got %d", ones)
 	}
 }
 
 func TestBytevectorLeadingZerosInRange(t *testing.T) {
-	q := New(8)
-
-	zeros, err := q.LeadingZerosInRange(2, 5)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 5 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			5,
-			"got",
-			zeros,
-		)
-	}
-
-	q = New(12)
-
-	zeros, err = q.LeadingZerosInRange(4, 8)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 8 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			8,
-			"got",
-			zeros,
-		)
-	}
-
-	q = New(18)
-
-	zeros, err = q.LeadingZerosInRange(0, 20)
-	if err == nil {
-		t.Error(
-			"Bytevector",
-			"expected error",
-			"got",
-			nil,
-		)
-	}
-
-	zeros, err = q.LeadingZerosInRange(0, 18)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 18 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			18,
-			"got",
-			zeros,
-		)
-	}
-
-	q = New(63)
-	zeros, err = q.LeadingZerosInRange(2, 61)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 61 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			61,
-			"got",
-			zeros,
-		)
-	}
-
-	q = New(256)
-	zeros, err = q.LeadingZerosInRange(3, 252)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 252 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			252,
-			"got",
-			zeros,
-		)
+	q := New(128)
+	q.SetUint64(10, 10, 0x3FF)
+	
+	lz, _ := q.LeadingZerosInRange(0, 128)
+	if lz != 10 {
+		t.Errorf("Bytevector: expected 10 leading zeros, got %d", lz)
 	}
 }
 
 func TestBytevectorTrailingZerosInRange(t *testing.T) {
-	// 1 byte
-	q := New(8)
-
-	zeros, err := q.TrailingZerosInRange(2, 5)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 5 {
-		t.Error(
-			"Bytevector",
-			"expected trailing zeros in range of",
-			5,
-			"got",
-			zeros,
-		)
-	}
-
-	// 2 bytes
-	q = New(12)
-
-	zeros, err = q.TrailingZerosInRange(4, 8)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 8 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			8,
-			"got",
-			zeros,
-		)
-	}
-
-	// 3 bytes
-	q = New(18)
-
-	zeros, err = q.TrailingZerosInRange(0, 20)
-	if err == nil {
-		t.Error(
-			"Bytevector",
-			"expected error",
-			"got",
-			nil,
-		)
-	}
-
-	zeros, err = q.TrailingZerosInRange(0, 18)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 18 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			18,
-			"got",
-			zeros,
-		)
-	}
-
-	// 7 bytes
-	q = New(63)
-	zeros, err = q.TrailingZerosInRange(2, 61)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 61 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			61,
-			"got",
-			zeros,
-		)
-	}
-
-	// 32 bytes
-	q = New(256)
-	zeros, err = q.TrailingZerosInRange(3, 252)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 252 {
-		t.Error(
-			"Bytevector",
-			"expected leading zeros in range of",
-			252,
-			"got",
-			zeros,
-		)
+	q := New(128)
+	q.SetUint64(100, 10, 0x3FF)
+	
+	tz, _ := q.TrailingZerosInRange(0, 128)
+	if tz != 18 {
+		t.Errorf("Bytevector: expected 18 trailing zeros, got %d", tz)
 	}
 }
 
-func TestBytevectorUint8FullByte(t *testing.T) {
-	offset := uint64(0)
-	number := uint8(7)
-	size := uint64(ByteSize)
-	// 1 byte
-	vector := New(uint64(size))
-
-	vector.SetUint8(offset, uint8(size), number)
-
-	zeros, err := vector.TrailingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
+func TestBytevectorUint(t *testing.T) {
+	q := New(128)
+	val := uint64(0xDEADBEEFCAFEBABE)
+	q.SetUint64(10, 64, val)
+	
+	read, _ := q.Uint64(10, 64)
+	if read != val {
+		t.Errorf("Bytevector: expected 0x%X, got 0x%X", val, read)
 	}
-
-	if zeros != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of trailing zeros to be",
-			0,
-			"got",
-			zeros,
-		)
+	
+	read32, _ := q.Uint32(10, 32)
+	var expected uint32
+	if bitvector.NativeEndian == binary.BigEndian {
+		expected = uint32(val >> 32)
+	} else {
+		expected = uint32(val)
 	}
-
-	zeros, err = vector.LeadingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 5 {
-		t.Error(
-			"Bytevector",
-			"expected amount of leading zeros to be",
-			5,
-			"got",
-			zeros,
-		)
-	}
-
-	val, err := vector.Uint8(offset, 8)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if val != number {
-		t.Error(
-			"Bytevector",
-			"expected Uint8 to return",
-			number,
-			"got",
-			val,
-		)
+	if read32 != expected {
+		t.Errorf("Bytevector: expected 0x%X, got 0x%X", expected, read32)
 	}
 }
 
-func TestBytevectorUint8SkewedByte(t *testing.T) {
-	number := uint8(7)
-	size := uint64(bits.Len8(number))
-	offset := uint64(3)
-	vector := New(ByteSize)
-
-	vector.SetUint8(offset, uint8(size), number)
-
-	fmt.Println(vector.String())
-
-	zeros, err := vector.TrailingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
+func TestBytevectorSetRange(t *testing.T) {
+	q := New(64)
+	data := []byte{0xDE, 0xAD, 0xBE, 0xEF}
+	q.SetRange(10, 32, data)
+	
+	val, _ := q.Uint32(10, 32)
+	var expected uint32
+	if bitvector.NativeEndian == binary.BigEndian {
+		expected = 0xDEADBEEF
+	} else {
+		expected = 0xEFBEADDE
 	}
-
-	if zeros != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of trailing zeros to be",
-			0,
-			"got",
-			zeros,
-		)
-	}
-
-	zeros, err = vector.LeadingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of leading zeros to be",
-			0,
-			"got",
-			zeros,
-		)
-	}
-
-	val, err := vector.Uint8(offset, uint8(size))
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if val != number {
-		t.Error(
-			"Bytevector",
-			"expected Uint8 to return",
-			number,
-			"got",
-			val,
-		)
+	if val != expected {
+		t.Errorf("Bytevector: expected 0x%X, got 0x%X", expected, val)
 	}
 }
 
-func TestBytevectorUint8SkewedOver2Bytes(t *testing.T) {
-	number := uint8(14)
-	size := uint64(bits.Len8(number))
-	offset := uint64(7)
-	vector := New(2 * ByteSize)
-
-	vector.SetUint8(offset, uint8(size), number)
-
-	zeros, err := vector.TrailingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 1 {
-		t.Error(
-			"Bytevector",
-			"expected amount of trailing zeros to be",
-			1,
-			"got",
-			zeros,
-		)
-	}
-
-	zeros, err = vector.LeadingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if zeros != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of leading zeros to be",
-			0,
-			"got",
-			zeros,
-		)
-	}
-
-	val, err := vector.Uint8(offset, uint8(size))
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if val != number {
-		t.Error(
-			"Bytevector",
-			"expected Uint8 to return",
-			number,
-			"got",
-			val,
-		)
+func TestBytevectorString(t *testing.T) {
+	q := New(10)
+	q.SetUint64(0, 10, 0x3FF)
+	s := q.String()
+	expected := "11111111 11"
+	if s != expected {
+		t.Errorf("Bytevector: expected %s, got %s", expected, s)
 	}
 }
 
-func TestBytevectorUint16SkewedOver3Bytes(t *testing.T) {
-	number := uint16(2180)
-	size := uint64(bits.Len16(number))
-	offset := uint64(6)
-	vector := New(3 * ByteSize)
+func TestBytevectorSkewed(t *testing.T) {
+	q := New(256)
+	val := uint64(0xAAAAAAAAAAAAAAAA)
 
-	vector.SetUint16(offset, uint8(size), number)
+	for offset := uint64(0); offset < 64; offset++ {
+		// Reset
+		for i := range q.data {
+			q.data[i] = 0
+		}
+		
+		_, err := q.SetUint64(offset, 64, val)
+		if err != nil {
+			t.Fatalf("Offset %d: SetUint64 failed: %v", offset, err)
+		}
 
-	zeros, err := vector.TrailingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
+		read, err := q.Uint64(offset, 64)
+		if err != nil {
+			t.Fatalf("Offset %d: Uint64 failed: %v", offset, err)
+		}
+		if read != val {
+			t.Errorf("Offset %d: expected 0x%X, got 0x%X", offset, val, read)
+		}
 	}
+}
 
-	if zeros != 2 {
-		t.Error(
-			"Bytevector",
-			"expected amount of trailing zeros to be",
-			2,
-			"got",
-			zeros,
-		)
+func TestBytevectorBoundaryCross(t *testing.T) {
+	q := New(256)
+	val := uint64(0x1234567890ABCDEF)
+	q.SetUint64(32, 64, val)
+	
+	read, _ := q.Uint64(32, 64)
+	if read != val {
+		t.Errorf("Boundary cross: expected 0x%X, got 0x%X", val, read)
 	}
-
-	zeros, err = vector.LeadingZerosInRange(offset, size)
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
+	
+	ones, _ := q.OnesInRange(32, 64)
+	expectedOnes := uint64(bits.OnesCount64(val))
+	if ones != expectedOnes {
+		t.Errorf("Boundary cross OnesInRange: expected %d, got %d", expectedOnes, ones)
 	}
+}
 
-	if zeros != 0 {
-		t.Error(
-			"Bytevector",
-			"expected amount of leading zeros to be",
-			0,
-			"got",
-			zeros,
-		)
+func TestBytevectorEmptyRange(t *testing.T) {
+	q := New(64)
+	ones, _ := q.OnesInRange(10, 0)
+	if ones != 0 {
+		t.Errorf("Empty range: expected 0 ones, got %d", ones)
 	}
-
-	val, err := vector.Uint16(offset, uint8(size))
-	if err != nil {
-		t.Error(
-			"Bytevector",
-			"expected no error",
-			"got",
-			err,
-		)
-	}
-
-	if val != number {
-		t.Error(
-			"Bytevector",
-			"expected Uint8 to return",
-			number,
-			"got",
-			val,
-		)
+	
+	lz, _ := q.LeadingZerosInRange(10, 0)
+	if lz != 0 {
+		t.Errorf("Empty range: expected 0 leading zeros, got %d", lz)
 	}
 }

@@ -36,10 +36,10 @@ func init() {
 // Bitvector is the common interface implemented by all implementations of a
 // bitvector
 type Bitvector interface {
-	// Returns the amount of ones in the give range of the bitvector
+	// Returns the amount of ones in the given range of the bitvector
 	OnesInRange(offset uint64, width uint64) (uint64, error)
 
-	// Returns the amount of zeros in the give range of the bitvector
+	// Returns the amount of zeros in the given range of the bitvector
 	ZerosInRange(offset uint64, width uint64) (uint64, error)
 
 	// Returns the amount of leading zeros in the give range of the bitvector

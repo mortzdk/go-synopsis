@@ -123,8 +123,14 @@ yet but are planned for future work.
 
 ## Future tasks
 
+### Bitmap
+* [ ] Add roaring bitmap
+
 ### Sketches
 * [ ] Add FM Sketch implementation
+
+### Frequency and range queries
+* [ ] Add Wavelet tree implementation
 
 ### Sampling
 * [ ] Add different Reservoir Sampling algorithms

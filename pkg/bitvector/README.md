@@ -28,9 +28,16 @@ type Bitvector interface {
 }
 ```
 
+## Implementations
+
+- **[bytevector](./bytevector)**: A standard implementation using a `[]byte` slice. Versatile and memory-compact for small structures. Optimized for 64-bit hardware where possible.
+- **[wordvector](./wordvector)**: A high-performance implementation using a `[]uint64` slice.
+- **[simdvector](./wordvector)**: A hardware-accelerated extension of `wordvector` that uses **AVX2 SIMD instructions** (Muła popcount and Zero-Skip) for maximum throughput on AMD64 systems.
+
 ## Key Capabilities
 
 - **Arbitrary Bit-Width Offsets**: Allows packing values of non-standard widths (e.g., a 6-bit bucket size or a 12-bit hash value) into a contiguous block.
 - **Fast Search Primitives**: High-performance popcount, leading-zero, and trailing-zero counting inside specific sub-ranges.
+- **SIMD Zero-Skip**: Accelerated searching in sparse bitsets by checking 256 bits at a time using `VPTEST`.
 - **Automatic Extension**: Implementations can dynamically resize and extend as values are set at offset ranges exceeding the initial size.
 - **Zero Allocations**: Built to avoid heap allocations on hot execution paths to satisfy the core Synopsis library philosophy.

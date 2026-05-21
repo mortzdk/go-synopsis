@@ -1,0 +1,100 @@
+//
+// rank9.go
+// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+//
+// Distributed under terms of the MIT license.
+//
+
+// Package rank9 provides an implementation of Vigna's Rank9 data structure.
+package rank9
+
+import (
+	"math/bits"
+	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+)
+
+// Rank9 is a space-efficient data structure for answering rank queries.
+// It uses interleaved superblocks and blocks to achieve O(1) query time.
+type Rank9 struct {
+	bv    bitvector.Bitvector
+	count []uint64
+}
+
+// New returns a new Rank9 rank structure.
+func New(bv bitvector.Bitvector) *Rank9 {
+	N := bv.Bits()
+	if N == 0 {
+		return &Rank9{bv: bv}
+	}
+
+	numWords := (N + 63) / 64
+	numCount := (1 + (N-1)/512) * 2
+	count := make([]uint64, numCount+1)
+
+	var c uint64
+	var pos uint64
+
+	for i := uint64(0); i < numWords; i += 8 {
+		count[pos] = c
+		word, _ := bv.Uint64(i*64, 64)
+		c += uint64(bits.OnesCount64(word))
+
+		for j := uint64(1); j < 8; j++ {
+			count[pos+1] |= (c - count[pos]) << (63 - 9*j)
+			if i+j < numWords {
+				word, _ := bv.Uint64((i+j)*64, 64)
+				c += uint64(bits.OnesCount64(word))
+			}
+		}
+		pos += 2
+	}
+	count[numCount] = c
+
+	return &Rank9{
+		bv:    bv,
+		count: count,
+	}
+}
+
+// Rank returns the number of 1s in the bitvector up to (but not including) index i.
+func (r *Rank9) Rank(i uint64) uint64 {
+	if i == 0 {
+		return 0
+	}
+	
+	bits := r.bv.Bits()
+	if i > bits {
+		i = bits
+	}
+
+	if bits <= 64 {
+		count, _ := r.bv.OnesInRange(0, i)
+		return count
+	}
+
+	word := (i - 1) / 64
+	block := (word / 4) & ^uint64(1)
+	offset := word % 8
+
+	bitsInWord := i % 64
+	if bitsInWord == 0 {
+		bitsInWord = 64
+	}
+
+	// Calculate the population count of the word up to bit i-1.
+	remainder, _ := r.bv.OnesInRange(word*64, bitsInWord)
+
+	relativeCount := (r.count[block+1] >> (63 - 9*offset)) & 0x1FF
+
+	return r.count[block] + relativeCount + remainder
+}
+
+// Space returns the extra memory in bytes allocated by the rank structure.
+func (r *Rank9) Space() uint64 {
+	if r.count == nil {
+		return uint64(unsafe.Sizeof(*r))
+	}
+	return uint64(unsafe.Sizeof(*r)) + uint64(len(r.count))*8
+}

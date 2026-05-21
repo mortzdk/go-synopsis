@@ -293,6 +293,18 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 
+		} else if firstPart == "Bytevector" || firstPart == "Wordvector" || firstPart == "Simdvector" || firstPart == "Rank" || firstPart == "Select" {
+			res.Category = "Bitvector"
+			res.Type = firstPart
+			if len(parts) > 1 {
+				res.Operation = parts[1]
+			}
+			res.Algorithm = "Native"
+			if firstPart == "Rank" || firstPart == "Select" {
+				res.Algorithm = res.Operation
+				res.Operation = firstPart
+			}
+			res.Mode = "Standard"
 		} else {
 			// Other underscore cases
 			res.Category = "Other"
@@ -1144,6 +1156,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
                 Collections (collection)
             </div>
+            <div class="nav-item" onclick="switchView('bitvector', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM7 7h10M7 11h10M7 15h10"></path></svg>
+                Bit Manipulation (bitvector)
+            </div>
             <div class="nav-item" onclick="switchView('raw', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                 Raw Test Logs
@@ -1704,7 +1720,72 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- 7. Raw Logs Pane -->
+        <!-- 7. Bit Manipulation View Pane -->
+        <div id="view-bitvector" class="view-pane">
+            <div class="theory-box cyan animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Bit-Level Vector Primitives
+                </h4>
+                <p>
+                    High-performance primitives for bit manipulation. <strong>Bytevector</strong> uses standard byte slices. <strong>Wordvector</strong> is optimized for 64-bit architectures using <code>uint64</code> slices and <code>math/bits</code>. <strong>Simdvector</strong> leverages <strong>AVX2 SIMD</strong> instructions (Muła popcount and Zero-Skip) for maximum throughput in range-based operations.
+                </p>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Operation Throughput</h3>
+                            <p>Million operations per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="bitvectorThChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Latency Profile</h3>
+                            <p>Execution time (ns/op) for various bit operations</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="bitvectorLatChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Bitvector Performance Registry</h3>
+                        <p>Detailed performance breakdown of bit manipulation implementations</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Implementation</th>
+                                <th>Operation</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Bytes/Op</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bitvector-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 8. Raw Logs Pane -->
         <div id="view-raw" class="view-pane">
             <div class="terminal-panel animate-slide stagger-1">
                 <div class="terminal-header">
@@ -1799,6 +1880,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Auxiliary Collections';
                 subEl.innerText = 'Speed and memory benchmarks of lists and queues containers';
                 renderCollectionView();
+            } else if (viewName === 'bitvector') {
+                titleEl.innerText = 'Bit Manipulation';
+                subEl.innerText = 'High-performance bitvector implementations comparing Bytevector, Wordvector, and SIMD acceleration';
+                renderBitvectorView();
             } else if (viewName === 'raw') {
                 titleEl.innerText = 'Raw Execution Logs';
                 subEl.innerText = 'Direct stdout execution logging output from Go benchmark runtime';
@@ -1835,15 +1920,15 @@ const htmlTemplate = `<!DOCTYPE html>
             }
 
             // 3. Peak Query Throughput
-            const queries = BENCHMARK_DATA.filter(r => r.operation === 'Query');
+            const queries = BENCHMARK_DATA.filter(r => r.operation === 'Query' || r.operation === 'OnesInRange');
             if (queries.length > 0) {
                 const fastest = queries.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, queries[0]);
                 document.getElementById('max-throughput-val').innerText = (fastest.qps / 1e6).toFixed(2) + 'M';
-                document.getElementById('max-throughput-sub').innerText = fastest.category + ' + ' + fastest.algorithm + ' (' + fastest.operation + ')';
+                document.getElementById('max-throughput-sub').innerText = (fastest.category === 'Bitvector' ? fastest.type : fastest.category) + ' + ' + fastest.operation;
             }
 
             // 4. Memory Alloc Score
-            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter');
+            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter' || r.category === 'Bitvector');
             const zeroAllocs = allocationChecks.filter(r => r.allocs_op === 0);
             const score = allocationChecks.length > 0 ? (zeroAllocs.length / allocationChecks.length) * 100 : 100.0;
             document.getElementById('alloc-efficiency-val').innerText = score.toFixed(0) + '%';
@@ -2017,7 +2102,7 @@ const htmlTemplate = `<!DOCTYPE html>
         // Global Overview View Renderer
         function renderGlobalView() {
             // Renders comparative average times across the major categories
-            const categories = ['Hash', 'Sketch', 'HeavyHitter', 'Median'];
+            const categories = ['Hash', 'Sketch', 'HeavyHitter', 'Median', 'Bitvector'];
             const averages = categories.map(cat => {
                 const list = BENCHMARK_DATA.filter(r => r.category === cat);
                 if (list.length === 0) return 0;
@@ -2029,11 +2114,11 @@ const htmlTemplate = `<!DOCTYPE html>
             activeCharts.global = new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians'],
+                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Latency (ns/op)',
                         data: averages,
-                        backgroundColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo],
+                        backgroundColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo, chartColors.rose],
                         borderRadius: 8
                     }]
                 },
@@ -2051,12 +2136,12 @@ const htmlTemplate = `<!DOCTYPE html>
             activeCharts.globalAlloc = new Chart(ctxAlloc, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians'],
+                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Allocated Bytes/Op',
                         data: memAverages,
-                        backgroundColor: [chartColors.cyanFill, chartColors.emeraldFill, chartColors.magentaFill, chartColors.indigoFill],
-                        borderColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo],
+                        backgroundColor: [chartColors.cyanFill, chartColors.emeraldFill, chartColors.magentaFill, chartColors.indigoFill, chartColors.roseFill],
+                        borderColor: [chartColors.cyan, chartColors.emerald, chartColors.magenta, chartColors.indigo, chartColors.rose],
                         borderWidth: 2,
                         borderRadius: 8
                     }]
@@ -2079,12 +2164,94 @@ const htmlTemplate = `<!DOCTYPE html>
                 tr.innerHTML = 
                     '<td style="font-weight: bold; color: var(--accent-amber);">#' + (idx + 1) + '</td>' +
                     '<td class="td-name">' + r.name + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + r.category + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + (r.category === 'Bitvector' ? r.type : r.category) + '</span></td>' +
                     '<td class="td-mono">' + r.algorithm + '</td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>';
                 leaderboardBody.appendChild(tr);
+            });
+        }
+
+        // Bitvector View Renderer
+        function renderBitvectorView() {
+            const bitvectorBenches = BENCHMARK_DATA.filter(r => r.category === 'Bitvector');
+            
+            // 1. Bitvector Primitives (Byte, Word, Simd)
+            const primOps = ['OnesInRange', 'LeadingZeros', 'Uint64', 'SetUint64'];
+            const byteQPS = [], wordQPS = [], simdQPS = [];
+            
+            primOps.forEach(op => {
+                const b = bitvectorBenches.find(r => r.type === 'Bytevector' && r.operation === op);
+                const w = bitvectorBenches.find(r => r.type === 'Wordvector' && r.operation === op);
+                const s = bitvectorBenches.find(r => r.type === 'Simdvector' && r.operation === op);
+                byteQPS.push(b ? b.qps / 1e6 : 0);
+                wordQPS.push(w ? w.qps / 1e6 : 0);
+                simdQPS.push(s ? s.qps / 1e6 : 0);
+            });
+
+            const ctxTh = document.getElementById('bitvectorThChart').getContext('2d');
+            activeCharts.bitvectorTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: primOps,
+                    datasets: [
+                        { label: 'Bytevector', data: byteQPS, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Wordvector', data: wordQPS, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Simdvector', data: simdQPS, backgroundColor: chartColors.magenta, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Million Operations / Sec (higher is better)')
+            });
+
+            // 2. Rank & Select comparison
+            const rsBenches = bitvectorBenches.filter(r => r.type === 'Rank' || r.type === 'Select');
+            const rsAlgs = Array.from(new Set(rsBenches.map(r => r.algorithm))).sort();
+            const rankQPS = [], selectQPS = [];
+
+            rsAlgs.forEach(alg => {
+                const r = rsBenches.find(b => b.type === 'Rank' && b.algorithm === alg);
+                const s = rsBenches.find(b => b.type === 'Select' && b.algorithm === alg);
+                rankQPS.push(r ? r.qps / 1e6 : 0);
+                selectQPS.push(s ? s.qps / 1e6 : 0);
+            });
+
+            const ctxLat = document.getElementById('bitvectorLatChart').getContext('2d');
+            activeCharts.bitvectorLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: rsAlgs,
+                    datasets: [
+                        { label: 'Rank Queries', data: rankQPS, backgroundColor: chartColors.emerald, borderRadius: 4 },
+                        { label: 'Select Queries', data: selectQPS, backgroundColor: chartColors.magenta, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Million Queries / Sec (higher is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('bitvector-rows');
+            body.innerHTML = '';
+            // Sort by operation then type
+            const sorted = [...bitvectorBenches].sort((a, b) => {
+                if (a.operation !== b.operation) return a.operation.localeCompare(b.operation);
+                return a.type.localeCompare(b.type);
+            });
+
+            sorted.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + (r.type === 'Rank' || r.type === 'Select' ? r.algorithm : r.type) + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                body.appendChild(tr);
             });
         }
 
