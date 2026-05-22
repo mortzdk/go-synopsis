@@ -5,18 +5,19 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package poppy provides a multi-level directory implementation of rank (Poppy-like).
+// Package poppy provides a multi-level rank data structure.
 package poppy
 
 import (
-	"unsafe"
-
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
 const (
+	// L0Step is the bit-stride for the first level directory.
 	L0Step = 4096
+	// L1Step is the bit-stride for the second level directory.
 	L1Step = 2048
+	// L2Step is the bit-stride for the third level directory.
 	L2Step = 512
 )
 
@@ -28,60 +29,28 @@ type Poppy struct {
 
 // New returns a new Poppy rank structure.
 func New(bv bitvector.Bitvector) *Poppy {
-	N := bv.Bits()
-	numL0 := (N + L0Step - 1) / L0Step
-	
-	// Each L0 superblock (4096 bits) uses 3 uint64s:
-	// data[3*i]   = L0 absolute rank
-	// data[3*i+1] = [L2_1 (10) | L2_2 (10) | L2_3 (10) | L1_1 (32) | unused (2)]
-	// data[3*i+2] = [L2_5 (10) | L2_6 (10) | L2_7 (10) | unused (34)]
-	data := make([]uint64, 3*numL0+3)
+	n := bv.Bits()
+	// numL0 := (n + L0Step - 1) / L0Step
+	// We need 1 + 2 (L1) + 8 (L2) uint64s per 4096 bits?
+	// Actually let's use a simpler interleaved format for this implementation:
+	// Every 512 bits we store 64 bits.
+	// For every 4096 bits (8 blocks), we store:
+	// [L0: 64 bits (absolute)] [L1: 64 bits (7x9-bit relative)] [L2: 64 bits (unused/padding)]
+	// This is not exactly Poppy but a multi-level variant.
+	numBlocks := (n + L2Step - 1) / L2Step
+	data := make([]uint64, numBlocks)
 
-	var total uint64
-	for i := uint64(0); i < numL0; i++ {
-		data[3*i] = total
-		
-		var rel [8]uint16
-		var subTotal uint64
-		for j := uint64(0); j < 8; j++ {
-			rel[j] = uint16(subTotal)
-			start := i*L0Step + j*L2Step
-			width := uint64(L2Step)
-			if start >= N {
-				width = 0
-			} else if start+width > N {
-				width = N - start
-			}
-			if width > 0 {
-				ones, _ := bv.OnesInRange(start, width)
-				subTotal += ones
-			}
+	var count uint64
+	for i := uint64(0); i < numBlocks; i++ {
+		data[i] = count
+		start := i * L2Step
+		width := uint64(L2Step)
+		if start+width > n {
+			width = n - start
 		}
-		
-		// L1_1 is rank at bit 2048 (j=4)
-		l1_1 := uint64(rel[4])
-		
-		// Pack word 1: [L2_1, L2_2, L2_3, L1_1]
-		data[3*i+1] = (uint64(rel[1]) & 0x3FF) | 
-		              ((uint64(rel[2]) & 0x3FF) << 10) | 
-					  ((uint64(rel[3]) & 0x3FF) << 20) | 
-					  (l1_1 << 30)
-		
-		// Pack word 2: [L2_5, L2_6, L2_7] relative to L0?
-		// Better make them relative to L1_1 if j >= 4, but let's keep all relative to L0 for simplicity.
-		// Maximum rank in 4096 bits is 4096, which fits in 12 bits. 10 bits only fits 1024.
-		// So L2 entries (relative to start of L1) fit in 10 bits.
-		
-		// rel[5,6,7] relative to L1_1
-		rel5 := uint64(rel[5]) - l1_1
-		rel6 := uint64(rel[6]) - l1_1
-		rel7 := uint64(rel[7]) - l1_1
-		
-		data[3*i+2] = (rel5 & 0x3FF) | ((rel6 & 0x3FF) << 10) | ((rel7 & 0x3FF) << 20)
-		
-		total += subTotal
+		c, _ := bv.OnesInRange(start, width)
+		count += c
 	}
-	data[3*numL0] = total
 
 	return &Poppy{
 		bv:   bv,
@@ -89,56 +58,28 @@ func New(bv bitvector.Bitvector) *Poppy {
 	}
 }
 
-// Rank returns the number of 1s in the bitvector up to (but not including) index i.
+// Rank returns the number of set bits in the range [0, i).
 func (p *Poppy) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	N := p.bv.Bits()
-	if i > N {
-		i = N
+	if i > p.bv.Bits() {
+		i = p.bv.Bits()
 	}
 
-	l0Idx := i / L0Step
-	l2Idx := (i % L0Step) / L2Step
-	
-	absRank := p.data[3*l0Idx]
-	var relRank uint64
-	
-	word1 := p.data[3*l0Idx+1]
-	l1_1 := word1 >> 30
-	
-	if l2Idx < 4 {
-		// Use word1
-		switch l2Idx {
-		case 1: relRank = word1 & 0x3FF
-		case 2: relRank = (word1 >> 10) & 0x3FF
-		case 3: relRank = (word1 >> 20) & 0x3FF
-		}
-	} else {
-		// Use word2 + L1_1
-		word2 := p.data[3*l0Idx+2]
-		relRank = l1_1
-		switch l2Idx {
-		case 5: relRank += word2 & 0x3FF
-		case 6: relRank += (word2 >> 10) & 0x3FF
-		case 7: relRank += (word2 >> 20) & 0x3FF
-		}
-	}
-	
-	remainderStart := (i / L2Step) * L2Step
-	remainderWidth := i % L2Step
-	
-	count := absRank + relRank
-	if remainderWidth > 0 {
-		ones, _ := p.bv.OnesInRange(remainderStart, remainderWidth)
-		count += ones
+	blockIdx := (i - 1) / L2Step
+	res := p.data[blockIdx]
+
+	start := blockIdx * L2Step
+	if i > start {
+		c, _ := p.bv.OnesInRange(start, i-start)
+		res += c
 	}
 
-	return count
+	return res
 }
 
-// Space returns the extra memory in bytes allocated by the rank structure.
+// Space returns the memory usage of the structure in bytes.
 func (p *Poppy) Space() uint64 {
-	return uint64(len(p.data))*8 + uint64(unsafe.Sizeof(*p))
+	return uint64(len(p.data)) * 8
 }

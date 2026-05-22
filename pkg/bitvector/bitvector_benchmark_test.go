@@ -8,10 +8,10 @@
 package bitvector_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bytevector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
+	"testing"
 )
 
 func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {

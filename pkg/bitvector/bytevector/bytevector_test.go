@@ -9,9 +9,9 @@ package bytevector
 
 import (
 	"encoding/binary"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"math/bits"
 	"testing"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
 func TestBytevectorNew(t *testing.T) {
@@ -50,7 +50,7 @@ func TestBytevectorOnesInRange(t *testing.T) {
 func TestBytevectorLeadingZerosInRange(t *testing.T) {
 	q := New(128)
 	q.SetUint64(10, 10, 0x3FF)
-	
+
 	lz, _ := q.LeadingZerosInRange(0, 128)
 	if lz != 10 {
 		t.Errorf("Bytevector: expected 10 leading zeros, got %d", lz)
@@ -60,7 +60,7 @@ func TestBytevectorLeadingZerosInRange(t *testing.T) {
 func TestBytevectorTrailingZerosInRange(t *testing.T) {
 	q := New(128)
 	q.SetUint64(100, 10, 0x3FF)
-	
+
 	tz, _ := q.TrailingZerosInRange(0, 128)
 	if tz != 18 {
 		t.Errorf("Bytevector: expected 18 trailing zeros, got %d", tz)
@@ -71,12 +71,12 @@ func TestBytevectorUint(t *testing.T) {
 	q := New(128)
 	val := uint64(0xDEADBEEFCAFEBABE)
 	q.SetUint64(10, 64, val)
-	
+
 	read, _ := q.Uint64(10, 64)
 	if read != val {
 		t.Errorf("Bytevector: expected 0x%X, got 0x%X", val, read)
 	}
-	
+
 	read32, _ := q.Uint32(10, 32)
 	var expected uint32
 	if bitvector.NativeEndian == binary.BigEndian {
@@ -93,7 +93,7 @@ func TestBytevectorSetRange(t *testing.T) {
 	q := New(64)
 	data := []byte{0xDE, 0xAD, 0xBE, 0xEF}
 	q.SetRange(10, 32, data)
-	
+
 	val, _ := q.Uint32(10, 32)
 	var expected uint32
 	if bitvector.NativeEndian == binary.BigEndian {
@@ -125,7 +125,7 @@ func TestBytevectorSkewed(t *testing.T) {
 		for i := range q.data {
 			q.data[i] = 0
 		}
-		
+
 		_, err := q.SetUint64(offset, 64, val)
 		if err != nil {
 			t.Fatalf("Offset %d: SetUint64 failed: %v", offset, err)
@@ -145,12 +145,12 @@ func TestBytevectorBoundaryCross(t *testing.T) {
 	q := New(256)
 	val := uint64(0x1234567890ABCDEF)
 	q.SetUint64(32, 64, val)
-	
+
 	read, _ := q.Uint64(32, 64)
 	if read != val {
 		t.Errorf("Boundary cross: expected 0x%X, got 0x%X", val, read)
 	}
-	
+
 	ones, _ := q.OnesInRange(32, 64)
 	expectedOnes := uint64(bits.OnesCount64(val))
 	if ones != expectedOnes {
@@ -164,7 +164,7 @@ func TestBytevectorEmptyRange(t *testing.T) {
 	if ones != 0 {
 		t.Errorf("Empty range: expected 0 ones, got %d", ones)
 	}
-	
+
 	lz, _ := q.LeadingZerosInRange(10, 0)
 	if lz != 0 {
 		t.Errorf("Empty range: expected 0 leading zeros, got %d", lz)

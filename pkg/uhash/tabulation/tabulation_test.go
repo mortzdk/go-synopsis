@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const (
@@ -139,7 +140,7 @@ func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
 }
 
 func TestTabulationUniversal(t *testing.T) {
-	h := New()
+	h := New(xorshift.New(42))
 
 	if h.Universal() != 1 {
 		t.Error(
@@ -155,21 +156,21 @@ func TestTabulationUniversal(t *testing.T) {
 }
 
 func TestTabulationHash(t *testing.T) {
-	testHash(t, New(), 128, "Tabulation")
+	testHash(t, New(xorshift.New(42)), 128, "Tabulation")
 }
 
 func TestTabulationSign(t *testing.T) {
-	testSign(t, New(), 128, "Tabulation")
+	testSign(t, New(xorshift.New(42)), 128, "Tabulation")
 }
 
 func BenchmarkTabulationGen(b *testing.B) {
-	benchmarkGen(b, New(), 128)
+	benchmarkGen(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkTabulationHash(b *testing.B) {
-	benchmarkHash(b, New(), 128)
+	benchmarkHash(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkTabulationSign(b *testing.B) {
-	benchmarkSign(b, New(), 128)
+	benchmarkSign(b, New(xorshift.New(42)), 128)
 }

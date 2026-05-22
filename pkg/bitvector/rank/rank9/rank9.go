@@ -63,7 +63,7 @@ func (r *Rank9) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	
+
 	bits := r.bv.Bits()
 	if i > bits {
 		i = bits

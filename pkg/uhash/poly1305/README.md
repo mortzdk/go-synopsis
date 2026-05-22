@@ -39,11 +39,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Initialize Poly1305 universal hash
-	h := poly1305.New()
+	h := poly1305.New(xorshift.New(42))
 
 	h.SetBins(512)
 

@@ -13,8 +13,8 @@ import (
 	"slices"
 )
 
-// MedianFunc is a function type that finds the median value in a int64 slice.
-type MedianFunc func([]int64) int64
+// Func is a function type that finds the median value in a int64 slice.
+type Func func([]int64) int64
 
 // Median is an algorithm which finds the median value in a int64 slice. This
 // is done in expected O(n) time using the Quick Selection algorithm.
@@ -55,11 +55,11 @@ func Median(values []int64) int64 {
 	return values[k]
 }
 
-// MedianQS is an algorithm which finds the median value in a int64 slice. This
+// QS is an algorithm which finds the median value in a int64 slice. This
 // is done in expected O(n) time using the Quick Selection algorithm.
 // Numerical recipes in C, second edition, Cambridge University Press, 1992,
 // section 8.5, ISBN 0-521-43108-5
-func MedianQS(values []int64) int64 {
+func QS(values []int64) int64 {
 	var (
 		middle, ll, hh int64
 		length         int64 = int64(len(values))
@@ -129,10 +129,10 @@ func MedianQS(values []int64) int64 {
 	}
 }
 
-// MedianWirth is an algorithm which finds the median value in a int64 slice.
+// Wirth is an algorithm which finds the median value in a int64 slice.
 // This is done in expected O(n) time using an algorithm by Wirth.
 // Niklaus Wirth, Algorithms + Data structures = Programs (p 84).
-func MedianWirth(values []int64) int64 {
+func Wirth(values []int64) int64 {
 	var (
 		i, j, l, m, x int64
 		length        int64 = int64(len(values))
@@ -177,9 +177,9 @@ func MedianWirth(values []int64) int64 {
 	return values[k]
 }
 
-// MedianSort leverages Go's highly optimized pdqsort.
+// Sort leverages Go's highly optimized pdqsort.
 // For small to medium datasets, this will likely beat your O(n) algorithms.
-func MedianSort(values []int64) int64 {
+func Sort(values []int64) int64 {
 	if len(values) == 0 {
 		return 0 // Handle appropriately
 	}
@@ -187,9 +187,9 @@ func MedianSort(values []int64) int64 {
 	return values[len(values)/2]
 }
 
-// MedianRandomizedQS is an in-place, iterative Quickselect that uses a
+// RandomizedQS is an in-place, iterative Quickselect that uses a
 // randomized pivot to guarantee expected O(n) time regardless of input patterns.
-func MedianRandomizedQS(values []int64) int64 {
+func RandomizedQS(values []int64) int64 {
 	length := len(values)
 	if length == 0 {
 		return 0
@@ -228,10 +228,10 @@ func MedianRandomizedQS(values []int64) int64 {
 	return values[k]
 }
 
-// MedianFloydRivest finds the median using the Floyd-Rivest algorithm.
+// FloydRivest finds the median using the Floyd-Rivest algorithm.
 // It achieves expected O(n) time and theoretically minimizes the number
 // of comparisons to roughly 1.5n for finding the median.
-func MedianFloydRivest(values []int64) int64 {
+func FloydRivest(values []int64) int64 {
 	length := len(values)
 	if length == 0 {
 		return 0 // Handle appropriately based on your application's needs

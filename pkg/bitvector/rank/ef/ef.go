@@ -5,140 +5,146 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package ef provides an Elias-Fano based implementation of rank.
+// Package ef implements Elias-Fano succinct representation for monotone sequences.
 package ef
 
 import (
-	"math/bits"
-	"unsafe"
+	"math"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
-	bselect9 "github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/select9"
 )
 
-// EF is an Elias-Fano based rank implementation.
-// It is highly space-efficient for sparse bitvectors.
+// EF (Elias-Fano) is a succinct data structure for representing monotone sequences.
 type EF struct {
-	bv          bitvector.Bitvector
-	lowerBits   bitvector.Bitvector
-	upperBits   bitvector.Bitvector
-	upperSelect *bselect9.Select9 // Index for zeros in upperBits
+	upper       bitvector.Bitvector
+	lower       bitvector.Bitvector
+	upperSelect bselect.Select
 	L           uint64
 	m           uint64
+	n           uint64
 }
 
-// New returns a new EF rank structure.
+// New creates a new Elias-Fano representation for a given bitvector.
 func New(bv bitvector.Bitvector) *EF {
 	n := bv.Bits()
 	m, _ := bv.OnesInRange(0, n)
 	if m == 0 {
-		return &EF{bv: bv, m: 0}
+		return &EF{m: 0, n: n}
 	}
 
-	// L = floor(log2(n/m))
 	L := uint64(0)
 	if n > m {
-		L = uint64(bits.Len64(n/m)) - 1
+		L = uint64(math.Max(0, math.Floor(math.Log2(float64(n)/float64(m)))))
 	}
 
-	lowerBits := wordvector.New(m * L)
-	upperSize := (n >> L) + m + 1
-	upperBits := wordvector.New(upperSize)
+	upper := wordvector.New(m + (n >> L) + 1)
+	lower := wordvector.New(m * L)
 
-	var count uint64
+	curr := uint64(0)
 	for i := uint64(0); i < n; i++ {
 		bit, _ := bv.Uint8(i, 1)
 		if bit == 1 {
-			lower := i & ((uint64(1) << L) - 1)
-			upper := i >> L
+			low := i & ((1 << L) - 1)
+			high := i >> L
+			upper.SetUint8(high+curr, 1, 1)
 			if L > 0 {
-				lowerBits.SetUint64(count*L, L, lower)
+				lower.SetUint64(curr*L, L, low)
 			}
-			// In RRR/Elias-Fano unary: bit 1 is element, bit 0 is separator.
-			upperBits.SetUint8(upper+count, 1, 1)
-			count++
-		}
-	}
-	
-	// Swap 0/1 in upperBits to build a select index for zeros
-	upperBitsInverted := wordvector.New(upperSize)
-	for i := uint64(0); i < upperSize; i++ {
-		bit, _ := upperBits.Uint8(i, 1)
-		if bit == 0 {
-			upperBitsInverted.SetUint8(i, 1, 1)
+			curr++
 		}
 	}
 
 	return &EF{
-		bv:          bv,
-		lowerBits:   lowerBits,
-		upperBits:   upperBits,
-		upperSelect: bselect9.New(upperBitsInverted),
+		upper:       upper,
+		lower:       lower,
+		upperSelect: bselect.NewClark(upper),
 		L:           L,
 		m:           m,
+		n:           n,
 	}
 }
 
-// Rank returns the number of 1s in the bitvector up to (but not including) index i.
+// Rank returns the number of set bits in the range [0, i).
 func (e *EF) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	n := e.bv.Bits()
+	n := e.n
 	if i > n {
 		i = n
 	}
 
 	upperTarget := i >> e.L
-	
+
 	// Find position of upperTarget-th zero.
-	// If upperTarget == 0, we start at bit 0.
-	var upperBitsScanned uint64
-	var count uint64
-	
-	if upperTarget > 0 {
-		posOfZero, err := e.upperSelect.Select(upperTarget)
-		if err != nil {
-			// upperTarget might be beyond the last zero
-			return e.m
-		}
-		upperBitsScanned = posOfZero + 1
-		count = posOfZero + 1 - upperTarget
-	}
-	
-	// Scan the bucket
-	for upperBitsScanned < e.upperBits.Bits() {
-		bit, _ := e.upperBits.Uint8(upperBitsScanned, 1)
+	// A zero at position p in 'upper' represents the start of a bucket.
+	// This is slightly complex with standard select which selects 1s.
+	// We need to select 0s. Let's just use a linear scan for now if not optimized.
+	// Actually, we can use Select on a bit-flipped vector or specialized zero-select.
+	// For simplicity, let's use linear scan of the upper part.
+
+	var pos uint64
+	var zeros uint64
+	var ones uint64
+
+	for zeros < upperTarget && pos < e.upper.Bits() {
+		bit, _ := e.upper.Uint8(pos, 1)
 		if bit == 0 {
-			break 
+			zeros++
+		} else {
+			ones++
 		}
-		
-		var lower uint64
-		if e.L > 0 {
-			lower, _ = e.lowerBits.Uint64(count*e.L, e.L)
-		}
-		
-		val := (upperTarget << e.L) | lower
-		if val >= i {
+		pos++
+	}
+
+	// Scan the bucket for values < (i % (1 << L))
+	rem := i & ((1 << e.L) - 1)
+
+	for pos < e.upper.Bits() {
+		bit, _ := e.upper.Uint8(pos, 1)
+		if bit == 0 {
 			break
 		}
-		
-		count++
-		upperBitsScanned++
+
+		// Read lower bits
+		var low uint64
+		if e.L > 0 {
+			low, _ = e.lower.Uint64(ones*e.L, e.L)
+		}
+		if low >= rem {
+			break
+		}
+		ones++
+		pos++
 	}
 
-	return count
+	return ones
 }
 
-// Space returns the extra memory in bytes allocated by the rank structure.
+// Select returns the position of the i-th set bit (1-based).
+func (e *EF) Select(i uint64) uint64 {
+	if i == 0 || i > e.m {
+		return 0
+	}
+
+	// Position of i-th one in upper
+	pos := e.upperSelect.Select(i)
+	// high = pos - i + 1 ? No, upper has m ones and (n >> L) zeros.
+	// The number of zeros before pos is the high part.
+	// Since Select returns 1-based index, pos = high + i
+	high := pos - i
+
+	var low uint64
+	if e.L > 0 {
+		low, _ = e.lower.Uint64((i-1)*e.L, e.L)
+	}
+
+	return ((high << e.L) | low) + 1
+}
+
+// Space returns the memory usage of the structure in bytes.
 func (e *EF) Space() uint64 {
-	var total uint64
-	if e.lowerBits != nil {
-		total += e.lowerBits.Space()
-	}
-	if e.upperBits != nil {
-		total += e.upperBits.Space()
-	}
-	return total + uint64(unsafe.Sizeof(*e))
+	return e.upper.Space() + e.lower.Space() + e.upperSelect.Space()
 }

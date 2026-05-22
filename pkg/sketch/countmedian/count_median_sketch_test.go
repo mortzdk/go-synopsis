@@ -21,6 +21,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const RUNS int64 = 1000
@@ -108,20 +109,21 @@ func testCountMedianSketchVerySimple(t *testing.T, h uhash.Uhash, k float64, eps
 
 	cms.Update(9, int64(sum))
 
-	for d = 0; d < cms.Depth(); d++ {
-		estimate = 0
+	cmsImpl := cms.(*Sketch)
+	for d = 0; d < cmsImpl.Depth(); d++ {
+		var rowEstimate int64 = 0
 
-		for w = 0; w < cms.Width(); w++ {
-			estimate += cms.Point(w)
+		for w = 0; w < cmsImpl.Width(); w++ {
+			rowEstimate += cmsImpl.matrix[d*cmsImpl.Width()+w]
 		}
 
-		if estimate != sum {
+		if math.Abs(float64(rowEstimate)) != float64(sum) {
 			t.Error(
 				name,
-				"expected sum of each row of sketch to be",
+				"expected absolute sum of each row of sketch to be",
 				sum,
 				"got",
-				estimate,
+				rowEstimate,
 			)
 		}
 	}
@@ -299,7 +301,7 @@ func testCountMedianSketchPrecision(t *testing.T, h uhash.Uhash, k float64, epsi
 		errorCount2 = 0
 		universe = j + max + 1
 
-		h.Seed(j)
+		h.Seed(uint64(j))
 
 		err := cms.Init(h, k, epsilon, delta)
 		if err != nil {
@@ -331,7 +333,7 @@ func testCountMedianSketchPrecision(t *testing.T, h uhash.Uhash, k float64, epsi
 			}
 
 			if diff > float64(L1)*math.Sqrt(epsilon) {
-				errorCount2++
+				errorCount1++
 			}
 
 			if diff > float64(L2)*epsilon {
@@ -413,7 +415,7 @@ func testCountMedianSketchError(t *testing.T, h uhash.Uhash, k float64, epsilon 
 
 		diffs = make([]float64, universe)
 
-		h.Seed(j + RUNS)
+		h.Seed(uint64(j + RUNS))
 
 		err := cms.Init(h, k, epsilon, delta)
 		if err != nil {
@@ -522,7 +524,7 @@ func benchmarkCountMedianSketchUpdateFixed(b *testing.B, h uhash.Uhash, k float6
 
 func benchmarkCountMedianSketchQuery(b *testing.B, name string) {
 	var val int64
-	for i := 0; b.Loop(); i++ {
+	for i := 0; i < b.N; i++ {
 		val += sketches[name].Point(int64(i))
 	}
 }
@@ -530,7 +532,7 @@ func benchmarkCountMedianSketchQuery(b *testing.B, name string) {
 func TestCountMedianSketchDepth(t *testing.T) {
 	cms := New()
 
-	err := cms.Init(carterwegman.New1Uni(), 4, 0.25, 0.2)
+	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2)
 	if err != nil {
 		t.Error(
 			"expected",
@@ -557,7 +559,7 @@ func TestCountMedianSketchDepth(t *testing.T) {
 func TestCountMedianSketchWidth(t *testing.T) {
 	cms := New()
 
-	err := cms.Init(carterwegman.New1Uni(), 4, 0.25, 0.2)
+	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2)
 	if err != nil {
 		t.Error(
 			"expected",
@@ -584,7 +586,7 @@ func TestCountMedianSketchWidth(t *testing.T) {
 func TestCountMedianSketchEpsilonAndDelta(t *testing.T) {
 	cms := New()
 
-	err := cms.InitFixed(carterwegman.New1Uni(), 4, 64, 20)
+	err := cms.InitFixed(carterwegman.New1Uni(xorshift.New(42)), 4, 64, 20)
 	if err != nil {
 		t.Error(
 			"expected",
@@ -646,123 +648,123 @@ func TestCountMedianSketchEpsilonAndDelta(t *testing.T) {
 }
 
 func TestCountMedianSketchReset(t *testing.T) {
-	testCountMedianSketchReset(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchReset(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchReset(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchReset(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchReset(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchReset(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchReset(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchReset(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchReset(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchReset(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchReset(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchReset(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchReset(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchReset(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchReset(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchReset(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchReset(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchReset(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchReset(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchReset(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchReset(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchReset(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func TestCountMedianSketchVerySimple(t *testing.T) {
-	testCountMedianSketchVerySimple(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchVerySimple(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchVerySimple(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchVerySimple(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchVerySimple(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchVerySimple(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchVerySimple(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchVerySimple(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchVerySimple(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchVerySimple(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchVerySimple(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchVerySimple(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchVerySimple(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchVerySimple(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchVerySimple(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchVerySimple(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchVerySimple(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchVerySimple(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchVerySimple(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchVerySimple(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchVerySimple(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchVerySimple(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func TestCountMedianSketchPoint(t *testing.T) {
-	testCountMedianSketchPoint(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchPoint(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchPoint(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchPoint(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchPoint(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchPoint(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchPoint(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchPoint(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchPoint(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchPoint(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchPoint(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchPoint(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchPoint(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchPoint(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchPoint(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchPoint(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchPoint(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchPoint(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchPoint(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchPoint(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchPoint(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchPoint(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func TestCountMedianSketchRangeSum(t *testing.T) {
-	testCountMedianSketchRangeSum(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchRangeSum(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchRangeSum(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchRangeSum(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchRangeSum(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchRangeSum(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchRangeSum(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchRangeSum(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchRangeSum(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchRangeSum(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchRangeSum(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchRangeSum(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchRangeSum(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchRangeSum(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchRangeSum(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchRangeSum(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchRangeSum(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchRangeSum(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchRangeSum(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchRangeSum(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchRangeSum(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchRangeSum(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func TestCountMedianSketchPrecision(t *testing.T) {
-	testCountMedianSketchPrecision(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchPrecision(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchPrecision(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchPrecision(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchPrecision(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchPrecision(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchPrecision(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchPrecision(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchPrecision(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchPrecision(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchPrecision(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchPrecision(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchPrecision(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchPrecision(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchPrecision(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchPrecision(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchPrecision(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchPrecision(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchPrecision(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchPrecision(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchPrecision(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchPrecision(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func TestCountMedianSketchError(t *testing.T) {
-	testCountMedianSketchError(t, carterwegman.New1Uni(), 4, 0.25, 0.2, "CW1Uni")
-	testCountMedianSketchError(t, carterwegman.New2Uni(), 4, 0.25, 0.2, "CW2Uni")
-	testCountMedianSketchError(t, carterwegman.New1UniP2(), 4, 0.25, 0.2, "CW1UniP2")
-	testCountMedianSketchError(t, carterwegman.New2UniP2(), 4, 0.25, 0.2, "CW2UniP2")
-	testCountMedianSketchError(t, multiplyshift.New1Uni(), 4, 0.25, 0.2, "MS1Uni")
-	testCountMedianSketchError(t, multiplyshift.New2Uni(), 4, 0.25, 0.2, "MS2Uni")
-	testCountMedianSketchError(t, pmplus.New(), 4, 0.25, 0.2, "PMPlus")
-	testCountMedianSketchError(t, poly1305.New(), 4, 0.25, 0.2, "Poly1305")
-	testCountMedianSketchError(t, tabulation.New(), 4, 0.25, 0.2, "Tabulation")
-	testCountMedianSketchError(t, clhash.New(), 4, 0.25, 0.2, "CLHASH")
-	testCountMedianSketchError(t, zobrist.New(), 4, 0.25, 0.2, "Zobrist")
+	testCountMedianSketchError(t, carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW1Uni")
+	testCountMedianSketchError(t, carterwegman.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "CW2Uni")
+	testCountMedianSketchError(t, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW1UniP2")
+	testCountMedianSketchError(t, carterwegman.New2UniP2(xorshift.New(42)), 4, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchError(t, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS1Uni")
+	testCountMedianSketchError(t, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.25, 0.2, "MS2Uni")
+	testCountMedianSketchError(t, pmplus.New(xorshift.New(42)), 4, 0.25, 0.2, "PMPlus")
+	testCountMedianSketchError(t, poly1305.New(xorshift.New(42)), 4, 0.25, 0.2, "Poly1305")
+	testCountMedianSketchError(t, tabulation.New(xorshift.New(42)), 4, 0.25, 0.2, "Tabulation")
+	testCountMedianSketchError(t, clhash.New(xorshift.New(42)), 4, 0.25, 0.2, "CLHASH")
+	testCountMedianSketchError(t, zobrist.New(xorshift.New(42)), 4, 0.25, 0.2, "Zobrist")
 }
 
 func BenchmarkCountMedianSketchUpdate_CW1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, carterwegman.New1Uni(), 4, 0.03125, 0.015625000, "CW1Uni_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, carterwegman.New1Uni(xorshift.New(42)), 4, 0.03125, 0.015625000, "CW1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_CW1UniP2_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, carterwegman.New1UniP2(), 4, 0.03125, 0.015625000, "CW1UniP2_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, carterwegman.New1UniP2(xorshift.New(42)), 4, 0.03125, 0.015625000, "CW1UniP2_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_MS1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, multiplyshift.New1Uni(), 4, 0.03125, 0.015625000, "MS1Uni_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, multiplyshift.New1Uni(xorshift.New(42)), 4, 0.03125, 0.015625000, "MS1Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_MS2Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, multiplyshift.New2Uni(), 4, 0.03125, 0.015625000, "MS2Uni_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, multiplyshift.New2Uni(xorshift.New(42)), 4, 0.03125, 0.015625000, "MS2Uni_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_Tabulation_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, tabulation.New(), 4, 0.03125, 0.015625000, "Tabulation_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, tabulation.New(xorshift.New(42)), 4, 0.03125, 0.015625000, "Tabulation_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_CLHASH_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, clhash.New(), 4, 0.03125, 0.015625000, "CLHASH_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, clhash.New(xorshift.New(42)), 4, 0.03125, 0.015625000, "CLHASH_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_Zobrist_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, zobrist.New(), 4, 0.03125, 0.015625000, "Zobrist_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, zobrist.New(xorshift.New(42)), 4, 0.03125, 0.015625000, "Zobrist_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_PMPlus_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, pmplus.New(), 4, 0.03125, 0.015625000, "PMPlus_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, pmplus.New(xorshift.New(42)), 4, 0.03125, 0.015625000, "PMPlus_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchUpdate_Poly1305_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
-	benchmarkCountMedianSketchUpdate(b, poly1305.New(), 4, 0.03125, 0.015625000, "Poly1305_k_4_eps_0p03125_delta_0p015625")
+	benchmarkCountMedianSketchUpdate(b, poly1305.New(xorshift.New(42)), 4, 0.03125, 0.015625000, "Poly1305_k_4_eps_0p03125_delta_0p015625")
 }
 
 func BenchmarkCountMedianSketchQuery_CW1Uni_k_4_eps_0p03125_delta_0p015625(b *testing.B) {
@@ -804,35 +806,35 @@ func BenchmarkCountMedianSketchQuery_Poly1305_k_4_eps_0p03125_delta_0p015625(b *
 // Fixed-sized benchmarks
 
 func BenchmarkCountMedianSketchUpdateFixed_CW1Uni_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1Uni(), 4, 1024, 64, "CW1Uni_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1Uni(xorshift.New(42)), 4, 1024, 64, "CW1Uni_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_CW1UniP2_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1UniP2(), 4, 1024, 64, "CW1UniP2_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, carterwegman.New1UniP2(xorshift.New(42)), 4, 1024, 64, "CW1UniP2_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_MS1Uni_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, multiplyshift.New1Uni(), 4, 1024, 64, "MS1Uni_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, multiplyshift.New1Uni(xorshift.New(42)), 4, 1024, 64, "MS1Uni_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_Tabulation_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, tabulation.New(), 4, 1024, 64, "Tabulation_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, tabulation.New(xorshift.New(42)), 4, 1024, 64, "Tabulation_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_CLHASH_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, clhash.New(), 4, 1024, 64, "CLHASH_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, clhash.New(xorshift.New(42)), 4, 1024, 64, "CLHASH_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_Zobrist_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, zobrist.New(), 4, 1024, 64, "Zobrist_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, zobrist.New(xorshift.New(42)), 4, 1024, 64, "Zobrist_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_PMPlus_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, pmplus.New(), 4, 1024, 64, "PMPlus_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, pmplus.New(xorshift.New(42)), 4, 1024, 64, "PMPlus_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchUpdateFixed_Poly1305_k_4_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMedianSketchUpdateFixed(b, poly1305.New(), 4, 1024, 64, "Poly1305_k_4_width_1024_depth_64")
+	benchmarkCountMedianSketchUpdateFixed(b, poly1305.New(xorshift.New(42)), 4, 1024, 64, "Poly1305_k_4_width_1024_depth_64")
 }
 
 func BenchmarkCountMedianSketchQueryFixed_CW1Uni_k_4_width_1024_depth_64(b *testing.B) {

@@ -15,7 +15,9 @@ import (
 )
 
 const (
+	// SuperStep is the bit-stride for superblocks.
 	SuperStep = 1024
+	// BlockStep is the bit-stride for relative blocks.
 	BlockStep = 256
 )
 
@@ -29,7 +31,7 @@ type Interleaved struct {
 func New(bv bitvector.Bitvector) *Interleaved {
 	N := bv.Bits()
 	numSuper := (N + SuperStep - 1) / SuperStep
-	
+
 	// Each superblock entry is 2 uint64s:
 	// data[2*i]   = absolute rank at start of superblock i
 	// data[2*i+1] = [relative256 | relative512 | relative768 | reserved]
@@ -38,7 +40,7 @@ func New(bv bitvector.Bitvector) *Interleaved {
 	var total uint64
 	for i := uint64(0); i < numSuper; i++ {
 		data[2*i] = total
-		
+
 		var rel [4]uint16
 		var subTotal uint64
 		for j := uint64(0); j < 4; j++ {
@@ -55,7 +57,7 @@ func New(bv bitvector.Bitvector) *Interleaved {
 				subTotal += ones
 			}
 		}
-		
+
 		// Pack 4x 16-bit relative counts into one 64-bit word
 		data[2*i+1] = uint64(rel[0]) | (uint64(rel[1]) << 16) | (uint64(rel[2]) << 32) | (uint64(rel[3]) << 48)
 		total += subTotal
@@ -80,16 +82,16 @@ func (il *Interleaved) Rank(i uint64) uint64 {
 
 	sbIdx := i / SuperStep
 	blockInSb := (i % SuperStep) / BlockStep
-	
+
 	absRank := il.data[2*sbIdx]
-	
+
 	// Unpack relative rank
 	relWord := il.data[2*sbIdx+1]
 	relRank := (relWord >> (blockInSb * 16)) & 0xFFFF
-	
+
 	remainderStart := (i / BlockStep) * BlockStep
 	remainderWidth := i % BlockStep
-	
+
 	count := absRank + relRank
 	if remainderWidth > 0 {
 		ones, _ := il.bv.OnesInRange(remainderStart, remainderWidth)

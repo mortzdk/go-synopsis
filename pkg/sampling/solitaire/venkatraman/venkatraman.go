@@ -1,0 +1,84 @@
+//
+// venkatraman.go
+// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+//
+// Distributed under terms of the MIT license.
+//
+
+package venkatraman
+
+import (
+	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"sort"
+)
+
+// Venkatraman implementation of Venkatraman's method for sampling.
+type Venkatraman struct {
+	n     int
+	perm  []uint64
+	probs []float64
+	rng   urand.Source
+}
+
+type probItem struct {
+	id   uint64
+	prob float64
+}
+
+// New creates a new Venkatraman sampler.
+func New(weights []uint64, rng urand.Source) *Venkatraman {
+	n := len(weights)
+	if n == 0 {
+		return nil
+	}
+
+	var sum float64
+	for _, w := range weights {
+		sum += float64(w)
+	}
+
+	items := make([]probItem, n)
+	for i, w := range weights {
+		items[i] = probItem{
+			id:   uint64(i),
+			prob: float64(w) / sum,
+		}
+	}
+
+	// Sort by probability descending
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].prob > items[j].prob
+	})
+
+	perm := make([]uint64, n)
+	probs := make([]float64, n)
+	cumulative := 0.0
+	for i, item := range items {
+		perm[i] = item.id
+		cumulative += item.prob
+		probs[i] = cumulative
+	}
+
+	return &Venkatraman{
+		n:     n,
+		perm:  perm,
+		probs: probs,
+		rng:   rng,
+	}
+}
+
+// Draw returns a sample from the distribution.
+func (v *Venkatraman) Draw() uint64 {
+	rU := v.rng.Float64()
+	for i := 0; i < v.n; i++ {
+		if rU <= v.probs[i] {
+			return v.perm[i]
+		}
+	}
+	return v.perm[v.n-1]
+}
+
+// Space returns the memory usage in bytes of the data structure.
+func (v *Venkatraman) Space() uint64 {
+	return uint64(len(v.perm))*8 + uint64(len(v.probs))*8
+}

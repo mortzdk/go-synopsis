@@ -293,6 +293,14 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 
+		} else if firstPart == "Samplers" {
+			res.Category = "Sampling"
+			res.Operation = "Draw"
+			if len(parts) > 1 {
+				res.Type = parts[1]
+				res.Algorithm = parts[1]
+			}
+			res.Mode = "Standard"
 		} else if firstPart == "Bytevector" || firstPart == "Wordvector" || firstPart == "Simdvector" || firstPart == "Rank" || firstPart == "Select" {
 			res.Category = "Bitvector"
 			res.Type = firstPart
@@ -1160,6 +1168,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM7 7h10M7 11h10M7 15h10"></path></svg>
                 Bit Manipulation (bitvector)
             </div>
+            <div class="nav-item" onclick="switchView('sampling', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                Discrete Sampling (solitaire)
+            </div>
             <div class="nav-item" onclick="switchView('raw', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                 Raw Test Logs
@@ -1785,7 +1797,72 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- 8. Raw Logs Pane -->
+        <!-- 8. Discrete Sampling View Pane -->
+        <div id="view-sampling" class="view-pane">
+            <div class="theory-box indigo animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Discrete Distribution Sampling
+                </h4>
+                <p>
+                    Algorithms for drawing independent samples from a discrete distribution. <strong>Walker's Alias Method</strong> is the classic O(1) solution. <strong>FiveTable</strong> is a hardware-friendly 30-bit precision table method. <strong>Succinct</strong> and <strong>Nonsystematic</strong> implementations leverage succinct data structures (Bringmann & Larsen 2013) to minimize space redundancy.
+                </p>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Draw Throughput</h3>
+                            <p>Million samples per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="samplingThChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Latency Comparison</h3>
+                            <p>Average time per sample (ns/op)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="samplingLatChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Sampling Algorithm Registry</h3>
+                        <p>Detailed performance breakdown of discrete samplers</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Algorithm</th>
+                                <th>Operation</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Bytes/Op</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sampling-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9. Raw Logs Pane -->
         <div id="view-raw" class="view-pane">
             <div class="terminal-panel animate-slide stagger-1">
                 <div class="terminal-header">
@@ -1884,6 +1961,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Bit Manipulation';
                 subEl.innerText = 'High-performance bitvector implementations comparing Bytevector, Wordvector, and SIMD acceleration';
                 renderBitvectorView();
+            } else if (viewName === 'sampling') {
+                titleEl.innerText = 'Discrete Sampling';
+                subEl.innerText = 'Comparison of exact and approximate discrete distribution sampling algorithms';
+                renderSamplingView();
             } else if (viewName === 'raw') {
                 titleEl.innerText = 'Raw Execution Logs';
                 subEl.innerText = 'Direct stdout execution logging output from Go benchmark runtime';
@@ -1928,7 +2009,7 @@ const htmlTemplate = `<!DOCTYPE html>
             }
 
             // 4. Memory Alloc Score
-            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter' || r.category === 'Bitvector');
+            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter' || r.category === 'Bitvector' || r.category === 'Sampling');
             const zeroAllocs = allocationChecks.filter(r => r.allocs_op === 0);
             const score = allocationChecks.length > 0 ? (zeroAllocs.length / allocationChecks.length) * 100 : 100.0;
             document.getElementById('alloc-efficiency-val').innerText = score.toFixed(0) + '%';
@@ -2247,6 +2328,67 @@ const htmlTemplate = `<!DOCTYPE html>
                 tr.innerHTML = 
                     '<td class="td-name">' + (r.type === 'Rank' || r.type === 'Select' ? r.algorithm : r.type) + '</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                body.appendChild(tr);
+            });
+        }
+
+        // Sampling View Renderer
+        function renderSamplingView() {
+            const samplingBenches = BENCHMARK_DATA.filter(r => r.category === 'Sampling');
+            
+            // Sort by speed descending (fastest first)
+            const sorted = [...samplingBenches].sort((a, b) => a.ns_op - b.ns_op);
+            
+            const labels = sorted.map(r => r.type);
+            const qpsData = sorted.map(r => r.qps / 1e6);
+            const latData = sorted.map(r => r.ns_op);
+
+            const ctxTh = document.getElementById('samplingThChart').getContext('2d');
+            activeCharts.samplingTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (Million ops/sec)',
+                        data: qpsData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Million Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('samplingLatChart').getContext('2d');
+            activeCharts.samplingLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Latency (ns/op)',
+                        data: latData,
+                        backgroundColor: chartColors.rose,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('sampling-rows');
+            body.innerHTML = '';
+            samplingBenches.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.type + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + r.operation + '</span></td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + r.bytes_op + '</td>' +

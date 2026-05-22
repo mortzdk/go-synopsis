@@ -21,6 +21,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const RUNS int64 = 1000
@@ -329,7 +330,7 @@ func testCountMinSketchPrecision(t *testing.T, h uhash.Uhash, b float64, epsilon
 		errorCount = 0
 		universe = j + max + 1
 
-		h.Seed(j)
+		h.Seed(uint64(j))
 
 		cms.Init(h, b, epsilon, delta)
 
@@ -411,7 +412,7 @@ func testCountMinSketchError(t *testing.T, h uhash.Uhash, b float64, epsilon flo
 
 		diffs = make([]float64, universe)
 
-		h.Seed(j + RUNS)
+		h.Seed(uint64(j + RUNS))
 
 		cms.Init(h, b, epsilon, delta)
 
@@ -496,7 +497,7 @@ func benchmarkCountMinSketchQuery(b *testing.B, name string) {
 func TestCountMinSketchDepth(t *testing.T) {
 	cms := New()
 
-	cms.Init(carterwegman.New1Uni(), 2, 0.25, 0.2)
+	cms.Init(carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2)
 
 	if cms.Depth() != 3 {
 		t.Error(
@@ -514,7 +515,7 @@ func TestCountMinSketchDepth(t *testing.T) {
 func TestCountMinSketchWidth(t *testing.T) {
 	cms := New()
 
-	cms.Init(carterwegman.New1Uni(), 2, 0.25, 0.2)
+	cms.Init(carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2)
 
 	if cms.Width() != 8 {
 		t.Error(
@@ -529,7 +530,7 @@ func TestCountMinSketchWidth(t *testing.T) {
 	}
 
 	cms.Reset()
-	cms.Init(carterwegman.New2Uni(), 2, 0.25, 0.2)
+	cms.Init(carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2)
 
 	if cms.Width() != 16 {
 		t.Error(
@@ -547,7 +548,7 @@ func TestCountMinSketchWidth(t *testing.T) {
 func TestCountMinSketchEpsilonAndDelta(t *testing.T) {
 	cms := New().(*Sketch)
 
-	cms.InitFixed(carterwegman.New1Uni(), 2, 8, 3)
+	cms.InitFixed(carterwegman.New1Uni(xorshift.New(42)), 2, 8, 3)
 
 	if cms.Epsilon() != 0.25*float64(cms.hash.Universal()) {
 		t.Error(
@@ -599,110 +600,110 @@ func TestCountMinSketchEpsilonAndDelta(t *testing.T) {
 }
 
 func TestCountMinSketchReset(t *testing.T) {
-	testCountMinSketchReset(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchReset(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchReset(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchReset(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchReset(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchReset(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchReset(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchReset(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchReset(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchReset(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchReset(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchReset(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchVerySimple(t *testing.T) {
-	testCountMinSketchVerySimple(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchVerySimple(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchVerySimple(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchVerySimple(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchVerySimple(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchVerySimple(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchVerySimple(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchVerySimple(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchVerySimple(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchVerySimple(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchVerySimple(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchVerySimple(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchPoint(t *testing.T) {
-	testCountMinSketchPoint(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchPoint(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchPoint(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchPoint(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchPoint(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchPoint(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchPoint(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchPoint(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchPoint(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchPoint(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchPoint(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchPoint(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchAboveThreshold(t *testing.T) {
-	testCountMinSketchAboveThreshold(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchAboveThreshold(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchAboveThreshold(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchAboveThreshold(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchAboveThreshold(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchAboveThreshold(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchAboveThreshold(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchAboveThreshold(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchAboveThreshold(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchAboveThreshold(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchAboveThreshold(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchAboveThreshold(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchRangeSum(t *testing.T) {
-	testCountMinSketchRangeSum(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchRangeSum(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchRangeSum(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchRangeSum(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchRangeSum(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchRangeSum(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchRangeSum(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchRangeSum(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchRangeSum(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchRangeSum(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchRangeSum(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchRangeSum(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchPrecision(t *testing.T) {
-	testCountMinSketchPrecision(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchPrecision(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchPrecision(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchPrecision(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchPrecision(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchPrecision(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchPrecision(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchPrecision(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchPrecision(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchPrecision(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchPrecision(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchPrecision(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchError(t *testing.T) {
-	testCountMinSketchError(t, carterwegman.New1Uni(), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchError(t, carterwegman.New2Uni(), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchError(t, carterwegman.New1UniP2(), 2, 0.25, 0.2, "CW1UniP2")
-	testCountMinSketchError(t, carterwegman.New2UniP2(), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchError(t, multiplyshift.New1Uni(), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchError(t, multiplyshift.New2Uni(), 2, 0.25, 0.2, "MS2Uni")
+	testCountMinSketchError(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
+	testCountMinSketchError(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
+	testCountMinSketchError(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
+	testCountMinSketchError(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMinSketchError(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
+	testCountMinSketchError(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func BenchmarkCountMinSketchUpdate_CW1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New1Uni(), 2, 0.000976562, 0.015625000, "CW1Uni_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, carterwegman.New1Uni(xorshift.New(42)), 2, 0.000976562, 0.015625000, "CW1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_CW2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New2Uni(), 2, 0.000976562, 0.015625000, "CW2Uni_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, carterwegman.New2Uni(xorshift.New(42)), 2, 0.000976562, 0.015625000, "CW2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_CW1UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New1UniP2(), 2, 0.000976562, 0.015625000, "CW1UniP2_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.000976562, 0.015625000, "CW1UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_CW2UniP2_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, carterwegman.New2UniP2(), 2, 0.000976562, 0.015625000, "CW2UniP2_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.000976562, 0.015625000, "CW2UniP2_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_MS1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, multiplyshift.New1Uni(), 2, 0.000976562, 0.015625000, "MS1Uni_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.000976562, 0.015625000, "MS1Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_MS2Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, multiplyshift.New2Uni(), 2, 0.000976562, 0.015625000, "MS2Uni_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.000976562, 0.015625000, "MS2Uni_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_Tabulation_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, tabulation.New(), 2, 0.000976562, 0.015625000, "Tabulation_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, tabulation.New(xorshift.New(42)), 2, 0.000976562, 0.015625000, "Tabulation_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_CLHASH_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, clhash.New(), 2, 0.000976562, 0.015625000, "CLHASH_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, clhash.New(xorshift.New(42)), 2, 0.000976562, 0.015625000, "CLHASH_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_Zobrist_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, zobrist.New(), 2, 0.000976562, 0.015625000, "Zobrist_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, zobrist.New(xorshift.New(42)), 2, 0.000976562, 0.015625000, "Zobrist_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_PMPlus_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, pmplus.New(), 2, 0.000976562, 0.015625000, "PMPlus_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, pmplus.New(xorshift.New(42)), 2, 0.000976562, 0.015625000, "PMPlus_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchUpdate_Poly1305_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
-	benchmarkCountMinSketchUpdate(b, poly1305.New(), 2, 0.000976562, 0.015625000, "Poly1305_base_2_eps_0p000976562_delta_0p015625")
+	benchmarkCountMinSketchUpdate(b, poly1305.New(xorshift.New(42)), 2, 0.000976562, 0.015625000, "Poly1305_base_2_eps_0p000976562_delta_0p015625")
 }
 
 func BenchmarkCountMinSketchQuery_CW1Uni_base_2_eps_0p000976562_delta_0p015625(b *testing.B) {
@@ -752,47 +753,47 @@ func BenchmarkCountMinSketchQuery_Poly1305_base_2_eps_0p000976562_delta_0p015625
 // Fixed-sized benchmarks
 
 func BenchmarkCountMinSketchUpdateFixed_CW1Uni_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1Uni(), 2, 1024, 64, "CW1Uni_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1Uni(xorshift.New(42)), 2, 1024, 64, "CW1Uni_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_CW2Uni_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2Uni(), 2, 1024, 64, "CW2Uni_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2Uni(xorshift.New(42)), 2, 1024, 64, "CW2Uni_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_CW1UniP2_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1UniP2(), 2, 1024, 64, "CW1UniP2_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New1UniP2(xorshift.New(42)), 2, 1024, 64, "CW1UniP2_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_CW2UniP2_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2UniP2(), 2, 1024, 64, "CW2UniP2_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, carterwegman.New2UniP2(xorshift.New(42)), 2, 1024, 64, "CW2UniP2_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_MS1Uni_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New1Uni(), 2, 1024, 64, "MS1Uni_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New1Uni(xorshift.New(42)), 2, 1024, 64, "MS1Uni_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_MS2Uni_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New2Uni(), 2, 1024, 64, "MS2Uni_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, multiplyshift.New2Uni(xorshift.New(42)), 2, 1024, 64, "MS2Uni_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_Tabulation_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, tabulation.New(), 2, 1024, 64, "Tabulation_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, tabulation.New(xorshift.New(42)), 2, 1024, 64, "Tabulation_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_CLHASH_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, clhash.New(), 2, 1024, 64, "CLHASH_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, clhash.New(xorshift.New(42)), 2, 1024, 64, "CLHASH_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_Zobrist_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, zobrist.New(), 2, 1024, 64, "Zobrist_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, zobrist.New(xorshift.New(42)), 2, 1024, 64, "Zobrist_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_PMPlus_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, pmplus.New(), 2, 1024, 64, "PMPlus_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, pmplus.New(xorshift.New(42)), 2, 1024, 64, "PMPlus_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchUpdateFixed_Poly1305_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchUpdateFixed(b, poly1305.New(), 2, 1024, 64, "Poly1305_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchUpdateFixed(b, poly1305.New(xorshift.New(42)), 2, 1024, 64, "Poly1305_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchQueryFixed_CW1Uni_base_2_width_1024_depth_64(b *testing.B) {
@@ -808,7 +809,7 @@ func BenchmarkCountMinSketchQueryFixed_CW1UniP2_base_2_width_1024_depth_64(b *te
 }
 
 func BenchmarkCountMinSketchQueryFixed_CW2UniP2_base_2_width_1024_depth_64(b *testing.B) {
-	benchmarkCountMinSketchQuery(b, "CW2UniP2_base_2_width_1024_depth_64")
+	benchmarkCountMinSketchQuery(b, "CW2Uni_base_2_width_1024_depth_64")
 }
 
 func BenchmarkCountMinSketchQueryFixed_MS1Uni_base_2_width_1024_depth_64(b *testing.B) {

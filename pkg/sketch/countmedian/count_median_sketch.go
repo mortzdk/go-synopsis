@@ -29,7 +29,7 @@ type Sketch struct {
 	hash       uhash.Uhash // The hash function
 	base       float64     // The base of the logarithm to use
 	m          uint8       // The bits used to represent the width of the sketch
-	medianFunc median.MedianFunc
+	medianFunc median.Func
 	hashData   []byte // Pre-serialized hash data for each row
 	hSize      int    // Size of hash data per row (total for hash and sign)
 }
@@ -94,9 +94,9 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 	cms.hashData = make([]byte, d*o*2)
 
 	if d <= 600 {
-		cms.SetMedianFunc(median.MedianWirth)
+		cms.SetMedianFunc(median.Wirth)
 	} else {
-		cms.SetMedianFunc(median.MedianFloydRivest)
+		cms.SetMedianFunc(median.FloydRivest)
 	}
 
 	for i = 0; i < d; i++ {
@@ -220,7 +220,8 @@ func (cms *Sketch) RangeSum(l int64, r int64) int64 {
 	return sum
 }
 
-func (cms *Sketch) SetMedianFunc(fun median.MedianFunc) *Sketch {
+// SetMedianFunc sets the median function used in the sketch.
+func (cms *Sketch) SetMedianFunc(fun median.Func) *Sketch {
 	cms.medianFunc = fun
 	return cms
 }

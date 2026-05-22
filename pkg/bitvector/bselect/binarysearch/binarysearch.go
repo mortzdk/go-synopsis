@@ -9,10 +9,9 @@
 package binarysearch
 
 import (
-	"fmt"
-
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 )
 
 // BinarySearch is an O(log N) select implementation that uses a rank data structure.
@@ -22,29 +21,25 @@ type BinarySearch struct {
 }
 
 // New returns a new BinarySearch select structure.
-func New(bv bitvector.Bitvector, r rank.Rank) *BinarySearch {
+func New(bv bitvector.Bitvector) *BinarySearch {
 	return &BinarySearch{
 		bv:   bv,
-		rank: r,
+		rank: rank9.New(bv),
 	}
 }
 
 // Select returns the 0-indexed position of the j-th set bit (1 <= j <= total_ones).
-func (bs *BinarySearch) Select(j uint64) (uint64, error) {
+func (bs *BinarySearch) Select(j uint64) uint64 {
 	if j == 0 {
-		return 0, fmt.Errorf("Select index j must be greater than 0")
+		return 0
 	}
 
 	N := bs.bv.Bits()
+	// rank.Rank returns the number of set bits in [0, i)
 	totalOnes := bs.rank.Rank(N)
-	// Check if the last bit is set
-	lastBit, _ := bs.bv.Uint8(N-1, 1)
-	if lastBit == 1 {
-		totalOnes++
-	}
 
 	if j > totalOnes {
-		return 0, fmt.Errorf("Bitvector does not contain %d set bits", j)
+		return 0
 	}
 
 	low := uint64(0)
@@ -54,7 +49,7 @@ func (bs *BinarySearch) Select(j uint64) (uint64, error) {
 	for low <= high {
 		mid := low + (high-low)/2
 		r := bs.rank.Rank(mid + 1)
-		
+
 		if r >= j {
 			res = mid
 			if mid == 0 {
@@ -70,11 +65,11 @@ func (bs *BinarySearch) Select(j uint64) (uint64, error) {
 		// Verify it's actually a 1 bit
 		bit, _ := bs.bv.Uint8(res, 1)
 		if bit == 1 {
-			return res, nil
+			return res + 1
 		}
 	}
 
-	return 0, fmt.Errorf("Select failed to find bit %d", j)
+	return 0
 }
 
 // Space returns the extra memory in bytes allocated by the select structure (excluding the rank structure).

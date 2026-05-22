@@ -3,8 +3,8 @@
 package wordvector
 
 import (
-	"math/bits"
 	"golang.org/x/sys/cpu"
+	"math/bits"
 )
 
 var hasAVX2 = cpu.X86.HasAVX2
@@ -17,7 +17,7 @@ func popcount(data []uint64) uint64 {
 		// Process 32-byte chunks with AVX2
 		simdLen := (len(data) / 4) * 4
 		count := popcountAVX2(data[:simdLen])
-		
+
 		// Tail
 		for i := simdLen; i < len(data); i++ {
 			count += uint64(bits.OnesCount64(data[i]))
@@ -72,11 +72,11 @@ func skipZerosReverse(data []uint64) int {
 				return len(data) - 1 - i
 			}
 		}
-		
+
 		simdBlocks := len(data) / 4
 		if simdBlocks > 0 {
 			skipped := skipZerosReverseAVX2(data[:len(data)-rem])
-			if skipped < simdBlocks * 4 {
+			if skipped < simdBlocks*4 {
 				return skipped + rem
 			}
 		}

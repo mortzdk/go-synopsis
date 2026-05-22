@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const (
@@ -206,10 +207,10 @@ func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
 }
 
 func TestCarterWegmanUniversal(t *testing.T) {
-	h1 := New1Uni()
-	h2 := New1UniP2()
-	h3 := New2Uni()
-	h4 := New2UniP2()
+	h1 := New1Uni(xorshift.New(42))
+	h2 := New1UniP2(xorshift.New(42))
+	h3 := New2Uni(xorshift.New(42))
+	h4 := New2UniP2(xorshift.New(42))
 
 	if h1.Universal() != 1 {
 		t.Error(
@@ -261,31 +262,31 @@ func TestCarterWegmanUniversal(t *testing.T) {
 }
 
 func TestCarterWegmanGen(t *testing.T) {
-	testGen(t, New1Uni(), 100, "1Uni")
-	testGen(t, New1UniP2(), 128, "1UniP2")
-	testGen(t, New2Uni(), 100, "2Uni")
-	testGen(t, New2UniP2(), 128, "2UniP2")
+	testGen(t, New1Uni(xorshift.New(42)), 100, "1Uni")
+	testGen(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
+	testGen(t, New2Uni(xorshift.New(42)), 100, "2Uni")
+	testGen(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanHash(t *testing.T) {
-	testHash(t, New1Uni(), 100, "1Uni")
-	testHash(t, New1UniP2(), 128, "1UniP2")
-	testHash(t, New2Uni(), 100, "2Uni")
-	testHash(t, New2UniP2(), 128, "2UniP2")
+	testHash(t, New1Uni(xorshift.New(42)), 100, "1Uni")
+	testHash(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
+	testHash(t, New2Uni(xorshift.New(42)), 100, "2Uni")
+	testHash(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanSign(t *testing.T) {
-	testSign(t, New1Uni(), 100, "1Uni")
-	testSign(t, New1UniP2(), 128, "1UniP2")
-	testSign(t, New2Uni(), 100, "2Uni")
-	testSign(t, New2UniP2(), 128, "2UniP2")
+	testSign(t, New1Uni(xorshift.New(42)), 100, "1Uni")
+	testSign(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
+	testSign(t, New2Uni(xorshift.New(42)), 100, "2Uni")
+	testSign(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanSeedAndReset(t *testing.T) {
-	h1 := New1Uni()
-	h2 := New1UniP2()
-	h3 := New2Uni()
-	h4 := New2UniP2()
+	h1 := New1Uni(xorshift.New(42))
+	h2 := New1UniP2(xorshift.New(42))
+	h3 := New2Uni(xorshift.New(42))
+	h4 := New2UniP2(xorshift.New(42))
 
 	h1.Seed(1337)
 	h2.Seed(1337)
@@ -299,49 +300,49 @@ func TestCarterWegmanSeedAndReset(t *testing.T) {
 }
 
 func BenchmarkCarterWegman1UniGen(b *testing.B) {
-	benchmarkGen(b, New1Uni(), 128)
+	benchmarkGen(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman1UniP2Gen(b *testing.B) {
-	benchmarkGen(b, New1UniP2(), 128)
+	benchmarkGen(b, New1UniP2(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniGen(b *testing.B) {
-	benchmarkGen(b, New2Uni(), 128)
+	benchmarkGen(b, New2Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniP2Gen(b *testing.B) {
-	benchmarkGen(b, New2UniP2(), 128)
+	benchmarkGen(b, New2UniP2(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman1UniHash(b *testing.B) {
-	benchmarkHash(b, New1Uni(), 128)
+	benchmarkHash(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman1UniP2Hash(b *testing.B) {
-	benchmarkHash(b, New1UniP2(), 128)
+	benchmarkHash(b, New1UniP2(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniHash(b *testing.B) {
-	benchmarkHash(b, New2Uni(), 128)
+	benchmarkHash(b, New2Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniP2Hash(b *testing.B) {
-	benchmarkHash(b, New2UniP2(), 128)
+	benchmarkHash(b, New2UniP2(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman1UniSign(b *testing.B) {
-	benchmarkSign(b, New1Uni(), 128)
+	benchmarkSign(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman1UniP2Sign(b *testing.B) {
-	benchmarkSign(b, New1UniP2(), 128)
+	benchmarkSign(b, New1UniP2(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniSign(b *testing.B) {
-	benchmarkSign(b, New2Uni(), 128)
+	benchmarkSign(b, New2Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkCarterWegman2UniP2Sign(b *testing.B) {
-	benchmarkSign(b, New2UniP2(), 128)
+	benchmarkSign(b, New2UniP2(xorshift.New(42)), 128)
 }

@@ -1,450 +1,363 @@
 //
 // bytevector.go
-// Copyright (C) 2022 Morten Houmøller Nygaard <mortzdk@gmail.com>
-//
-// A bitvector implementation. This implementation enables bit manipulation on
-// a bitvector (byte slice). This is frequently used in succinct data
-// structures.
+// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // Distributed under terms of the MIT license.
 //
 
-// Package bytevector provides an implementation of a bitvector
+// Package bytevector provides a byte-oriented implementation of the Bitvector
+// interface.
 package bytevector
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"math/bits"
+	"strings"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
+var (
+	nativeEndian = bitvector.NativeEndian
+)
+
 const (
+	// ByteSize is the number of bits in a byte.
 	ByteSize = 8
 )
 
-// Bytevector datastructure provides a bitvector implementation using a byte
-// slice
+// Bytevector implementation of the Bitvector interface.
 type Bytevector struct {
 	data []byte
 	bits uint64
 }
 
-// New creates a new Bytevector
-func New(bits uint64) *Bytevector {
-	n := uint64(math.Ceil(float64(bits) / float64(ByteSize)))
+// New creates a new Bytevector of the given size in bits.
+func New(size uint64) *Bytevector {
 	return &Bytevector{
-		data: make([]byte, n, n),
-		bits: bits,
+		data: make([]byte, (size+ByteSize-1)/ByteSize),
+		bits: size,
 	}
 }
 
-// Bits return the amount of bits used by the bitvector
+// Uint8 returns length bits starting at the given offset as a uint8.
+func (b *Bytevector) Uint8(offset, length uint64) (uint8, error) {
+	if offset+length > b.bits {
+		return 0, errors.New("Out of bounds")
+	}
+
+	if length > 8 {
+		return 0, errors.New("Length is greater than 8")
+	}
+
+	if length == 0 {
+		return 0, nil
+	}
+
+	startByte := offset / ByteSize
+	endByte := (offset + length - 1) / ByteSize
+
+	if startByte == endByte {
+		shift := offset % ByteSize
+		val := b.data[startByte] >> shift
+		return val & uint8((1<<length)-1), nil
+	}
+
+	// Spans two bytes
+	shift := offset % ByteSize
+	val := uint16(b.data[startByte]) | (uint16(b.data[endByte]) << ByteSize)
+	val >>= shift
+	return uint8(val & uint16((1<<length)-1)), nil
+}
+
+// SetUint8 writes length bits starting at the given offset from a uint8 value.
+func (b *Bytevector) SetUint8(offset, length uint64, val uint8) (bitvector.Bitvector, error) {
+	if offset+length > b.bits {
+		return nil, errors.New("Out of bounds")
+	}
+
+	if length > 8 {
+		return nil, errors.New("Length is greater than 8")
+	}
+
+	if length == 0 {
+		return b, nil
+	}
+
+	startByte := offset / ByteSize
+	endByte := (offset + length - 1) / ByteSize
+	mask := uint8((1 << length) - 1)
+	val &= mask
+
+	if startByte == endByte {
+		shift := offset % ByteSize
+		b.data[startByte] &= ^(mask << shift)
+		b.data[startByte] |= (val << shift)
+		return b, nil
+	}
+
+	// Spans two bytes
+	shift := offset % ByteSize
+	v := uint16(b.data[startByte]) | (uint16(b.data[endByte]) << ByteSize)
+	m := uint16(mask) << shift
+	v &= ^m
+	v |= (uint16(val) << shift)
+
+	b.data[startByte] = uint8(v)
+	b.data[endByte] = uint8(v >> ByteSize)
+	return b, nil
+}
+
+// Uint16 returns length bits starting at the given offset as a uint16.
+func (b *Bytevector) Uint16(offset, length uint64) (uint16, error) {
+	if length > 16 {
+		return 0, errors.New("Length is greater than 16")
+	}
+	res, err := b.Uint64(offset, length)
+	return uint16(res), err
+}
+
+// SetUint16 writes length bits starting at the given offset from a uint16 value.
+func (b *Bytevector) SetUint16(offset, length uint64, val uint16) (bitvector.Bitvector, error) {
+	if length > 16 {
+		return nil, errors.New("Length is greater than 16")
+	}
+	return b.SetUint64(offset, length, uint64(val))
+}
+
+// Uint32 returns length bits starting at the given offset as a uint32.
+func (b *Bytevector) Uint32(offset, length uint64) (uint32, error) {
+	if length > 32 {
+		return 0, errors.New("Length is greater than 32")
+	}
+	res, err := b.Uint64(offset, length)
+	return uint32(res), err
+}
+
+// SetUint32 writes length bits starting at the given offset from a uint32 value.
+func (b *Bytevector) SetUint32(offset, length uint64, val uint32) (bitvector.Bitvector, error) {
+	if length > 32 {
+		return nil, errors.New("Length is greater than 32")
+	}
+	return b.SetUint64(offset, length, uint64(val))
+}
+
+// Uint64 returns length bits starting at the given offset as a uint64.
+func (b *Bytevector) Uint64(offset, length uint64) (uint64, error) {
+	if offset+length > b.bits {
+		return 0, errors.New("Out of bounds")
+	}
+
+	if length > 64 {
+		return 0, errors.New("Length is greater than 64")
+	}
+
+	if length == 0 {
+		return 0, nil
+	}
+
+	startByte := offset / ByteSize
+	endByte := (offset + length - 1) / ByteSize
+	shift := offset % ByteSize
+
+	var lo, hi uint64
+	numBytes := endByte - startByte + 1
+
+	for i := uint64(0); i < numBytes; i++ {
+		if i < 8 {
+			lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
+		} else {
+			hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+		}
+	}
+
+	res := lo >> shift
+	if shift > 0 && numBytes > 8 {
+		res |= hi << (64 - shift)
+	} else if shift > 0 && numBytes == 9 {
+		// This case is covered by the above, but being explicit.
+		// If numBytes is 9, we definitely have bits in hi.
+		res |= hi << (64 - shift)
+	}
+
+	if length < 64 {
+		res &= (1 << length) - 1
+	}
+
+	return res, nil
+}
+
+// SetUint64 writes length bits starting at the given offset from a uint64 value.
+func (b *Bytevector) SetUint64(offset, length uint64, val uint64) (bitvector.Bitvector, error) {
+	if offset+length > b.bits {
+		return nil, errors.New("Out of bounds")
+	}
+
+	if length > 64 {
+		return nil, errors.New("Length is greater than 64")
+	}
+
+	if length == 0 {
+		return b, nil
+	}
+
+	startByte := offset / ByteSize
+	endByte := (offset + length - 1) / ByteSize
+	shift := offset % ByteSize
+
+	mask := uint64(math.MaxUint64)
+	if length < 64 {
+		mask = (uint64(1) << length) - 1
+	}
+	val &= mask
+
+	// Read relevant bytes into a uint128 (simulated by two uint64)
+	var lo, hi uint64
+	numBytes := endByte - startByte + 1
+
+	for i := uint64(0); i < numBytes; i++ {
+		if i < 8 {
+			lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
+		} else {
+			hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+		}
+	}
+
+	// Apply mask and value
+	mLo := mask << shift
+	mHi := uint64(0)
+	if shift > 0 {
+		mHi = mask >> (64 - shift)
+	}
+
+	lo &= ^mLo
+	hi &= ^mHi
+	lo |= (val << shift)
+	if shift > 0 {
+		hi |= (val >> (64 - shift))
+	}
+
+	// Write back
+	for i := uint64(0); i < numBytes; i++ {
+		if i < 8 {
+			b.data[startByte+i] = uint8(lo >> (i * ByteSize))
+		} else {
+			b.data[startByte+i] = uint8(hi >> ((i - 8) * ByteSize))
+		}
+	}
+
+	return b, nil
+}
+
+// Bits returns the total number of bits in the vector.
 func (b *Bytevector) Bits() uint64 {
 	return b.bits
 }
 
-// Space return the amount of bytes used by the bitvector
-func (b *Bytevector) Space() uint64 {
-	return uint64(unsafe.Sizeof(*b)) + uint64(cap(b.data))
+// Bytes returns the total number of bytes in the vector.
+func (b *Bytevector) Bytes() uint64 {
+	return uint64(len(b.data))
 }
 
-// OnesInRange counts the amount of ones in the range from offset and width
-// bits forward in the bitvector
+// OnesInRange returns the number of set bits in the range [offset, offset+width).
 func (b *Bytevector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, errors.New("Out of bounds")
 	}
-
 	if width == 0 {
 		return 0, nil
 	}
 
-	// Optimization: process full uint64 blocks if aligned and large enough
+	start := offset
+	end := offset + width - 1
+
 	var count uint64
-	currOffset := offset
-	remaining := width
 
-	// Align to byte boundary
-	for currOffset%ByteSize != 0 && remaining > 0 {
-		val, _ := b.Uint8(currOffset, 1)
-		count += uint64(val)
-		currOffset++
-		remaining--
-	}
+	// Handle partial start byte
+	startByte := start / ByteSize
+	startBit := start % ByteSize
+	if startBit != 0 {
+		val := b.data[startByte]
+		mask := ^uint8((1 << startBit) - 1)
 
-	// Process aligned bytes in uint64 chunks
-	startIndex := currOffset / ByteSize
-	for remaining >= 64 {
-		val := binary.LittleEndian.Uint64(b.data[startIndex : startIndex+8])
-		count += uint64(bits.OnesCount64(val))
-		startIndex += 8
-		currOffset += 64
-		remaining -= 64
-	}
-
-	// Remaining bits
-	for remaining > 0 {
-		chunk := uint64(64)
-		if chunk > remaining {
-			chunk = remaining
+		// If range ends in this same byte
+		endByte := end / ByteSize
+		if startByte == endByte {
+			endBit := end % ByteSize
+			mask &= uint8((1 << (endBit + 1)) - 1)
+			return uint64(bits.OnesCount8(val & mask)), nil
 		}
-		val, _ := b.Uint64(currOffset, chunk)
-		count += uint64(bits.OnesCount64(val))
-		currOffset += chunk
-		remaining -= chunk
+
+		count += uint64(bits.OnesCount8(val & mask))
+		startByte++
+	}
+
+	// Handle partial end byte
+	endByte := end / ByteSize
+	endBit := end % ByteSize
+
+	// Fast path: bulk count whole bytes
+	for i := startByte; i < endByte; i++ {
+		count += uint64(bits.OnesCount8(b.data[i]))
+	}
+
+	if endBit != 7 || startByte > endByte {
+		val := b.data[endByte]
+		mask := uint8((1 << (endBit + 1)) - 1)
+		if startByte > endByte {
+			// Already counted above or partial byte case
+			return count, nil
+		}
+		count += uint64(bits.OnesCount8(val & mask))
+	} else if startByte <= endByte {
+		count += uint64(bits.OnesCount8(b.data[endByte]))
 	}
 
 	return count, nil
 }
 
-// ZerosInRange counts the amount of zeros in the range from offset and width
-// bits forward in the bitvector
-func (b *Bytevector) ZerosInRange(offset uint64, width uint64) (uint64, error) {
-	ones, err := b.OnesInRange(offset, width)
-	if err != nil {
-		return 0, err
-	}
-	return width - ones, nil
-}
-
-// LeadingZerosInRange return the amount of leading zeros in the bitvector
+// LeadingZerosInRange returns the amount of leading zeros in the range
 func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
 		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
 	}
-
 	if width == 0 {
 		return 0, nil
 	}
 
 	var leading uint64
-	currOffset := offset
-	remaining := width
-
-	// Align to byte boundary
-	for currOffset%ByteSize != 0 && remaining > 0 {
-		val, _ := b.Uint8(currOffset, 1)
-		if val != 0 {
+	for i := uint64(0); i < width; i++ {
+		bit, _ := b.Uint8(offset+i, 1)
+		if bit == 1 {
 			return leading, nil
 		}
 		leading++
-		currOffset++
-		remaining--
-	}
-
-	// Process aligned bytes in uint64 chunks
-	startIndex := currOffset / ByteSize
-	for remaining >= 64 {
-		var zeros uint64
-		if bitvector.NativeEndian == binary.BigEndian {
-			val := binary.BigEndian.Uint64(b.data[startIndex : startIndex+8])
-			zeros = uint64(bits.LeadingZeros64(val))
-		} else {
-			val := binary.LittleEndian.Uint64(b.data[startIndex : startIndex+8])
-			zeros = uint64(bits.TrailingZeros64(val))
-		}
-		
-		if zeros > 64 {
-			zeros = 64
-		}
-		leading += zeros
-		if zeros < 64 {
-			return leading, nil
-		}
-		startIndex += 8
-		currOffset += 64
-		remaining -= 64
-	}
-
-	// Remaining bits
-	for remaining > 0 {
-		chunk := uint64(64)
-		if chunk > remaining {
-			chunk = remaining
-		}
-		val, _ := b.Uint64(currOffset, chunk)
-		
-		var zeros uint64
-		if bitvector.NativeEndian == binary.BigEndian {
-			zeros = uint64(bits.LeadingZeros64(val << (64 - chunk)))
-		} else {
-			// Logical leading on LE is LSB
-			if val == 0 {
-				zeros = chunk
-			} else {
-				zeros = uint64(bits.TrailingZeros64(val))
-			}
-		}
-
-		if zeros > chunk {
-			zeros = chunk
-		}
-		leading += zeros
-		if zeros < chunk {
-			return leading, nil
-		}
-		currOffset += chunk
-		remaining -= chunk
 	}
 	return leading, nil
 }
 
-// TrailingZerosInRange return the amount of trailing zeros in the bitvector
+// TrailingZerosInRange returns the amount of trailing zeros in the range
 func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
 		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
 	}
-
 	if width == 0 {
 		return 0, nil
 	}
 
 	var trailing uint64
-	for i := int64(width) - 64; ; i -= 64 {
-		actualI := i
-		actualWidth := uint64(64)
-		if actualI < 0 {
-			actualWidth = uint64(64 + i)
-			actualI = 0
+	for i := int64(width - 1); i >= 0; i-- {
+		bit, _ := b.Uint8(offset+uint64(i), 1)
+		if bit == 1 {
+			return trailing, nil
 		}
-
-		val, _ := b.Uint64(offset+uint64(actualI), actualWidth)
-		
-		var zeros uint64
-		if bitvector.NativeEndian == binary.BigEndian {
-			// Logical trailing is LSB of the word
-			zeros = uint64(bits.TrailingZeros64(val | (^uint64(0) << actualWidth)))
-			if val == 0 {
-				zeros = actualWidth
-			} else {
-				zeros = uint64(bits.TrailingZeros64(val))
-			}
-		} else {
-			// Logical trailing is MSB of the word
-			zeros = uint64(bits.LeadingZeros64(val << (64 - actualWidth)))
-		}
-
-		if zeros > actualWidth {
-			zeros = actualWidth
-		}
-		trailing += zeros
-		if zeros < actualWidth || actualI == 0 {
-			break
-		}
+		trailing++
 	}
 	return trailing, nil
-}
-
-func (b *Bytevector) uint(offset uint64, width uint64) uint64 {
-	startIndex := offset / ByteSize
-	startBit := offset % ByteSize
-
-	if bitvector.NativeEndian == binary.BigEndian {
-		// MSB-first
-		// We read up to 9 bytes if necessary to get 64 bits starting at startBit
-		var val uint64
-		bytesNeeded := (startBit + width + 7) / ByteSize
-		for i := uint64(0); i < bytesNeeded; i++ {
-			val = (val << 8) | uint64(b.data[startIndex+i])
-		}
-		
-		// val now contains the bytes we need, left-aligned in the register if we read 8 bytes
-		// But we might have read fewer. 
-		// Let's simplify: read a full uint64 if possible, else pad.
-		var buf [8]byte
-		copy(buf[:], b.data[startIndex:])
-		res := binary.BigEndian.Uint64(buf[:])
-		
-		// Shift to remove startBit
-		res <<= startBit
-		// Shift right to align to the right of the register
-		res >>= (64 - width)
-		return res
-	} else {
-		// LSB-first
-		var buf [8]byte
-		// We need to read enough bytes. If width+startBit > 64, we need more than 8 bytes.
-		// But Uint64 only supports width up to 64. 
-		// If width=64 and startBit=1, we need bits from Byte 0 to Byte 8.
-		if startBit == 0 {
-			copy(buf[:], b.data[startIndex:])
-			res := binary.LittleEndian.Uint64(buf[:])
-			if width < 64 {
-				res &= (uint64(1) << width) - 1
-			}
-			return res
-		}
-
-		// Aligned read and shift
-		copy(buf[:], b.data[startIndex:])
-		low := binary.LittleEndian.Uint64(buf[:])
-		
-		var high uint64
-		if startIndex+8 < uint64(len(b.data)) {
-			high = uint64(b.data[startIndex+8])
-		}
-		
-		res := (low >> startBit) | (high << (64 - startBit))
-		if width < 64 {
-			res &= (uint64(1) << width) - 1
-		}
-		return res
-	}
-}
-
-// Uint64 reads an uint64 from the given range
-func (b *Bytevector) Uint64(offset uint64, width uint64) (uint64, error) {
-	if offset+width > b.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
-	}
-	if width > 64 {
-		return 0, fmt.Errorf("Width cannot exceed 64 bits")
-	}
-	if width == 0 {
-		return 0, nil
-	}
-	return b.uint(offset, width), nil
-}
-
-// Uint32 reads an uint32 from the given range
-func (b *Bytevector) Uint32(offset uint64, width uint64) (uint32, error) {
-	val, err := b.Uint64(offset, width)
-	if err != nil {
-		return 0, err
-	}
-	if width > 32 {
-		return 0, fmt.Errorf("Width cannot exceed 32 bits")
-	}
-	return uint32(val), nil
-}
-
-// Uint16 reads an uint16 from the given range
-func (b *Bytevector) Uint16(offset uint64, width uint64) (uint16, error) {
-	val, err := b.Uint64(offset, width)
-	if err != nil {
-		return 0, err
-	}
-	if width > 16 {
-		return 0, fmt.Errorf("Width cannot exceed 16 bits")
-	}
-	return uint16(val), nil
-}
-
-// Uint8 reads an uint8 from the given range
-func (b *Bytevector) Uint8(offset uint64, width uint64) (uint8, error) {
-	val, err := b.Uint64(offset, width)
-	if err != nil {
-		return 0, err
-	}
-	if width > 8 {
-		return 0, fmt.Errorf("Width cannot exceed 8 bits")
-	}
-	return uint8(val), nil
-}
-
-func (b *Bytevector) setUint(offset uint64, width uint64, value uint64) {
-	startIndex := offset / ByteSize
-	startBit := offset % ByteSize
-
-	if bitvector.NativeEndian == binary.BigEndian {
-		// MSB-first
-		if startBit == 0 && width == 8 {
-			b.data[startIndex] = uint8(value)
-			return
-		}
-
-		for i := uint64(0); i < width; i++ {
-			bitOff := offset + i
-			byteIdx := bitOff / ByteSize
-			bitInByte := bitOff % ByteSize
-			bitSet := (value & (1 << (width - 1 - i))) != 0
-			if bitSet {
-				b.data[byteIdx] |= (1 << (7 - bitInByte))
-			} else {
-				b.data[byteIdx] &= ^(1 << (7 - bitInByte))
-			}
-		}
-	} else {
-		// LSB-first
-		if startBit == 0 && width == 8 {
-			b.data[startIndex] = uint8(value)
-			return
-		}
-
-		if startBit == 0 && width == 64 {
-			binary.LittleEndian.PutUint64(b.data[startIndex:startIndex+8], value)
-			return
-		}
-		
-		for i := uint64(0); i < width; i++ {
-			bitOff := offset + i
-			byteIdx := bitOff / ByteSize
-			bitInByte := bitOff % ByteSize
-			bitSet := (value & (1 << i)) != 0
-			if bitSet {
-				b.data[byteIdx] |= (1 << bitInByte)
-			} else {
-				b.data[byteIdx] &= ^(1 << bitInByte)
-			}
-		}
-	}
-}
-
-// SetUint64 sets an uint64 from the given range with the specified width
-func (b *Bytevector) SetUint64(offset uint64, width uint64, value uint64) (bitvector.Bitvector, error) {
-	if offset+width > b.bits {
-		// Dynamically extend if needed?
-		// bytevector.go currently extends in Append but SetUint64 expects it to be within range
-		// Actually the interface says "Sets an uint64 from the given range"
-		return nil, fmt.Errorf("Range exceed the bits in the bitvector")
-	}
-	if width > 64 {
-		return nil, fmt.Errorf("Width cannot exceed 64 bits")
-	}
-	if bits.Len64(value) > int(width) {
-		return nil, fmt.Errorf("Value uses more than width bits")
-	}
-	b.setUint(offset, width, value)
-	return b, nil
-}
-
-// SetUint32 sets an uint32 from the given range with the specified width
-func (b *Bytevector) SetUint32(offset uint64, width uint64, value uint32) (bitvector.Bitvector, error) {
-	return b.SetUint64(offset, width, uint64(value))
-}
-
-// SetUint16 sets an uint16 from the given range with the specified width
-func (b *Bytevector) SetUint16(offset uint64, width uint64, value uint16) (bitvector.Bitvector, error) {
-	return b.SetUint64(offset, width, uint64(value))
-}
-
-// SetUint8 sets an uint8 from the given range with the specified width
-func (b *Bytevector) SetUint8(offset uint64, width uint64, value uint8) (bitvector.Bitvector, error) {
-	return b.SetUint64(offset, width, uint64(value))
-}
-
-// Range fetches a given range of the bitvector and returns it as a new bitvector
-// instance
-func (b *Bytevector) Range(offset uint64, width uint64) (bitvector.Bitvector, error) {
-	if offset+width > b.bits {
-		return nil, fmt.Errorf("Range exceed the bits in the bitvector")
-	}
-
-	res := New(width)
-	for i := uint64(0); i < width; {
-		chunk := uint64(64)
-		if i+chunk > width {
-			chunk = width - i
-		}
-		val, _ := b.Uint64(offset+i, chunk)
-		res.SetUint64(i, chunk, val)
-		i += chunk
-	}
-	return res, nil
 }
 
 // SetRange sets a given range of the bitvector and dynamically extends it if
@@ -460,10 +373,9 @@ func (b *Bytevector) SetRange(offset uint64, width uint64, data []byte) (bitvect
 
 	if offset+width > b.bits {
 		newBits := offset + width
-		n := uint64(math.Ceil(float64(newBits) / float64(ByteSize)))
-		newData := make([]byte, n)
-		copy(newData, b.data)
-		b.data = newData
+		newVector := make([]byte, (newBits+ByteSize-1)/ByteSize)
+		copy(newVector, b.data)
+		b.data = newVector
 		b.bits = newBits
 	}
 
@@ -479,7 +391,7 @@ func (b *Bytevector) SetRange(offset uint64, width uint64, data []byte) (bitvect
 				val >>= (8 - bitsToSet)
 			}
 		}
-		
+
 		b.SetUint8(offset+i*8, bitsToSet, val)
 
 		if bitsToSet < 8 {
@@ -490,19 +402,31 @@ func (b *Bytevector) SetRange(offset uint64, width uint64, data []byte) (bitvect
 	return b, nil
 }
 
-// String returns the string representation of the bitvector (0's and 1's)
+// String returns the string representation of the bitvector
 func (b *Bytevector) String() string {
-	str := ""
+	var sb strings.Builder
 	for i := uint64(0); i < b.bits; i++ {
 		if i > 0 && i%8 == 0 {
-			str += " "
+			sb.WriteString(" ")
 		}
-		val, _ := b.Uint8(i, 1)
-		if val == 1 {
-			str += "1"
+		bit, _ := b.Uint8(i, 1)
+		if bit == 1 {
+			sb.WriteString("1")
 		} else {
-			str += "0"
+			sb.WriteString("0")
 		}
 	}
-	return str
+	return sb.String()
+}
+
+// Reset clears all bits in the vector.
+func (b *Bytevector) Reset() {
+	for i := range b.data {
+		b.data[i] = 0
+	}
+}
+
+// Space returns the memory usage of the data structure in bytes.
+func (b *Bytevector) Space() uint64 {
+	return uint64(unsafe.Sizeof(*b)) + uint64(len(b.data))
 }

@@ -9,13 +9,12 @@
 package sparse
 
 import (
-	"fmt"
 	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	bselect9 "github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/select9"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 // Sparse is an Elias-Fano based select implementation.
@@ -45,7 +44,7 @@ func New(bv bitvector.Bitvector) *Sparse {
 
 	// lowerBits stores the L low bits of each position.
 	lowerBits := wordvector.New(m * L)
-	
+
 	// upperBits stores the high bits in unary encoding.
 	// The j-th 1-bit is at position (pos >> L) + j.
 	upperSize := (n >> L) + m + 1
@@ -75,25 +74,26 @@ func New(bv bitvector.Bitvector) *Sparse {
 	}
 }
 
-// Select returns the 0-indexed position of the j-th set bit (1 <= j <= m).
-func (s *Sparse) Select(j uint64) (uint64, error) {
+// Select returns the 1-indexed position of the j-th set bit (1 <= j <= m).
+func (s *Sparse) Select(j uint64) uint64 {
 	if j == 0 || j > s.m {
-		return 0, fmt.Errorf("Select index j out of bounds")
+		return 0
 	}
 
 	// The j-th 1-bit in upperBits is at position pos = upper + (j-1)
-	pos, err := s.upperSelect.Select(j)
-	if err != nil {
-		return 0, err
+	// If Select(j) returns 1-based index, then pos = (upper + j - 1) + 1 = upper + j
+	pos := s.upperSelect.Select(j)
+	if pos == 0 {
+		return 0
 	}
-	
-	upper := pos - (j - 1)
+
+	upper := pos - j
 	var lower uint64
 	if s.L > 0 {
 		lower, _ = s.lowerBits.Uint64((j-1)*s.L, s.L)
 	}
 
-	return (upper << s.L) | lower, nil
+	return ((upper << s.L) | lower) + 1
 }
 
 // Space returns the extra memory in bytes allocated by the select structure.

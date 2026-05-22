@@ -1,5 +1,5 @@
 //
-// uhash.go
+// Uhash.go
 // Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // An interface used to define methods of c-universal hash functions.
@@ -11,7 +11,10 @@
 // Package uhash provides interfaces for c-universal hash functions
 package uhash
 
-import "math"
+import (
+	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math"
+)
 
 // Uhash is the common interface implemented by all c-universal hash functions
 type Uhash interface {
@@ -19,7 +22,10 @@ type Uhash interface {
 	Gen() []byte
 
 	// Seed applies a new seed to the internal random number generator
-	Seed(int64)
+	Seed(uint64)
+
+	// SetSource sets the internal random number generator source
+	SetSource(urand.Source)
 
 	// Hash hashes a value i from the universe [2^63] -> [bins] using data, m
 	// and d
@@ -47,7 +53,7 @@ type Uhash interface {
 // Uint64ToM extracts the amount of bits needed to represent the w. This is
 // intentionally not math.Floor(math.Log2(w))+1
 func Uint64ToM(w int64) uint8 {
-	if w == 0 {
+	if w <= 0 {
 		return 1
 	}
 	return uint8(math.Floor(math.Log2(float64(w))))

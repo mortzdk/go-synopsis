@@ -21,7 +21,8 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 ### 3. Interface Consistency
 - All hash functions **must** implement the `uhash.Uhash` interface.
 - All sketches **must** implement the `sketch.Sketch` interface.
-- Always provide a `New()` factory function and a `Seed(int64)` method for reproducibility.
+- All samplers **must** implement the `solitaire.Sampler` interface.
+- **Randomness Decoupling**: Components that require randomness should not instantiate their own RNG. Instead, they **must** take a `urand.Source` interface in their `New()` constructor. This allows for high-performance bitwise generators (Xorshift), hardware acceleration (RDRAND), or predictable seed injection for testing.
 
 ### 4. Universality & Error Bounds
 - The `Universal()` method must return the constant $c$ such that collision probability $P \le c/m$.

@@ -1,0 +1,60 @@
+# Solitaire Sampling
+
+`solitaire` provides high-performance algorithms for sampling from a discrete distribution. Given a set of weights $w_1, w_2, \dots, w_n$, these algorithms allow drawing an index $i$ with probability $p_i = \frac{w_i}{\sum w_j}$.
+
+## Implementations
+
+All algorithms are implemented in their own subpackages and follow a standard `New(weights, ...urand.Source)` constructor pattern.
+
+| Implementation | Package | Type | Time | Space | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **FiveTable** | `fivetable` | Exact | $O(1)$ | $O(N)$ | **Fastest exact.** Marsaglia's 5-table method (30-bit precision). |
+| **Walkers** | `walkers` | Exact | $O(1)$ | $2N$ | Classic Alias Method. Extremely fast. |
+| **Systematic** | `systematic` | Exact | $O(1)$ expected | $O(N)$ | Systematic sampling (Bringmann & Larsen). |
+| **Succinct** | `succinct` | Exact | $O(1)$ expected | Succinct | Space-efficient systematic sampling. |
+| **Nonsystematic** | `nonsystematic` | Exact | $O(1)$ expected | 1-bit redundancy | Non-systematic succinct sampling. |
+| **Binary** | `binary` | Exact | $O(\log N)$ | $2N$ | Balanced binary tree search. |
+| **Venkatraman** | `venkatraman` | Exact | $O(N)$ worst | $2N$ | Sequential search on sorted cumulative probabilities. |
+| **Additive** | `additive` | Approx | $O(1)$ | $O(1/\epsilon)$ | Epsilon-approximation (fastest overall). |
+| **Naive** | `naive` | Exact | $O(N)$ | $0$ | Basic linear scan. |
+
+## Usage
+
+Every sampler takes a `urand.Source` to allow for high-performance or hardware-accelerated randomness.
+
+```go
+import (
+    "github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+    "github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/fivetable"
+)
+
+weights := []uint64{10, 20, 30, 40}
+rng := xorshift.New(42)
+
+// Create a sampler using Marsaglia's 5-table method
+sampler := fivetable.New(weights, rng)
+
+// Draw a sample
+sample := sampler.Draw() // Returns 0, 1, 2, or 3
+```
+
+## Benchmarks (1000 weights, Zipf distribution)
+
+| Implementation | Latency (ns/op) | Throughput (ops/sec) |
+| :--- | :--- | :--- |
+| **Additive** | **~2.6 ns** | **~384M** |
+| **FiveTable** | **~10.6 ns** | **~94M** |
+| **Walkers** | ~16.2 ns | ~62M |
+| **Systematic** | ~40.6 ns | ~25M |
+| **Succinct** | ~62.5 ns | ~16M |
+| **Binary** | ~72.1 ns | ~14M |
+| **Nonsystematic** | ~94.4 ns | ~10M |
+| **Venkatraman** | ~252.9 ns | ~4M |
+| **Naive** | ~539.1 ns | ~1.8M |
+
+## References
+
+- Alastair J. Walker. *New fast method for generating discrete random numbers with arbitrary distributions*. 1974.
+- George Marsaglia. *The 5-table method*.
+- Karl Bringmann and Kasper Green Larsen. *Succinct Sampling from Discrete Distributions*. 2013.
+- R. A. Kronmal and A. V. Peterson. *On the alias method for generating random variables from a discrete distribution*. 1979.

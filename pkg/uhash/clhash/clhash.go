@@ -4,88 +4,80 @@
 //
 // CLHASH implementation for 64-bit inputs.
 // Leverages Carry-less Multiplication (CLMUL) for high performance.
-// Reference: "Speeding up universal hashing using carry-less multiplication"
-// by Daniel Lemire and Owen Kaser.
+// Reference: "Speeding up universal hashing of fixed-length strings" by Lemire and Kaser.
 //
 // Distributed under terms of the MIT license.
 //
 
+// Package clhash provides high-performance universal hashing using PCLMULQDQ.
 package clhash
 
 import (
 	"encoding/binary"
-	"math/rand"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
 type clh struct {
 	bins int64
-	seed int64
+	seed uint64
 	m    uint8
 	u    float64
-	rng  *rand.Rand
+	rng  urand.Source
 }
 
 const (
-	defaultSeed int64 = 123456789
+	defaultSeed uint64 = 827364123
 )
 
-// New creates a new CLHASH instance.
-func New() uhash.Uhash {
+// New creates a CLHASH implementation.
+func New(rng urand.Source) uhash.Uhash {
 	v := &clh{
 		u: 1.0,
 	}
+	v.SetSource(rng)
 	v.Seed(defaultSeed)
 	return v
 }
 
-// Gen generates two 64-bit random words (16 bytes) to be used as keys.
-func (v *clh) Gen() []byte {
-	data := make([]byte, 16)
-	binary.LittleEndian.PutUint64(data[:8], uint64(v.rng.Int63())|(uint64(v.rng.Intn(2))<<63))
-	binary.LittleEndian.PutUint64(data[8:], uint64(v.rng.Int63())|(uint64(v.rng.Intn(2))<<63)|1)
-	return data
+// Gen generates pseudo-random data.
+func (v *clh) Gen() (data []byte) {
+	// CLHASH needs 16 bytes (two 64-bit keys)
+	data = make([]byte, 16)
+	binary.LittleEndian.PutUint64(data[:8], v.rng.Uint64())
+	binary.LittleEndian.PutUint64(data[8:], v.rng.Uint64())
+	return
 }
 
-// Hash hashes a 64-bit integer using CLMUL and polynomial reduction.
+// Hash hashes a value using CLMUL.
 func (v *clh) Hash(data []byte, i int64) int64 {
-	if len(data) < 16 {
-		// Fallback or panic if data is insufficient
-		return 0
-	}
-
 	k1 := binary.LittleEndian.Uint64(data[:8])
 	k2 := binary.LittleEndian.Uint64(data[8:])
-	m1 := uint64(i)
 
-	// NH-like construction: (m1 ^ k1) * k2
-	// For 64-bit input, we use one message word and two key words.
-	lo, hi := clmul(m1^k1, k2)
+	lo, hi := clmul(uint64(i), k1)
+	res := hi ^ lo ^ k2
 
-	// Reduction modulo x^64 + x^7
-	// clhash_reduce: low ^ (high << 7) ^ (high >> (64 - 7))
-	hash := lo ^ (hi << 7) ^ (hi >> 57)
-
-	return int64(hash % uint64(v.bins))
+	return int64(res >> (64 - v.m))
 }
 
-// Sign returns a random sign {1, -1} based on the hash.
+// Sign hashes a value to {1, -1}.
 func (v *clh) Sign(data []byte, i int64) int8 {
-	h := v.Hash(data, i)
-	if h&0x01 == 1 {
+	res := v.Hash(data, i)
+	if res&0x01 == 1 {
 		return 1
 	}
 	return -1
 }
 
-func (v *clh) Seed(seed int64) {
+// Seed gives a new seed.
+func (v *clh) Seed(seed uint64) {
 	v.seed = seed
-	if v.rng == nil {
-		v.rng = rand.New(rand.NewSource(seed))
-	} else {
-		v.rng.Seed(seed)
-	}
+	v.rng.Seed(seed)
+}
+
+func (v *clh) SetSource(rng urand.Source) {
+	v.rng = rng
 }
 
 func (v *clh) Reset() {

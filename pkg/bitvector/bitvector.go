@@ -1,13 +1,12 @@
 //
 // bitvector.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.dk>
-//
-// An interface used to define methods of a bitvector/bitset.
+// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // Distributed under terms of the MIT license.
 //
 
-// Package bitvector provides interfaces and types for a bitvector
+// Package bitvector provides interfaces and implementations for bit-level
+// operations and data structures.
 package bitvector
 
 import (
@@ -16,6 +15,7 @@ import (
 )
 
 var (
+	// NativeEndian indicates the byte order of the current machine.
 	NativeEndian binary.ByteOrder
 )
 
@@ -23,72 +23,61 @@ func init() {
 	buf := [2]byte{}
 	*(*uint16)(unsafe.Pointer(&buf[0])) = uint16(0xABCD)
 
-	switch buf {
-	case [2]byte{0xCD, 0xAB}:
-		NativeEndian = binary.LittleEndian
-	case [2]byte{0xAB, 0xCD}:
+	switch buf[0] {
+	case 0xAB:
 		NativeEndian = binary.BigEndian
+	case 0xCD:
+		NativeEndian = binary.LittleEndian
 	default:
 		panic("Could not determine native endianness.")
 	}
 }
 
-// Bitvector is the common interface implemented by all implementations of a
-// bitvector
+// Bitvector defines the common interface for bit-oriented data structures.
+// It supports bit-level access (Read/Write) and bulk population counting.
 type Bitvector interface {
-	// Returns the amount of ones in the given range of the bitvector
+	// Uint8 reads length bits starting at bit offset and returns them as a uint8.
+	Uint8(offset, length uint64) (uint8, error)
+	// SetUint8 writes length bits starting at bit offset from a uint8 value.
+	SetUint8(offset, length uint64, val uint8) (Bitvector, error)
+
+	// Uint16 reads length bits starting at bit offset and returns them as a uint16.
+	Uint16(offset, length uint64) (uint16, error)
+	// SetUint16 writes length bits starting at bit offset from a uint16 value.
+	SetUint16(offset, length uint64, val uint16) (Bitvector, error)
+
+	// Uint32 reads length bits starting at bit offset and returns them as a uint32.
+	Uint32(offset, length uint64) (uint32, error)
+	// SetUint32 writes length bits starting at bit offset from a uint32 value.
+	SetUint32(offset, length uint64, val uint32) (Bitvector, error)
+
+	// Uint64 reads length bits starting at bit offset and returns them as a uint64.
+	Uint64(offset, length uint64) (uint64, error)
+	// SetUint64 writes length bits starting at bit offset from a uint64 value.
+	SetUint64(offset, length uint64, val uint64) (Bitvector, error)
+
+	// Bits returns the total number of bits in the vector.
+	Bits() uint64
+	// Bytes returns the total number of bytes in the vector.
+	Bytes() uint64
+
+	// OnesInRange counts the amount of ones in the range from offset and width
+	// bits forward in the bitvector
 	OnesInRange(offset uint64, width uint64) (uint64, error)
 
-	// Returns the amount of zeros in the given range of the bitvector
-	ZerosInRange(offset uint64, width uint64) (uint64, error)
-
-	// Returns the amount of leading zeros in the give range of the bitvector
+	// LeadingZerosInRange returns the amount of leading zeros in the range
 	LeadingZerosInRange(offset uint64, width uint64) (uint64, error)
 
-	// Returns the amount of trailing zeros in the give range of the bitvector
+	// TrailingZerosInRange returns the amount of trailing zeros in the range
 	TrailingZerosInRange(offset uint64, width uint64) (uint64, error)
 
-	// Reads an uint64 from the given range
-	Uint64(offset uint64, width uint64) (uint64, error)
-
-	// Reads an uint64 from the given range
-	Uint32(offset uint64, width uint64) (uint32, error)
-
-	// Reads an uint64 from the given range
-	Uint16(offset uint64, width uint64) (uint16, error)
-
-	// Reads an uint64 from the given range
-	Uint8(offset uint64, width uint64) (uint8, error)
-
-	// Sets an uint64 from the given range with the specified width
-	SetUint64(offset uint64, width uint64, value uint64) (Bitvector, error)
-
-	// Sets an uint32 from the given range with the specified width
-	SetUint32(offset uint64, width uint64, value uint32) (Bitvector, error)
-
-	// Sets an uint16 from the given range with the specified width
-	SetUint16(offset uint64, width uint64, value uint16) (Bitvector, error)
-
-	// Sets an uint8 from the given range with the specified width
-	SetUint8(offset uint64, width uint64, value uint8) (Bitvector, error)
-
-	// Fetches a given range of the bitvector and returns it as a new bitvector
-	// instance
-	Range(offset uint64, width uint64) (Bitvector, error)
-
-	// Sets a given range of the bitvector and dynamically extends it if
-	// neccessary
-	SetRange(offset uint64, width uint64, data []byte) (Bitvector, error)
-
-	// Return the amount if bits in use in the bitvector
-	Bits() uint64
-
-	// Returns the string representation of the bitvector (0's and 1's)
+	// String returns the string representation of the bitvector
 	String() string
 
-	// Bytes used in structure
+	// Space returns the memory usage of the data structure in bytes.
 	Space() uint64
-}
 
-// Factory defines a function that returns a Bitvector implementation
-type Factory func() Bitvector
+	// SetRange sets a given range of the bitvector and dynamically extends it if
+	// neccessary
+	SetRange(offset uint64, width uint64, data []byte) (Bitvector, error)
+}

@@ -9,9 +9,9 @@ package wordvector
 
 import (
 	"encoding/binary"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"math/bits"
 	"testing"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
 func TestWordvectorNew(t *testing.T) {
@@ -51,7 +51,7 @@ func TestWordvectorOnesInRange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetUint64 failed: %v", err)
 	}
-	
+
 	ones, _ := q.OnesInRange(10, 60)
 	if ones != 60 {
 		t.Errorf("Wordvector: expected 60 ones, got %d", ones)
@@ -61,7 +61,7 @@ func TestWordvectorOnesInRange(t *testing.T) {
 	if ones != 60 {
 		t.Errorf("Wordvector: expected 60 ones in total range, got %d", ones)
 	}
-	
+
 	ones, _ = q.OnesInRange(5, 10) // Bits 5 to 14. Overlaps with 10..14 (5 bits)
 	if ones != 5 {
 		t.Errorf("Wordvector: expected 5 ones in overlapping range, got %d", ones)
@@ -71,17 +71,17 @@ func TestWordvectorOnesInRange(t *testing.T) {
 func TestWordvectorLeadingZerosInRange(t *testing.T) {
 	q := New(128)
 	q.SetUint64(10, 10, 0x3FF) // Bits 10..19 are all ones
-	
+
 	lz, _ := q.LeadingZerosInRange(0, 128)
 	if lz != 10 {
 		t.Errorf("Wordvector: expected 10 leading zeros, got %d", lz)
 	}
-	
+
 	lz, _ = q.LeadingZerosInRange(10, 10)
 	if lz != 0 {
 		t.Errorf("Wordvector: expected 0 leading zeros starting at bit 10, got %d", lz)
 	}
-	
+
 	lz, _ = q.LeadingZerosInRange(15, 10) // Bits 15..24. 15..19 are ones, 20..24 are zeros.
 	if lz != 0 {
 		t.Errorf("Wordvector: expected 0 leading zeros starting at bit 15, got %d", lz)
@@ -97,14 +97,14 @@ func TestWordvectorLeadingZerosInRange(t *testing.T) {
 func TestWordvectorTrailingZerosInRange(t *testing.T) {
 	q := New(128)
 	// Bits 100..109 are ones. Total bits 128.
-	q.SetUint64(100, 10, 0x3FF) 
-	
+	q.SetUint64(100, 10, 0x3FF)
+
 	tz, _ := q.TrailingZerosInRange(0, 128)
 	// Bits 110..127 are zeros (18 bits)
 	if tz != 18 {
 		t.Errorf("Wordvector: expected 18 trailing zeros, got %d", tz)
 	}
-	
+
 	tz, _ = q.TrailingZerosInRange(100, 10)
 	if tz != 0 {
 		t.Errorf("Wordvector: expected 0 trailing zeros for range [100, 110), got %d", tz)
@@ -115,12 +115,12 @@ func TestWordvectorUint(t *testing.T) {
 	q := New(128)
 	val := uint64(0xDEADBEEFCAFEBABE)
 	q.SetUint64(10, 64, val)
-	
+
 	read, _ := q.Uint64(10, 64)
 	if read != val {
 		t.Errorf("Wordvector: expected 0x%X, got 0x%X", val, read)
 	}
-	
+
 	read32, _ := q.Uint32(10, 32)
 	var expected uint32
 	if bitvector.NativeEndian == binary.BigEndian {
@@ -136,12 +136,12 @@ func TestWordvectorUint(t *testing.T) {
 func TestWordvectorRange(t *testing.T) {
 	q := New(128)
 	q.SetUint64(10, 64, 0xDEADBEEFCAFEBABE)
-	
+
 	r, _ := q.Range(10, 64)
 	if r.Bits() != 64 {
 		t.Errorf("Wordvector: expected range of 64 bits, got %d", r.Bits())
 	}
-	
+
 	val, _ := r.Uint64(0, 64)
 	if val != 0xDEADBEEFCAFEBABE {
 		t.Errorf("Wordvector: expected 0xDEADBEEFCAFEBABE, got 0x%X", val)
@@ -152,7 +152,7 @@ func TestWordvectorSetRange(t *testing.T) {
 	q := New(64)
 	data := []byte{0xDE, 0xAD, 0xBE, 0xEF}
 	q.SetRange(10, 32, data)
-	
+
 	val, _ := q.Uint32(10, 32)
 	var expected uint32
 	if bitvector.NativeEndian == binary.BigEndian {
@@ -200,17 +200,17 @@ func TestWordvectorSkewed(t *testing.T) {
 func TestWordvectorBoundaryCross(t *testing.T) {
 	// Test operations that cross WordSize (64) boundaries
 	q := New(256)
-	
+
 	// Set 64 bits across the boundary of Word 0 and Word 1
 	// Bit 32 to 95
 	val := uint64(0x1234567890ABCDEF)
 	q.SetUint64(32, 64, val)
-	
+
 	read, _ := q.Uint64(32, 64)
 	if read != val {
 		t.Errorf("Boundary cross: expected 0x%X, got 0x%X", val, read)
 	}
-	
+
 	// Test OnesInRange across boundary
 	ones, _ := q.OnesInRange(32, 64)
 	expectedOnes := uint64(bits.OnesCount64(val))
@@ -225,7 +225,7 @@ func TestWordvectorEmptyRange(t *testing.T) {
 	if ones != 0 {
 		t.Errorf("Empty range: expected 0 ones, got %d", ones)
 	}
-	
+
 	lz, _ := q.LeadingZerosInRange(10, 0)
 	if lz != 0 {
 		t.Errorf("Empty range: expected 0 leading zeros, got %d", lz)

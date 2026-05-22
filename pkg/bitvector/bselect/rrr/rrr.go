@@ -5,20 +5,20 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package rrr provides an entropy-compressed select implementation based on RRR (2002).
+// Package rrr provides a succinct Rank/Select implementation using RRR.
 package rrr
 
 import (
-	"fmt"
 	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 const (
+	// BlockSize is the number of bits in an RRR block.
 	BlockSize = 15
+	// SuperStep is the number of blocks per superblock.
 	SuperStep = 32 // Blocks per superblock
 )
 
@@ -28,197 +28,189 @@ func init() {
 	for n := 0; n <= 15; n++ {
 		binom[n][0] = 1
 		for k := 1; k <= n; k++ {
-			if n > 0 {
-				binom[n][k] = binom[n-1][k-1] + binom[n-1][k]
-			}
+			binom[n][k] = binom[n-1][k-1] + binom[n-1][k]
 		}
 	}
 }
 
-// RRR is an entropy-compressed index for answering select queries.
+// RRR is a succinct dictionary implementation using Raman, Raman, and Rao (2002).
 type RRR struct {
 	bv      bitvector.Bitvector
-	classes []uint8             // Number of ones in each block
-	offsets bitvector.Bitvector // Variable-length bitstream of offsets
-	d1Rank  []uint64            // Absolute rank at each superblock
-	d1Pos   []uint64            // Absolute bit position in 'offsets' at each superblock
-	d2Rank  []uint16            // Relative rank within superblock
-	d2Pos   []uint16            // Relative bit position in 'offsets' within superblock
-	m       uint64
-	nBlocks uint64
+	classes []uint8  // popcount of each block
+	offsets []uint16 // combinatorial offset within class
+	sb      []uint64 // super-block rank values
+	n       uint64
 }
 
-// New returns a new RRR select structure.
+// New creates a new RRR index for the given bitvector.
 func New(bv bitvector.Bitvector) *RRR {
 	n := bv.Bits()
-	nBlocks := (n + BlockSize - 1) / BlockSize
-	nSuper := (nBlocks + SuperStep - 1) / SuperStep
+	numBlocks := (n + BlockSize - 1) / BlockSize
+	numSB := (numBlocks + SuperStep - 1) / SuperStep
 
-	classes := make([]uint8, nBlocks)
-	d1Rank := make([]uint64, nSuper+1)
-	d1Pos := make([]uint64, nSuper+1)
-	d2Rank := make([]uint16, nBlocks)
-	d2Pos := make([]uint16, nBlocks)
+	classes := make([]uint8, numBlocks)
+	offsets := make([]uint16, numBlocks)
+	sb := make([]uint64, numSB)
 
-	var totalRank uint64
-	var totalBitPos uint64
-	
-	tempOffsets := []struct {
-		val   uint16
-		width int
-	}{}
-
-	for i := uint64(0); i < nBlocks; i++ {
+	var runningRank uint64
+	for i := uint64(0); i < numBlocks; i++ {
 		if i%SuperStep == 0 {
-			d1Rank[i/SuperStep] = totalRank
-			d1Pos[i/SuperStep] = totalBitPos
+			sb[i/SuperStep] = runningRank
 		}
-		d2Rank[i] = uint16(totalRank - d1Rank[i/SuperStep])
-		d2Pos[i] = uint16(totalBitPos - d1Pos[i/SuperStep])
 
 		start := i * BlockSize
-		width := uint64(BlockSize)
-		if start+width > n { width = n - start }
-		
-		val, _ := bv.Uint16(start, width)
-		// We encode based on logical bits 0..width-1
-		c := uint8(bits.OnesCount16(val))
-		classes[i] = c
-		
-		offset := encodeBlock(val, c, uint8(width))
-		oWidth := int(mathBits(binom[width][c]))
-		
-		tempOffsets = append(tempOffsets, struct {
-			val   uint16
-			width int
-		}{offset, oWidth})
-		
-		totalRank += uint64(c)
-		totalBitPos += uint64(oWidth)
-	}
-	d1Rank[nSuper] = totalRank
-	d1Pos[nSuper] = totalBitPos
-
-	offsets := wordvector.New(totalBitPos)
-	var curr uint64
-	for _, to := range tempOffsets {
-		if to.width > 0 {
-			offsets.SetUint64(curr, uint64(to.width), uint64(to.val))
-			curr += uint64(to.width)
+		length := uint64(BlockSize)
+		if start+length > n {
+			length = n - start
 		}
+
+		val, _ := bv.Uint16(start, length)
+		class := uint8(bits.OnesCount16(val))
+		classes[i] = class
+		offsets[i] = computeOffset(val, class)
+		runningRank += uint64(class)
 	}
 
 	return &RRR{
 		bv:      bv,
 		classes: classes,
 		offsets: offsets,
-		d1Rank:  d1Rank,
-		d1Pos:   d1Pos,
-		d2Rank:  d2Rank,
-		d2Pos:   d2Pos,
-		m:       totalRank,
-		nBlocks: nBlocks,
+		sb:      sb,
+		n:       n,
 	}
 }
 
-// Select returns the 0-indexed position of the j-th set bit (1 <= j <= m).
-func (r *RRR) Select(j uint64) (uint64, error) {
-	if j == 0 || j > r.m {
-		return 0, fmt.Errorf("Select index j out of bounds")
+func computeOffset(val uint16, class uint8) uint16 {
+	if class == 0 || class == uint8(BlockSize) {
+		return 0
 	}
-
-	// 1. Find Superblock
-	low := uint64(0)
-	high := uint64(len(r.d1Rank)) - 1
-	sbIdx := uint64(0)
-	for low <= high {
-		mid := low + (high-low)/2
-		if r.d1Rank[mid] < j {
-			sbIdx = mid
-			low = mid + 1
-		} else {
-			if mid == 0 { break }
-			high = mid - 1
-		}
-	}
-
-	// 2. Find Block
-	blockIdx := sbIdx * SuperStep
-	for k := uint64(0); k < SuperStep; k++ {
-		idx := blockIdx + k
-		if idx >= r.nBlocks { break }
-		
-		rankBeforeNext := r.d1Rank[sbIdx] + uint64(r.d2Rank[idx]) + uint64(r.classes[idx])
-		if rankBeforeNext >= j {
-			blockIdx = idx
-			break
-		}
-	}
-
-	// 3. Decode block and find bit
-	c := r.classes[blockIdx]
-	
-	n := r.bv.Bits()
-	width := uint64(BlockSize)
-	if (blockIdx+1)*BlockSize > n { width = n - blockIdx*BlockSize }
-	
-	oWidth := int(mathBits(binom[width][c]))
-	var o uint16
-	if oWidth > 0 {
-		val, _ := r.offsets.Uint64(r.d1Pos[sbIdx]+uint64(r.d2Pos[blockIdx]), uint64(oWidth))
-		o = uint16(val)
-	}
-	
-	blockVal := decodeBlock(o, c, uint8(width))
-	
-	rankInBlock := j - (r.d1Rank[sbIdx] + uint64(r.d2Rank[blockIdx]))
-	var count uint64
-	for k := uint64(0); k < width; k++ {
-		if (blockVal >> k) & 1 == 1 {
-			count++
-			if count == rankInBlock {
-				return blockIdx*BlockSize + k, nil
-			}
-		}
-	}
-
-	return 0, fmt.Errorf("Select logic error")
-}
-
-func encodeBlock(val uint16, c uint8, b uint8) uint16 {
 	var offset uint16
-	remC := c
-	for i := int8(b - 1); i >= 0 && remC > 0; i-- {
-		if (val >> uint(i)) & 1 == 1 {
-			offset += binom[i][remC]
-			remC--
+	n := int8(BlockSize)
+	k := int8(class)
+	for i := int8(BlockSize - 1); i >= 0 && k > 0; i-- {
+		if (val>>uint(i))&1 == 1 {
+			offset += binom[n-1][k]
+			k--
 		}
+		n--
 	}
 	return offset
 }
 
-func decodeBlock(offset uint16, c uint8, b uint8) uint16 {
+func decodeOffset(offset uint16, class uint8) uint16 {
+	if class == 0 {
+		return 0
+	}
+	if class == uint8(BlockSize) {
+		return (1 << uint(BlockSize)) - 1
+	}
 	var val uint16
-	remC := c
-	remO := offset
-	for i := int8(b - 1); i >= 0 && remC > 0; i-- {
-		threshold := binom[i][remC]
-		if remO >= threshold {
+	n := int8(BlockSize)
+	k := int8(class)
+	for i := int8(BlockSize - 1); i >= 0 && k > 0; i-- {
+		b := binom[n-1][k]
+		if offset >= b {
 			val |= (1 << uint(i))
-			remO -= threshold
-			remC--
+			offset -= b
+			k--
 		}
+		n--
 	}
 	return val
 }
 
-func mathBits(n uint16) uint8 {
-	if n <= 1 { return 0 }
-	return uint8(bits.Len16(n - 1))
+// Rank returns the number of set bits in the range [0, i).
+func (r *RRR) Rank(i uint64) uint64 {
+	if i == 0 {
+		return 0
+	}
+	if i > r.n {
+		i = r.n
+	}
+
+	blockIdx := (i - 1) / BlockSize
+	sbIdx := blockIdx / SuperStep
+	res := r.sb[sbIdx]
+
+	// Sum classes from start of super-block
+	for j := sbIdx * SuperStep; j < blockIdx; j++ {
+		res += uint64(r.classes[j])
+	}
+
+	// Partial block
+	lastBlockStart := blockIdx * BlockSize
+	rem := i - lastBlockStart
+	if rem > 0 {
+		val := decodeOffset(r.offsets[blockIdx], r.classes[blockIdx])
+		res += uint64(bits.OnesCount16(val & ((1 << uint(rem)) - 1)))
+	}
+
+	return res
 }
 
+// Select returns the position of the i-th set bit (1-based).
+func (r *RRR) Select(i uint64) uint64 {
+	if i == 0 {
+		return 0
+	}
+
+	// 1. Binary search super-blocks
+	sbIdx := uint64(0)
+	{
+		low, high := 0, len(r.sb)-1
+		for low <= high {
+			mid := (low + high) / 2
+			if r.sb[mid] < i {
+				sbIdx = uint64(mid)
+				low = mid + 1
+			} else {
+				high = mid - 1
+			}
+		}
+	}
+
+	count := r.sb[sbIdx]
+	blockIdx := sbIdx * SuperStep
+
+	// 2. Linear scan blocks within super-block
+	for blockIdx < uint64(len(r.classes)) {
+		c := uint64(r.classes[blockIdx])
+		if count+c >= i {
+			break
+		}
+		count += c
+		blockIdx++
+	}
+
+	if blockIdx >= uint64(len(r.classes)) {
+		return 0
+	}
+
+	// 3. Scan bits in block
+	val := decodeOffset(r.offsets[blockIdx], r.classes[blockIdx])
+	target := i - count
+	var pos uint64
+	for pos < uint64(BlockSize) {
+		if (val>>uint(pos))&1 == 1 {
+			target--
+			if target == 0 {
+				break
+			}
+		}
+		pos++
+	}
+
+	res := blockIdx*BlockSize + pos + 1
+	if res > r.n {
+		return 0
+	}
+	return res
+}
+
+// Space returns the memory usage of the RRR index in bytes.
 func (r *RRR) Space() uint64 {
-	return uint64(len(r.classes)) + r.offsets.Space() + uint64(len(r.d1Rank))*8 + 
-		uint64(len(r.d1Pos))*8 + uint64(len(r.d2Rank))*2 + uint64(len(r.d2Pos))*2 +
-		uint64(unsafe.Sizeof(*r))
+	return uint64(unsafe.Sizeof(*r)) +
+		uint64(len(r.classes)) +
+		uint64(len(r.offsets))*2 +
+		uint64(len(r.sb))*8
 }

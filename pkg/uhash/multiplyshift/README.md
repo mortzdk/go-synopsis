@@ -43,11 +43,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Create almost 2-Universal multiply-shift hash
-	h := multiplyshift.New2Uni()
+	h := multiplyshift.New2Uni(xorshift.New(42))
 
 	// Configure for 256 bins (2^8)
 	h.SetBins(256)

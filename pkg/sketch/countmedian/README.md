@@ -18,7 +18,7 @@ Unlike the Count-Min Sketch, which only allows positive updates and systematical
    The final estimate $\hat{a}_i$ is the median of these row estimates:
    $$\hat{a}_i = \text{Median}(E_0, E_1, \dots, E_{d-1})$$
 
-The median is computed in-place using a customizable selection function (`MedianFunc`), which defaults to the high-performance expected $O(d)$ **Floyd-Rivest algorithm**.
+The median is computed in-place using a customizable selection function (`Func`), which defaults to the high-performance expected $O(d)$ **Floyd-Rivest algorithm**.
 
 ### Error and Confidence Bounds
 
@@ -42,11 +42,11 @@ type Sketch struct {
 	epsilon    float64
 	delta      float64
 	hash       uhash.Uhash
-	medianFunc median.MedianFunc
+	medianFunc median.Func
 }
 
 func New() sketch.Sketch
-func (cms *Sketch) SetMedianFunc(fun median.MedianFunc) *Sketch
+func (cms *Sketch) SetMedianFunc(fun median.Func) *Sketch
 ```
 
 ---
@@ -89,7 +89,7 @@ func main() {
 	}
 
 	// Optional: Override selection algorithm to Wirth or Quickselect if desired
-	s.(*countmedian.Sketch).SetMedianFunc(median.MedianWirth)
+	s.(*countmedian.Sketch).SetMedianFunc(median.Wirth)
 
 	// Stream updates (supports positive and negative counts)
 	s.Update(42, 500)

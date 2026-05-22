@@ -47,11 +47,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/pmplus"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Initialize PM+ hash
-	h := pmplus.New()
+	h := pmplus.New(xorshift.New(42))
 
 	h.SetBins(1000)
 

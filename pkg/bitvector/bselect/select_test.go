@@ -11,112 +11,99 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
-	sel "github.com/mortzdk/go-synopsis/pkg/bitvector/bselect"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/binarysearch"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/broadword"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/clark"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/naivepopcount"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/rrr"
-	bselect9 "github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/select9"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/select9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/sparse"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 func TestSelectImplementations(t *testing.T) {
-	sizes := []uint64{64, 128, 1024, 4096, 10000}
-	
+	r := rand.New(rand.NewSource(42))
+	sizes := []uint64{64, 128, 512, 1024, 4096, 10000}
+
 	for _, size := range sizes {
-		// Create a random bitvector
 		bv := wordvector.New(size)
-		r := rand.New(rand.NewSource(42))
-		for i := uint64(0); i < size; i += 64 {
-			width := uint64(64)
-			if i+width > size {
-				width = size - i
+		var ones []uint64
+		for i := uint64(0); i < size; i++ {
+			if r.Float64() < 0.3 {
+				bv.SetUint8(i, 1, 1)
+				ones = append(ones, i+1) // 1-based index
 			}
-			val := r.Uint64()
-			if width < 64 {
-				val &= (uint64(1) << width) - 1
-			}
-			_, _ = bv.SetUint64(i, width, val)
 		}
-		
-		totalOnes, _ := bv.OnesInRange(0, size)
-		if totalOnes == 0 {
+
+		if len(ones) == 0 {
 			continue
 		}
 
-		rankIndex := rank9.New(bv)
-
 		implementations := []struct {
 			name string
-			s    sel.Select
+			s    bselect.Select
 		}{
-			{"NaivePopcount", naivepopcount.New(bv)},
-			{"BinarySearch", binarysearch.New(bv, rankIndex)},
-			{"Select9", bselect9.New(bv)},
-			{"Broadword", broadword.New(bv)},
-			{"Sparse", sparse.New(bv)},
-			{"Clark", clark.New(bv)},
 			{"RRR", rrr.New(bv)},
+			{"Clark", clark.New(bv)},
+			{"BinarySearch", binarysearch.New(bv)},
+			{"Select9", bselect9.New(bv)},
+			{"Sparse", sparse.New(bv)},
+			{"NaivePopcount", naivepopcount.New(bv)},
+			{"Broadword", broadword.New(bv)},
 		}
 
 		for _, impl := range implementations {
-			t.Run(impl.name+"_"+string(rune(size)), func(t *testing.T) {
-				for j := uint64(1); j <= totalOnes; j++ {
-					got, err := impl.s.Select(j)
-					if err != nil {
-						t.Errorf("%s: size %d, Select(%d) failed: %v", impl.name, size, j, err)
-						continue
+			t.Run(impl.name, func(t *testing.T) {
+				for j, expected := range ones {
+					target := uint64(j + 1)
+					pos := impl.s.Select(target)
+					if pos != expected {
+						t.Errorf("%s: size %d, Select(%d) expected %d, got %d", impl.name, size, target, expected, pos)
 					}
-					
-					// Verify result
-					bit, _ := bv.Uint8(got, 1)
-					if bit != 1 {
-						t.Errorf("%s: size %d, Select(%d) returned index %d which is not a 1 bit", impl.name, size, j, got)
-					}
-					
-					expectedRank, _ := bv.OnesInRange(0, got+1)
-					if expectedRank != j {
-						t.Errorf("%s: size %d, Select(%d) returned index %d, but Rank(%d) = %d", impl.name, size, j, got, got+1, expectedRank)
-					}
+				}
+
+				// Out of bounds
+				pos := impl.s.Select(uint64(len(ones) + 1))
+				if pos != 0 {
+					t.Errorf("%s: size %d, Select(%d) expected 0, got %d", impl.name, size, uint64(len(ones)+1), pos)
 				}
 			})
 		}
 	}
 }
 
-func BenchmarkSelect(b *testing.B) {
+func BenchmarkSelectImplementations(b *testing.B) {
+	r := rand.New(rand.NewSource(42))
 	size := uint64(1000000)
 	bv := wordvector.New(size)
-	r := rand.New(rand.NewSource(42))
-	for i := uint64(0); i < size; i += 64 {
-		_, _ = bv.SetUint64(i, 64, r.Uint64())
+	var ones []uint64
+	for i := uint64(0); i < size; i++ {
+		if r.Float64() < 0.1 {
+			bv.SetUint8(i, 1, 1)
+			ones = append(ones, i+1)
+		}
 	}
-	
-	totalOnes, _ := bv.OnesInRange(0, size)
-	rankIndex := rank9.New(bv)
 
 	implementations := []struct {
 		name string
-		s    sel.Select
+		s    bselect.Select
 	}{
-		{"NaivePopcount", naivepopcount.New(bv)},
-		{"BinarySearch", binarysearch.New(bv, rankIndex)},
-		{"Select9", bselect9.New(bv)},
-		{"Broadword", broadword.New(bv)},
-		{"Sparse", sparse.New(bv)},
-		{"Clark", clark.New(bv)},
 		{"RRR", rrr.New(bv)},
+		{"Clark", clark.New(bv)},
+		{"BinarySearch", binarysearch.New(bv)},
+		{"Select9", bselect9.New(bv)},
+		{"Sparse", sparse.New(bv)},
+		{"NaivePopcount", naivepopcount.New(bv)},
+		{"Broadword", broadword.New(bv)},
 	}
 
 	for _, impl := range implementations {
 		b.Run(impl.name, func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				query := uint64(rand.Intn(int(totalOnes)) + 1)
-				_, _ = impl.s.Select(query)
+				target := uint64(i%len(ones)) + 1
+				_ = impl.s.Select(target)
 			}
 		})
 	}

@@ -18,11 +18,11 @@ import (
 // Popcount is a constant-time data structure for answering rank queries.
 // It uses a two-level directory structure as described by Gonzalez et al. (2005).
 type Popcount struct {
-	bv   bitvector.Bitvector
-	rs   []uint64 // Superblock directory
-	rb   []uint16 // Block directory (relative to superblock)
-	s    uint64   // Superblock size in bits
-	b    uint64   // Block size in bits
+	bv bitvector.Bitvector
+	rs []uint64 // Superblock directory
+	rb []uint16 // Block directory (relative to superblock)
+	s  uint64   // Superblock size in bits
+	b  uint64   // Block size in bits
 }
 
 // New returns a new Popcount rank structure.
@@ -46,7 +46,7 @@ func New(bv bitvector.Bitvector) *Popcount {
 	var totalCount uint64
 	for i := uint64(0); i < numSuperblocks; i++ {
 		rs[i] = totalCount
-		
+
 		// Fill blocks within this superblock
 		var subCount uint16
 		for j := uint64(0); j < s/b; j++ {
@@ -55,7 +55,7 @@ func New(bv bitvector.Bitvector) *Popcount {
 				break
 			}
 			rb[blockIdx] = subCount
-			
+
 			// Count bits in this block
 			start := blockIdx * b
 			width := b
@@ -90,14 +90,14 @@ func (p *Popcount) Rank(i uint64) uint64 {
 
 	sbIdx := i / p.s
 	blockIdx := i / p.b
-	
+
 	// Start of the block
 	blockStart := blockIdx * p.b
 	// Width of the remainder in the current block
 	remainderWidth := i - blockStart
-	
+
 	count := p.rs[sbIdx] + uint64(p.rb[blockIdx])
-	
+
 	if remainderWidth > 0 {
 		ones, _ := p.bv.OnesInRange(blockStart, remainderWidth)
 		count += ones

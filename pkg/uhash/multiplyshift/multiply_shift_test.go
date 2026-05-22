@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const (
@@ -196,8 +197,8 @@ func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
 }
 
 func TestMultiplyShiftUniversal(t *testing.T) {
-	h1 := New1Uni()
-	h2 := New2Uni()
+	h1 := New1Uni(xorshift.New(42))
+	h2 := New2Uni(xorshift.New(42))
 
 	if h1.Universal() != 1 {
 		t.Error(
@@ -225,23 +226,23 @@ func TestMultiplyShiftUniversal(t *testing.T) {
 }
 
 func TestMultiplyShiftGen(t *testing.T) {
-	testGen(t, New1Uni(), 128, "1Uni")
-	testGen(t, New2Uni(), 128, "2Uni")
+	testGen(t, New1Uni(xorshift.New(42)), 128, "1Uni")
+	testGen(t, New2Uni(xorshift.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftHash(t *testing.T) {
-	testHash(t, New1Uni(), 128, "1Uni")
-	testHash(t, New2Uni(), 128, "2Uni")
+	testHash(t, New1Uni(xorshift.New(42)), 128, "1Uni")
+	testHash(t, New2Uni(xorshift.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftSign(t *testing.T) {
-	testSign(t, New1Uni(), 128, "1Uni")
-	testSign(t, New2Uni(), 128, "2Uni")
+	testSign(t, New1Uni(xorshift.New(42)), 128, "1Uni")
+	testSign(t, New2Uni(xorshift.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftSeedAndReset(t *testing.T) {
-	h1 := New1Uni()
-	h2 := New2Uni()
+	h1 := New1Uni(xorshift.New(42))
+	h2 := New2Uni(xorshift.New(42))
 
 	h1.Seed(1337)
 	h2.Seed(1337)
@@ -253,25 +254,25 @@ func TestMultiplyShiftSeedAndReset(t *testing.T) {
 }
 
 func BenchmarkMultiplyShift1UniGen(b *testing.B) {
-	benchmarkGen(b, New1Uni(), 128)
+	benchmarkGen(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkMultiplyShift2UniGen(b *testing.B) {
-	benchmarkGen(b, New2Uni(), 128)
+	benchmarkGen(b, New2Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkMultiplyShift1UniHash(b *testing.B) {
-	benchmarkHash(b, New1Uni(), 128)
+	benchmarkHash(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkMultiplyShift2UniHash(b *testing.B) {
-	benchmarkHash(b, New2Uni(), 128)
+	benchmarkHash(b, New2Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkMultiplyShift1UniSign(b *testing.B) {
-	benchmarkSign(b, New1Uni(), 128)
+	benchmarkSign(b, New1Uni(xorshift.New(42)), 128)
 }
 
 func BenchmarkMultiplyShift2UniSign(b *testing.B) {
-	benchmarkSign(b, New2Uni(), 128)
+	benchmarkSign(b, New2Uni(xorshift.New(42)), 128)
 }

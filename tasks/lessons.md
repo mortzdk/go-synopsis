@@ -53,3 +53,16 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Lesson**: Per Theorem 10 of the thesis, we can achieve identical $L_1$ error guarantees with Count-Median sketches by scaling the input approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$. This scales the width back down to $O(1/\epsilon)$ to perfectly align with Count-Min width.
 - **Crucial Rule**: Because the sketch internal $\epsilon$ parameter is scaled to $\sqrt{\epsilon}$, calling `s.L1Threshold(phi)` would return the incorrect scaled L1 bound `phi - math.Sqrt(epsilon)`. To preserve correct academic error bounds, we must bypass the sketch's L1Threshold method and use the correct `phi - epsilon` threshold manually in the HHH query evaluation.
 
+## Randomness & API Design
+
+### 12. Decoupling Randomness via Source Injection
+- **Problem**: Hardcoding RNG initialization (e.g., `rand.New(rand.NewSource(seed))`) inside component constructors makes it impossible to switch RNG implementations (e.g., to hardware-accelerated RDRAND or ultra-fast Xorshift) without modifying the component.
+- **Lesson**: Inject a `urand.Source` interface into constructors. This allows components to remain agnostic to the underlying entropy source and performance profile. It also simplifies testing by allowing predictable seed injection at the application level.
+
+### 13. Statistical Validation of RNGs
+- **Insight**: High-performance bitwise generators (like Xorshift or MWC) are significantly faster than Go's `math/rand` but must be empirically verified for quality.
+- **Lesson**: Use the **Chi-square goodness-of-fit test** across large iteration counts ($10^7$) to verify uniformity. Also, verify **bitwise uniformity** (set bit distribution) to ensure no subtle patterns exist in the generated integers. This provides production-grade confidence in the "randomness" of custom generators.
+
+### 14. Standardizing Constructor Naming
+- **Insight**: In a modular library where algorithms live in subpackages (e.g., `pkg/urand/xorshift`), naming the constructor `NewXorshift` is redundant.
+- **Lesson**: Use the standard `New` name for constructors when the package name already identifies the implementation (`xorshift.New`). This leads to a cleaner and more consistent API across the entire library.

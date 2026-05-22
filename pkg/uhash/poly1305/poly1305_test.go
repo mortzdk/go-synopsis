@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const (
@@ -91,7 +92,7 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 }
 
 func TestPoly1305(t *testing.T) {
-	h := New()
+	h := New(xorshift.New(42))
 	testHash(t, h, 128, "Poly1305")
 	testSign(t, h, 128, "Poly1305")
 }
@@ -141,13 +142,13 @@ func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
 }
 
 func BenchmarkPoly1305Gen(b *testing.B) {
-	benchmarkGen(b, New(), 128)
+	benchmarkGen(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkPoly1305Hash(b *testing.B) {
-	benchmarkHash(b, New(), 128)
+	benchmarkHash(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkPoly1305Sign(b *testing.B) {
-	benchmarkSign(b, New(), 128)
+	benchmarkSign(b, New(xorshift.New(42)), 128)
 }

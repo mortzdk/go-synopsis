@@ -28,4 +28,5 @@ type LIFO interface {
 	Space() uint64
 }
 
+// LIFOFactory is a function that creates a new LIFO implementation.
 type LIFOFactory func() LIFO

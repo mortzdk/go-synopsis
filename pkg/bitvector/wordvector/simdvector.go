@@ -141,7 +141,7 @@ func (s *Simdvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 	if remainingWidth >= WordSize {
 		words := remainingWidth / WordSize
 		skipped := skipZeros(s.data[startIndex : startIndex+words])
-		
+
 		leading += uint64(skipped) * WordSize
 		if skipped < int(words) {
 			// Found a non-zero word, find exact bit
@@ -155,7 +155,7 @@ func (s *Simdvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 			leading += zeros
 			return leading, nil
 		}
-		
+
 		startIndex += uint64(words)
 		remainingWidth %= WordSize
 	}
@@ -217,12 +217,12 @@ func (s *Simdvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 		if zeros > currentWidth {
 			zeros = currentWidth
 		}
-		
+
 		trailing += zeros
 		if zeros < currentWidth {
 			return trailing, nil
 		}
-		
+
 		remainingWidth -= currentWidth
 		endIndex--
 	}
@@ -232,7 +232,7 @@ func (s *Simdvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 		words := remainingWidth / WordSize
 		// Search from the end of the range
 		skipped := skipZerosReverse(s.data[endIndex-uint64(words)+1 : endIndex+1])
-		
+
 		trailing += uint64(skipped) * WordSize
 		if skipped < int(words) {
 			val := s.data[endIndex-uint64(skipped)]
@@ -245,7 +245,7 @@ func (s *Simdvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 			trailing += zeros
 			return trailing, nil
 		}
-		
+
 		endIndex -= uint64(words)
 		remainingWidth %= WordSize
 	}

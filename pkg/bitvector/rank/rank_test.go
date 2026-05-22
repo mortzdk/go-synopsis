@@ -11,7 +11,6 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/classic"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/ef"
@@ -21,11 +20,12 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/poppy"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rrr"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 func TestRankImplementations(t *testing.T) {
 	sizes := []uint64{64, 128, 1024, 4096, 10000}
-	
+
 	for _, size := range sizes {
 		// Create a random bitvector
 		bv := wordvector.New(size)

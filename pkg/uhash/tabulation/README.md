@@ -41,11 +41,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Initialize Tabulation hash
-	h := tabulation.New()
+	h := tabulation.New(xorshift.New(42))
 
 	h.SetBins(1024)
 

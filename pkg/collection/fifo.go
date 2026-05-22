@@ -28,4 +28,5 @@ type FIFO interface {
 	Space() uint64
 }
 
+// FIFOFactory is a function that returns a new FIFO instance with a given capacity.
 type FIFOFactory func(uint64) FIFO

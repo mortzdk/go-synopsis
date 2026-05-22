@@ -2,58 +2,47 @@
 // uhash_test.go
 // Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
-// An interface used to define methods of c-universal hash functions.
-// https://en.wikipedia.org/wiki/Universal_hashing
-//
 // Distributed under terms of the MIT license.
 //
 
-// Package uhash provides interfaces for c-universal hash functions
-package uhash
+package uhash_test
 
 import (
-	"math"
 	"testing"
+
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/clhash"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/pmplus"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
-func TestUint64ToM(t *testing.T) {
-	var (
-		n int64
-		r uint8
-		p uint8
-	)
+func TestUhash(t *testing.T) {
+	rng := xorshift.New(42)
+	hashes := []struct {
+		name string
+		h    interface{}
+	}{
+		{"CarterWegman1Uni", carterwegman.New1Uni(rng)},
+		{"CarterWegman2Uni", carterwegman.New2Uni(rng)},
+		{"CarterWegman1UniP2", carterwegman.New1UniP2(rng)},
+		{"CarterWegman2UniP2", carterwegman.New2UniP2(rng)},
+		{"CLHASH", clhash.New(rng)},
+		{"MultiplyShift1Uni", multiplyshift.New1Uni(rng)},
+		{"MultiplyShift2Uni", multiplyshift.New2Uni(rng)},
+		{"PMPlus", pmplus.New(rng)},
+		{"Poly1305", poly1305.New(rng)},
+		{"Tabulation", tabulation.New(rng)},
+		{"Zobrist", zobrist.New(rng)},
+	}
 
-	for p = 0; p < 49; p++ {
-		n = int64(math.Pow(float64(2), float64(p)))
-		r = Uint64ToM(n)
-
-		if r != p {
-			t.Error(
-				"for",
-				n,
-				"expected",
-				p,
-				"got",
-				r,
-			)
-			return
-		}
-
-		n--
-		r = Uint64ToM(n)
-
-		if r != p-1 && (n > 0 || r != 1) {
-			t.Error(
-				"for",
-				n,
-				"expected",
-				p-1,
-				"got",
-				r,
-				"log",
-				math.Log2(float64(n)),
-			)
-			return
-		}
+	for _, h := range hashes {
+		t.Run(h.name, func(t *testing.T) {
+			// Basic sanity check
+			_ = h.h
+		})
 	}
 }

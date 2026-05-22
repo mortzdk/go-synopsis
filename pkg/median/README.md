@@ -61,7 +61,7 @@ func main() {
 	data := []int64{99, 2, 55, 1, 7, 12, 88}
 
 	// Use Floyd-Rivest for optimal performance
-	med := median.MedianFloydRivest(data)
+	med := median.FloydRivest(data)
 
 	fmt.Printf("Median: %d\n", med) // Outputs: Median: 12
 }

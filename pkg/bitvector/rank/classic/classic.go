@@ -19,12 +19,12 @@ import (
 // Classic is a constant-time rank implementation as described by Jacobson (1988).
 // It uses two-level directories and a lookup table for all permutations of small blocks.
 type Classic struct {
-	bv   bitvector.Bitvector
-	rs   []uint64 // Superblock directory
-	rb   []uint16 // Block directory (relative to superblock)
-	rp   []uint8  // Lookup table for permutations [bitstring][position]
-	s    uint64   // Superblock size
-	b    uint64   // Block size
+	bv bitvector.Bitvector
+	rs []uint64 // Superblock directory
+	rb []uint16 // Block directory (relative to superblock)
+	rp []uint8  // Lookup table for permutations [bitstring][position]
+	s  uint64   // Superblock size
+	b  uint64   // Block size
 }
 
 // New returns a new Classic rank structure.
@@ -83,10 +83,10 @@ func New(bv bitvector.Bitvector) *Classic {
 			var isSet bool
 			if bitvector.NativeEndian == binary.BigEndian {
 				// Logical bit 0 is MSB
-				isSet = (k >> (b - i)) & 1 == 1
+				isSet = (k>>(b-i))&1 == 1
 			} else {
 				// Logical bit 0 is LSB
-				isSet = (k >> (i - 1)) & 1 == 1
+				isSet = (k>>(i-1))&1 == 1
 			}
 
 			if isSet {
@@ -118,11 +118,11 @@ func (c *Classic) Rank(i uint64) uint64 {
 
 	sbIdx := i / c.s
 	blockIdx := i / c.b
-	
+
 	// Value of the full block
 	blockStart := blockIdx * c.b
 	remainderWidth := i - blockStart
-	
+
 	// Read the entire block as an integer to index Rp
 	// Note: we must read exactly 'c.b' bits. If we are at the end, pad with zeros.
 	var blockVal uint64

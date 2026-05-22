@@ -13,6 +13,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func TestHierarchicalConstantGranularityError(t *testing.T) {
@@ -25,7 +26,7 @@ func TestHierarchicalConstantGranularityError(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(0) // invalid granularity (must be >= 1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for granularity = 0, but got nil")
 	}
@@ -41,7 +42,7 @@ func TestHierarchicalConstantLargeGranularity(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(2) // k = 4
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error for granularity = 2: %v", err)
 	}
@@ -74,7 +75,7 @@ func TestHierarchicalConstantParametersPhiLessThanEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for phi <= epsilon, but got nil")
 	}
@@ -90,7 +91,7 @@ func TestHierarchicalConstantParametersTooLargeEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for epsilon > 0.5, but got nil")
 	}
@@ -106,7 +107,7 @@ func TestHierarchicalConstantParameters(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -154,7 +155,7 @@ func TestHierarchicalConstantUpdateAndQuery(t *testing.T) {
 	universe := int64(1024) // 10 bits depth = 10 layers
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -215,7 +216,7 @@ func TestHierarchicalConstantReset(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -249,11 +250,11 @@ func TestHierarchicalConstantExtensiveParameters(t *testing.T) {
 		universe    int64
 		granularity uint8
 	}{
-		{phi: 0.10, epsilon: 0.02, delta: 0.1, base: 4.0, universe: 1048576, granularity: 1}, // k=2, large universe (2^20) -> forces sketches!
-		{phi: 0.05, epsilon: 0.01, delta: 0.2, base: 4.0, universe: 256, granularity: 2},  // k=4, small universe
-		{phi: 0.20, epsilon: 0.04, delta: 0.1, base: 4.0, universe: 16777216, granularity: 1}, // k=2, large universe (2^24) -> forces sketches!
-		{phi: 0.15, epsilon: 0.03, delta: 0.2, base: 4.0, universe: 512, granularity: 3},  // k=8, small universe
-		{phi: 0.08, epsilon: 0.02, delta: 0.1, base: 4.0, universe: 1048576, granularity: 2}, // k=4, large universe (2^20) -> forces sketches!
+		{phi: 0.10, epsilon: 0.02, delta: 0.1, base: 4.0, universe: 1048576, granularity: 1},    // k=2, large universe (2^20) -> forces sketches!
+		{phi: 0.05, epsilon: 0.01, delta: 0.2, base: 4.0, universe: 256, granularity: 2},        // k=4, small universe
+		{phi: 0.20, epsilon: 0.04, delta: 0.1, base: 4.0, universe: 16777216, granularity: 1},   // k=2, large universe (2^24) -> forces sketches!
+		{phi: 0.15, epsilon: 0.03, delta: 0.2, base: 4.0, universe: 512, granularity: 3},        // k=8, small universe
+		{phi: 0.08, epsilon: 0.02, delta: 0.1, base: 4.0, universe: 1048576, granularity: 2},    // k=4, large universe (2^20) -> forces sketches!
 		{phi: 0.10, epsilon: 0.02, delta: 0.1, base: math.E, universe: 1048576, granularity: 1}, // k=2, large universe (2^20) -> base e!
 		{phi: 0.08, epsilon: 0.02, delta: 0.1, base: math.E, universe: 1048576, granularity: 2}, // k=4, large universe (2^20) -> base e!
 	}
@@ -270,9 +271,9 @@ func TestHierarchicalConstantExtensiveParameters(t *testing.T) {
 		name string
 		gen  func() uhash.Uhash
 	}{
-		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2Uni() }},
-		{"MultiplyShift", func() uhash.Uhash { return multiplyshift.New2Uni() }},
-		{"Tabulation", func() uhash.Uhash { return tabulation.New() }},
+		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
+		{"MultiplyShift", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
+		{"Tabulation", func() uhash.Uhash { return tabulation.New(xorshift.New(42)) }},
 	}
 
 	for _, g := range paramGrids {
@@ -368,7 +369,7 @@ func TestHierarchicalConstantThesisMetrics(t *testing.T) {
 	// We will verify the heavy hitter algorithm using the exact thesis metrics:
 	// 1. Recall must be exactly 100% (1.0).
 	// 2. Actual Errors count must be exactly 0 (no element returned with true frequency < (phi - epsilon) * L1).
-	
+
 	// Default parameters similar to thesis but scaled for reliable testing across different skews
 	phi := 0.02
 	epsilon := 0.004
@@ -388,9 +389,9 @@ func TestHierarchicalConstantThesisMetrics(t *testing.T) {
 		name string
 		gen  func() uhash.Uhash
 	}{
-		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2Uni() }},
-		{"MultiplyShift", func() uhash.Uhash { return multiplyshift.New2Uni() }},
-		{"Tabulation", func() uhash.Uhash { return tabulation.New() }},
+		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
+		{"MultiplyShift", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
+		{"Tabulation", func() uhash.Uhash { return tabulation.New(xorshift.New(42)) }},
 	}
 
 	granularities := []uint8{1, 2, 3}
@@ -522,111 +523,113 @@ func benchmarkHierarchicalConstantQuery(b *testing.B, name string) {
 // Universe Size 1048576 (2^20)
 // Granularity 1
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1, math.E, 1048576, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
 }
+
 // Granularity 2
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1, math.E, 1048576, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
 }
+
 // Granularity 3
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1, math.E, 1048576, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
@@ -635,111 +638,113 @@ func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_ep
 // Universe Size 4194304 (2^22)
 // Granularity 1
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1, math.E, 4194304, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
 }
+
 // Granularity 2
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1, math.E, 4194304, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
 }
+
 // Granularity 3
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1, math.E, 4194304, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
@@ -748,111 +753,113 @@ func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_ep
 // Universe Size 16777216 (2^24)
 // Granularity 1
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1, math.E, 16777216, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
 }
+
 // Granularity 2
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1, math.E, 16777216, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
 }
+
 // Granularity 3
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1, math.E, 16777216, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
@@ -861,111 +868,113 @@ func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_ep
 // Universe Size 67108864 (2^26)
 // Granularity 1
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
 }
+
 // Granularity 2
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
 }
+
 // Granularity 3
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
@@ -974,111 +983,113 @@ func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p1_ep
 // Sweep 2: phi_0p05_eps_0p01_delta_0p05_base_e (uni: 2^26, grans: 1, 2, 3)
 // Granularity 1
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05, math.E, 67108864, 1)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
 }
+
 // Granularity 2
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05, math.E, 67108864, 2)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
 }
+
 // Granularity 3
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmin.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, carterwegman.New2Uni(xorshift.New(42)), "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "CW2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, multiplyshift.New2Uni(xorshift.New(42)), "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "MS2Uni_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
 }
 func BenchmarkHierarchicalConstantUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
+	benchmarkHierarchicalConstantUpdate(b, countmedian.New, tabulation.New(xorshift.New(42)), "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05, math.E, 67108864, 3)
 }
 func BenchmarkHierarchicalConstantQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
 	benchmarkHierarchicalConstantQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")

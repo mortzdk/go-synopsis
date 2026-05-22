@@ -49,11 +49,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/clhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Initialize a new CLHASH instance
-	h := clhash.New()
+	h := clhash.New(xorshift.New(42))
 
 	h.SetBins(2048)
 

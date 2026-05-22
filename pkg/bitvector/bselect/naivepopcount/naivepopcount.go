@@ -9,8 +9,6 @@
 package naivepopcount
 
 import (
-	"fmt"
-
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
@@ -25,9 +23,9 @@ func New(bv bitvector.Bitvector) *NaivePopcount {
 }
 
 // Select returns the 0-indexed position of the j-th set bit (1 <= j <= total_ones).
-func (np *NaivePopcount) Select(j uint64) (uint64, error) {
+func (np *NaivePopcount) Select(j uint64) uint64 {
 	if j == 0 {
-		return 0, fmt.Errorf("Select index j must be greater than 0")
+		return 0 // fmt.Errorf("Select index j must be greater than 0")
 	}
 
 	N := np.bv.Bits()
@@ -48,7 +46,7 @@ func (np *NaivePopcount) Select(j uint64) (uint64, error) {
 				if bit == 1 {
 					runningCount++
 					if runningCount == j {
-						return i + k, nil
+						return i + k + 1
 					}
 				}
 			}
@@ -56,7 +54,7 @@ func (np *NaivePopcount) Select(j uint64) (uint64, error) {
 		runningCount += ones
 	}
 
-	return 0, fmt.Errorf("Bitvector does not contain %d set bits", j)
+	return 0 // fmt.Errorf("Bitvector does not contain %d set bits", j)
 }
 
 // Space returns the extra memory in bytes allocated by the select structure.

@@ -174,38 +174,38 @@ func benchmarkMedian(b *testing.B, m median, size uint64) {
 
 func TestMedianOf1(t *testing.T) {
 	testMedianOf1(t, Median)
-	testMedianOf1(t, MedianWirth)
-	testMedianOf1(t, MedianQS)
-	testMedianOf1(t, MedianSort)
-	testMedianOf1(t, MedianRandomizedQS)
-	testMedianOf1(t, MedianFloydRivest)
+	testMedianOf1(t, Wirth)
+	testMedianOf1(t, QS)
+	testMedianOf1(t, Sort)
+	testMedianOf1(t, RandomizedQS)
+	testMedianOf1(t, FloydRivest)
 }
 
 func TestMedianOf2(t *testing.T) {
 	testMedianOf2(t, Median)
-	testMedianOf2(t, MedianWirth)
-	testMedianOf2(t, MedianQS)
-	testMedianOf2(t, MedianSort)
-	testMedianOf2(t, MedianRandomizedQS)
-	testMedianOf2(t, MedianFloydRivest)
+	testMedianOf2(t, Wirth)
+	testMedianOf2(t, QS)
+	testMedianOf2(t, Sort)
+	testMedianOf2(t, RandomizedQS)
+	testMedianOf2(t, FloydRivest)
 }
 
 func TestMedianOf24(t *testing.T) {
 	testMedianOf24(t, Median)
-	testMedianOf24(t, MedianWirth)
-	testMedianOf24(t, MedianQS)
-	testMedianOf24(t, MedianSort)
-	testMedianOf24(t, MedianRandomizedQS)
-	testMedianOf24(t, MedianFloydRivest)
+	testMedianOf24(t, Wirth)
+	testMedianOf24(t, QS)
+	testMedianOf24(t, Sort)
+	testMedianOf24(t, RandomizedQS)
+	testMedianOf24(t, FloydRivest)
 }
 
 func TestMedianOf25(t *testing.T) {
 	testMedianOf25(t, Median)
-	testMedianOf25(t, MedianWirth)
-	testMedianOf25(t, MedianQS)
-	testMedianOf25(t, MedianSort)
-	testMedianOf25(t, MedianRandomizedQS)
-	testMedianOf25(t, MedianFloydRivest)
+	testMedianOf25(t, Wirth)
+	testMedianOf25(t, QS)
+	testMedianOf25(t, Sort)
+	testMedianOf25(t, RandomizedQS)
+	testMedianOf25(t, FloydRivest)
 }
 
 func TestVerifyMedianAlgorithmsAgainstEachOther(t *testing.T) {
@@ -214,14 +214,14 @@ func TestVerifyMedianAlgorithmsAgainstEachOther(t *testing.T) {
 
 	algorithms := []struct {
 		name string
-		f    MedianFunc
+		f    Func
 	}{
 		{"Median", Median},
-		{"MedianQS", MedianQS},
-		{"MedianWirth", MedianWirth},
-		{"MedianSort", MedianSort},
-		{"MedianRandomizedQS", MedianRandomizedQS},
-		{"MedianFloydRivest", MedianFloydRivest},
+		{"QS", QS},
+		{"Wirth", Wirth},
+		{"Sort", Sort},
+		{"RandomizedQS", RandomizedQS},
+		{"FloydRivest", FloydRivest},
 	}
 
 	// 100 trials with varied dataset sizes and random values
@@ -245,11 +245,11 @@ func TestVerifyMedianAlgorithmsAgainstEachOther(t *testing.T) {
 			medians[alg.name] = alg.f(clone)
 		}
 
-		// pdqsort (MedianSort) acts as our 100% correct correctness baseline
-		baseVal := medians["MedianSort"]
+		// pdqsort (Sort) acts as our 100% correct correctness baseline
+		baseVal := medians["Sort"]
 		for name, val := range medians {
 			if val != baseVal {
-				t.Fatalf("Trial %d (size %d): mismatch for %s. Expected %d (from MedianSort), got %d.",
+				t.Fatalf("Trial %d (size %d): mismatch for %s. Expected %d (from Sort), got %d.",
 					trial, size, name, baseVal, val)
 			}
 		}
@@ -260,46 +260,46 @@ func BenchmarkMedian_size_1024(b *testing.B) {
 	benchmarkMedian(b, Median, 1024)
 }
 
-func BenchmarkMedianWirth_size_1024(b *testing.B) {
-	benchmarkMedian(b, MedianWirth, 1024)
+func BenchmarkWirth_size_1024(b *testing.B) {
+	benchmarkMedian(b, Wirth, 1024)
 }
 
-func BenchmarkMedianQS_size_1024(b *testing.B) {
-	benchmarkMedian(b, MedianQS, 1024)
+func BenchmarkQS_size_1024(b *testing.B) {
+	benchmarkMedian(b, QS, 1024)
 }
 
-func BenchmarkMedianSort_size_1024(b *testing.B) {
-	benchmarkMedian(b, MedianSort, 1024)
+func BenchmarkSort_size_1024(b *testing.B) {
+	benchmarkMedian(b, Sort, 1024)
 }
 
 func BenchmarkMedianRQS_size_1024(b *testing.B) {
-	benchmarkMedian(b, MedianRandomizedQS, 1024)
+	benchmarkMedian(b, RandomizedQS, 1024)
 }
 
-func BenchmarkMedianFloydRivest_size_1024(b *testing.B) {
-	benchmarkMedian(b, MedianFloydRivest, 1024)
+func BenchmarkFloydRivest_size_1024(b *testing.B) {
+	benchmarkMedian(b, FloydRivest, 1024)
 }
 
 func BenchmarkMedian_size_131072(b *testing.B) {
 	benchmarkMedian(b, Median, 1024*128)
 }
 
-func BenchmarkMedianWirth_size_131072(b *testing.B) {
-	benchmarkMedian(b, MedianWirth, 1024*128)
+func BenchmarkWirth_size_131072(b *testing.B) {
+	benchmarkMedian(b, Wirth, 1024*128)
 }
 
-func BenchmarkMedianQS_size_131072(b *testing.B) {
-	benchmarkMedian(b, MedianQS, 1024*128)
+func BenchmarkQS_size_131072(b *testing.B) {
+	benchmarkMedian(b, QS, 1024*128)
 }
 
-func BenchmarkMedianSort_size_131072(b *testing.B) {
-	benchmarkMedian(b, MedianSort, 1024*128)
+func BenchmarkSort_size_131072(b *testing.B) {
+	benchmarkMedian(b, Sort, 1024*128)
 }
 
 func BenchmarkMedianRQS_size_131072(b *testing.B) {
-	benchmarkMedian(b, MedianRandomizedQS, 1024*128)
+	benchmarkMedian(b, RandomizedQS, 1024*128)
 }
 
-func BenchmarkMedianFloydRivest_size_131072(b *testing.B) {
-	benchmarkMedian(b, MedianFloydRivest, 1024*128)
+func BenchmarkFloydRivest_size_131072(b *testing.B) {
+	benchmarkMedian(b, FloydRivest, 1024*128)
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 const (
@@ -139,7 +140,7 @@ func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
 }
 
 func TestCLHASHUniversal(t *testing.T) {
-	h := New()
+	h := New(xorshift.New(42))
 
 	if h.Universal() != 1 {
 		t.Error(
@@ -155,21 +156,21 @@ func TestCLHASHUniversal(t *testing.T) {
 }
 
 func TestCLHASHHash(t *testing.T) {
-	testHash(t, New(), 128, "CLHASH")
+	testHash(t, New(xorshift.New(42)), 128, "CLHASH")
 }
 
 func TestCLHASHSign(t *testing.T) {
-	testSign(t, New(), 128, "CLHASH")
+	testSign(t, New(xorshift.New(42)), 128, "CLHASH")
 }
 
 func BenchmarkCLHASHGen(b *testing.B) {
-	benchmarkGen(b, New(), 128)
+	benchmarkGen(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkCLHASHHash(b *testing.B) {
-	benchmarkHash(b, New(), 128)
+	benchmarkHash(b, New(xorshift.New(42)), 128)
 }
 
 func BenchmarkCLHASHSign(b *testing.B) {
-	benchmarkSign(b, New(), 128)
+	benchmarkSign(b, New(xorshift.New(42)), 128)
 }

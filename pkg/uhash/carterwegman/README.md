@@ -56,11 +56,12 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
 	// Initialize a power-of-two 1-Universal hash function
-	h := carterwegman.New1UniP2()
+	h := carterwegman.New1UniP2(xorshift.New(42))
 
 	// Configure for 1024 bins (2^10)
 	h.SetBins(1024)
