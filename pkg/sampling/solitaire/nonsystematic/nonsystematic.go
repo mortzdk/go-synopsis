@@ -9,7 +9,6 @@ package nonsystematic
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -25,9 +24,9 @@ type Nonsystematic struct {
 	sum     float64
 	weights bitvector.Bitvector // Compressed or plain weights
 	iBv     *wordvector.Wordvector
-	iRank   rank.Rank
+	iRank   bitvector.Rank
 	bBv     *wordvector.Wordvector
-	bRank   rank.Rank
+	bRank   bitvector.Rank
 	rng     urand.Source
 }
 

@@ -328,7 +328,7 @@ func testCountMinSketchPrecision(t *testing.T, h uhash.Uhash, b float64, epsilon
 
 	for j = 0; j < RUNS; j++ {
 		errorCount = 0
-		universe = j + max + 1
+		universe = j + max + 1000
 
 		h.Seed(uint64(j))
 

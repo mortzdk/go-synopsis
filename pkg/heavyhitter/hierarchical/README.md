@@ -53,19 +53,18 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
-	// Initialize HHH
-	hhh := hierarchical.New()
-
 	// Configure hashing and sketches
-	hash := multiplyshift.New2Uni()
+	hash := multiplyshift.New2Uni(xorshift.New(42))
 	sketchFactory := countmin.New
 	fifoFactory := queue.NewFIFO
 
-	// Parameters: phi = 0.1, epsilon = 0.02, delta = 0.01, base = 2.0, universe = 2^32, granularity = 8 bits
-	err := hhh.Init(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.01, 2.0, 4294967296, 8)
+	// Initialize HHH
+	// Parameters: phi = 0.1, epsilon = 0.02, delta = 0.01, base = 2.0, universe = 4294967296, granularity = 8 bits
+	hhh, err := hierarchical.New(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.01, 2.0, 4294967296, 8)
 	if err != nil {
 		panic(err)
 	}

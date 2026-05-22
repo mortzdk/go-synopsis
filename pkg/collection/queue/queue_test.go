@@ -449,6 +449,56 @@ func TestQueueLIFOSpace(t *testing.T) {
 	}
 }
 
+func TestQueueExtra(t *testing.T) {
+	q := NewFIFO(2).(*Queue)
+
+	if q.Len() != 0 {
+		t.Errorf("Len: expected 0, got %d", q.Len())
+	}
+	if q.Cap() != 2 {
+		t.Errorf("Cap: expected 2, got %d", q.Cap())
+	}
+
+	// Pop empty
+	if q.Pop() != nil {
+		t.Error("Pop: expected nil for empty queue")
+	}
+
+	// Trigger resize up
+	q.PushBack(1)
+	q.PushBack(2)
+	q.PushBack(3) // Should resize to 4
+	if q.Cap() != 4 {
+		t.Errorf("Cap: expected 4 after resize, got %d", q.Cap())
+	}
+
+	// PushFront and resize
+	q2 := NewLIFO(2).(*Queue)
+	q2.PushFront(1)
+	q2.PushFront(2)
+	q2.PushFront(3) // Should resize
+	if q2.Cap() != 4 {
+		t.Errorf("Cap: expected 4 after resize, got %d", q2.Cap())
+	}
+
+	// Trigger resize down
+	q3 := NewFIFO(16).(*Queue)
+	for i := 0; i < 5; i++ {
+		q3.PushBack(i)
+	}
+	// Capacity is 16. 5 items.
+	// Pop until length < capacity/4 (i.e. length < 4)
+	q3.Pop() // 4 items
+	q3.Pop() // 3 items. Should resize down to 8.
+	if q3.Cap() != 8 {
+		t.Errorf("Cap: expected 8 after resize down, got %d", q3.Cap())
+	}
+
+	if q3.Space() == 0 {
+		t.Error("Space: expected non-zero")
+	}
+}
+
 func BenchmarkQueueLIFOPushFront(b *testing.B) {
 	q := NewLIFO(1024)
 	for i := 0; b.Loop(); i++ {

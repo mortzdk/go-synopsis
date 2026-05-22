@@ -12,7 +12,7 @@ import (
 	"math"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/clark"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
@@ -20,7 +20,7 @@ import (
 type EF struct {
 	upper       bitvector.Bitvector
 	lower       bitvector.Bitvector
-	upperSelect bselect.Select
+	upperSelect bitvector.Select
 	L           uint64
 	m           uint64
 	n           uint64
@@ -59,7 +59,7 @@ func New(bv bitvector.Bitvector) *EF {
 	return &EF{
 		upper:       upper,
 		lower:       lower,
-		upperSelect: bselect.NewClark(upper),
+		upperSelect: clark.New(upper),
 		L:           L,
 		m:           m,
 		n:           n,

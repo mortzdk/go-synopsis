@@ -170,3 +170,99 @@ func TestBytevectorEmptyRange(t *testing.T) {
 		t.Errorf("Empty range: expected 0 leading zeros, got %d", lz)
 	}
 }
+
+func TestBytevectorErrors(t *testing.T) {
+	q := New(64)
+
+	// Out of bounds
+	if _, err := q.Uint8(60, 5); err == nil {
+		t.Error("Uint8: expected error for out of bounds")
+	}
+	if _, err := q.SetUint8(60, 5, 0); err == nil {
+		t.Error("SetUint8: expected error for out of bounds")
+	}
+	if _, err := q.Uint64(60, 5); err == nil {
+		t.Error("Uint64: expected error for out of bounds")
+	}
+	if _, err := q.SetUint64(60, 5, 0); err == nil {
+		t.Error("SetUint64: expected error for out of bounds")
+	}
+	if _, err := q.OnesInRange(60, 5); err == nil {
+		t.Error("OnesInRange: expected error for out of bounds")
+	}
+	if _, err := q.LeadingZerosInRange(60, 5); err == nil {
+		t.Error("LeadingZerosInRange: expected error for out of bounds")
+	}
+	if _, err := q.TrailingZerosInRange(60, 5); err == nil {
+		t.Error("TrailingZerosInRange: expected error for out of bounds")
+	}
+
+	// Invalid length
+	if _, err := q.Uint8(0, 9); err == nil {
+		t.Error("Uint8: expected error for length > 8")
+	}
+	if _, err := q.SetUint8(0, 9, 0); err == nil {
+		t.Error("SetUint8: expected error for length > 8")
+	}
+	if _, err := q.Uint16(0, 17); err == nil {
+		t.Error("Uint16: expected error for length > 16")
+	}
+	if _, err := q.SetUint16(0, 17, 0); err == nil {
+		t.Error("SetUint16: expected error for length > 16")
+	}
+	if _, err := q.Uint32(0, 33); err == nil {
+		t.Error("Uint32: expected error for length > 32")
+	}
+	if _, err := q.SetUint32(0, 33, 0); err == nil {
+		t.Error("SetUint32: expected error for length > 32")
+	}
+	if _, err := q.Uint64(0, 65); err == nil {
+		t.Error("Uint64: expected error for length > 64")
+	}
+	if _, err := q.SetUint64(0, 65, 0); err == nil {
+		t.Error("SetUint64: expected error for length > 64")
+	}
+
+	// SetRange errors
+	if _, err := q.SetRange(0, 8, []byte{0, 0}); err == nil {
+		t.Error("SetRange: expected error for too much data")
+	}
+	if _, err := q.SetRange(0, 17, []byte{0, 0}); err == nil {
+		t.Error("SetRange: expected error for too little data")
+	}
+}
+
+func TestBytevectorMethods(t *testing.T) {
+	q := New(64)
+	q.SetUint16(0, 16, 0xABCD)
+	val16, _ := q.Uint16(0, 16)
+	if val16 != 0xABCD {
+		t.Errorf("Uint16: expected 0xABCD, got 0x%X", val16)
+	}
+
+	q.SetUint32(16, 32, 0xDEADBEEF)
+	val32, _ := q.Uint32(16, 32)
+	if val32 != 0xDEADBEEF {
+		t.Errorf("Uint32: expected 0xDEADBEEF, got 0x%X", val32)
+	}
+
+	q.SetUint8(48, 8, 0xFF)
+	val8, _ := q.Uint8(48, 8)
+	if val8 != 0xFF {
+		t.Errorf("Uint8: expected 0xFF, got 0x%X", val8)
+	}
+
+	if q.Bytes() != 8 {
+		t.Errorf("Bytes: expected 8, got %d", q.Bytes())
+	}
+
+	if q.Space() == 0 {
+		t.Error("Space: expected non-zero")
+	}
+
+	q.Reset()
+	ones, _ := q.OnesInRange(0, 64)
+	if ones != 0 {
+		t.Errorf("Reset: expected 0 ones, got %d", ones)
+	}
+}

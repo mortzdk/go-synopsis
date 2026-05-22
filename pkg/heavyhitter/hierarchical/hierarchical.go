@@ -6,7 +6,6 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
@@ -15,7 +14,7 @@ import (
 // Hierarchical datastructure holds data used to facilitate the Hierarchical
 // HeavyHitter algorithm
 type Hierarchical struct {
-	k           uint64
+	branching   uint64
 	top         []int64
 	tree        []sketch.Sketch
 	result      collection.FIFO
@@ -32,14 +31,8 @@ type Hierarchical struct {
 	threshold   float64
 }
 
-// New creates a new Hierarchical HeavyHitter instance
-func New() heavyhitter.HeavyHitter {
-	return &Hierarchical{}
-}
-
-// Init initializes the Hierarchical HeavyHitter instance according to error
-// guaranteeing parameters
-func (h *Hierarchical) Init(
+// New creates a new Hierarchical instance according to error guaranteeing parameters.
+func New(
 	sketchFactory sketch.Factory,
 	hash uhash.Uhash,
 	fifoFactory collection.FIFOFactory,
@@ -49,42 +42,37 @@ func (h *Hierarchical) Init(
 	base float64,
 	m int64,
 	granularity uint8,
-) (err error) {
+) (*Hierarchical, error) {
 	var (
-		i       uint8
-		size    uint64
-		s       sketch.Sketch
-		levels  uint8
-		k       uint64  = uint64(1 << granularity)
-		logm    uint8   = uint8(math.Floor(math.Log(float64(m))/math.Log(float64(k)) + 1))
-		del     float64 = (delta * phi) / (float64(k) * float64(logm))
-		queries uint64  = uint64(math.Ceil(float64(k) / phi))
-		res     uint64  = uint64(math.Ceil(1.0 / phi))
+		i         uint8
+		size      uint64
+		s         sketch.Sketch
+		levels    uint8
+		branching uint64  = uint64(1 << granularity)
+		logm      uint8   = uint8(math.Floor(math.Log(float64(m))/math.Log(float64(branching)) + 1))
+		del       float64 = (delta * phi) / (float64(branching) * float64(logm))
+		queries   uint64  = uint64(math.Ceil(float64(branching) / phi))
+		res       uint64  = uint64(math.Ceil(1.0 / phi))
 	)
 
 	if phi <= epsilon {
-		err = errors.New("Phi must be greater than epsilon")
-		return
+		return nil, errors.New("Phi must be greater than epsilon")
 	}
 
 	if delta < 0.0 {
-		err = errors.New("Delta must be strictly larger than 0")
-		return
+		return nil, errors.New("Delta must be strictly larger than 0")
 	}
 
 	if delta > 0.5 {
-		err = errors.New("Delta must be less than or equal to 0.5")
-		return
+		return nil, errors.New("Delta must be less than or equal to 0.5")
 	}
 
 	if epsilon < 0.0 {
-		err = errors.New("Epsilon must be strictly larger than 0")
-		return
+		return nil, errors.New("Epsilon must be strictly larger than 0")
 	}
 
 	if epsilon > 0.5 {
-		err = errors.New("Epsilon must be less than or equal to 0.5")
-		return
+		return nil, errors.New("Epsilon must be less than or equal to 0.5")
 	}
 
 	// Create initial sketch to get the size of the sketch
@@ -93,33 +81,46 @@ func (h *Hierarchical) Init(
 	if _, ok := s.(*countmedian.Sketch); ok {
 		eps = math.Sqrt(epsilon)
 	}
-	if err = s.Init(hash, base, eps, del); err != nil {
-		return
+	if err := s.Init(hash, base, eps, del); err != nil {
+		return nil, err
 	}
 
 	if phi-epsilon <= 0 {
-		err = errors.New("L1 threshold must be greater than 0. The distance between phi and epsilon need to increase")
-		return
+		return nil, errors.New("L1 threshold must be greater than 0. The distance between phi and epsilon need to increase")
 	}
 
-	// Find next power of k for which it is more space efficient to create
+	// Find next power of branching for which it is more space efficient to create
 	// sketches compared to holding exact counts
-	for i = 1; uint64(k<<(i*granularity)) <= s.Space(); i++ {
+	for i = 1; uint64(branching<<(i*granularity)) <= s.Space(); i++ {
 		levels++
+	}
+
+	h := &Hierarchical{
+		levels:      levels,
+		phi:         phi,
+		epsilon:     epsilon,
+		delta:       delta,
+		base:        base,
+		logm:        logm,
+		branching:   branching,
+		m:           m,
+		granularity: granularity,
+		threshold:   phi - epsilon,
 	}
 
 	// Allocate top part of the tree as an array and the lower parts as sketches if necessary
 	if levels >= logm {
 		levels = logm
-		size = uint64(math.Floor((math.Pow(float64(k), float64(levels))-1.0)/float64(k-1.0))) - 1 + uint64(m)
+		h.levels = logm
+		size = uint64(math.Floor((math.Pow(float64(branching), float64(levels))-1.0)/float64(branching-1.0))) - 1 + uint64(m)
 	} else {
-		size = uint64(math.Floor((math.Pow(float64(k), float64(levels)+1.0)-1.0)/(float64(k)-1.0))) - 1
+		size = uint64(math.Floor((math.Pow(float64(branching), float64(levels)+1.0)-1.0)/(float64(branching)-1.0))) - 1
 
 		h.tree = make([]sketch.Sketch, logm-levels)
 		for i = 0; i < logm-levels-1; i++ {
 			h.tree[i] = sketchFactory()
-			if err = h.tree[i].Init(hash, base, eps, del); err != nil {
-				return
+			if err := h.tree[i].Init(hash, base, eps, del); err != nil {
+				return nil, err
 			}
 		}
 		h.tree[i] = s
@@ -128,18 +129,8 @@ func (h *Hierarchical) Init(
 	h.top = make([]int64, size)
 	h.result = fifoFactory(res)
 	h.queue = fifoFactory(queries)
-	h.levels = levels
-	h.phi = phi
-	h.epsilon = epsilon
-	h.delta = delta
-	h.base = base
-	h.logm = logm
-	h.k = k
-	h.m = m
-	h.granularity = granularity
-	h.threshold = phi - epsilon
 
-	return
+	return h, nil
 }
 
 // Update updates the tree with a given value
@@ -151,7 +142,7 @@ func (h *Hierarchical) Update(x int64, c int64) {
 	}
 
 	for i := int8(h.levels - 1); i > -1; i-- {
-		h.top[x+(int64(h.k<<(uint8(i)*h.granularity))-1)/int64(h.k-1)-1] += c
+		h.top[x+(int64(h.branching<<(uint8(i)*h.granularity))-1)/int64(h.branching-1)-1] += c
 		x >>= h.granularity
 	}
 
@@ -184,11 +175,11 @@ func (h *Hierarchical) Query() []int64 {
 	for h.queue.Len() > 0 {
 		q = h.queue.Pop().(*query)
 
-		for i := uint64(0); i < h.k; i++ {
+		for i := uint64(0); i < h.branching; i++ {
 			x = q.key + int64(i)
 
 			if q.level < h.levels {
-				offset := (uint64(h.k<<(q.level*h.granularity))-1)/(h.k-1) - 1
+				offset := (uint64(h.branching<<(q.level*h.granularity))-1)/(h.branching-1) - 1
 				if h.top[x+int64(offset)] >= int64(threshold) {
 					if q.level == h.logm-1 {
 						h.result.PushBack(x)
@@ -254,7 +245,7 @@ func (h *Hierarchical) Granularity() uint8 {
 
 // BranchingFactor returns the branching factor of the underlying tree
 func (h *Hierarchical) BranchingFactor() uint64 {
-	return h.k
+	return h.branching
 }
 
 // Base returns the base of the logarithm in use
@@ -308,3 +299,5 @@ func (h *Hierarchical) Space() uint64 {
 
 	return space
 }
+
+

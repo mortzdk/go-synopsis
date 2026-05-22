@@ -10,14 +10,13 @@ package binarysearch
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 )
 
 // BinarySearch is an O(log N) select implementation that uses a rank data structure.
 type BinarySearch struct {
 	bv   bitvector.Bitvector
-	rank rank.Rank
+	rank bitvector.Rank
 }
 
 // New returns a new BinarySearch select structure.

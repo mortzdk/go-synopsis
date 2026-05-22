@@ -66,3 +66,31 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 14. Standardizing Constructor Naming
 - **Insight**: In a modular library where algorithms live in subpackages (e.g., `pkg/urand/xorshift`), naming the constructor `NewXorshift` is redundant.
 - **Lesson**: Use the standard `New` name for constructors when the package name already identifies the implementation (`xorshift.New`). This leads to a cleaner and more consistent API across the entire library.
+
+## Benchmark Visualization & Metadata Parsing
+
+### 15. Normalizing Sub-Benchmark Hierarchies in Go Test Output
+- **Problem**: Go sub-benchmarks (e.g., `BenchmarkRank/Classic-8` or `BenchmarkGenerators/MWC/Uint64-8`) use slashes `/` to separate parent and child scopes, whereas other benchmarks might use underscores `_` for parameters. This leads to inconsistent splitting and classification when parsing the benchmark name.
+- **Lesson**: Normalize slashes (`/`) to underscores (`_`) at the very beginning of name parsing, and explicitly intercept package-specific prefixes (like mapping `SelectImplementations` to `Select`). Map them to clean, unified categories (`Bitvector`, `Randomness`) and standard fields (`Algorithm`, `Operation`, `Type`) to keep the frontend visualization generic, robust, and elegant.
+
+### 16. Dynamic Visual Filter Pre-Selection under Incompatible Datasets
+- **Problem**: When a visual dashboard contains multiple implementations (e.g. Count-Min and Count-Median sketches) with disjoint/incompatible parameter sets in the benchmark logs (e.g., one has base=2 and the other has base=4), switching between them can result in empty visual charts and "No Matching Setups" banners due to stale parameter filter dropdown selections.
+- **Lesson**: Implement an automatic selector updating mechanism (`autoSelectValidParams(type, mode)`) that intercepts type or mode changes, sweeps the underlying dataset, and automatically presets valid parameter combinations for the newly selected type. This ensures that the user is immediately presented with active visual metrics instead of empty canvases, while still preserving their ability to make manual parameter adjustments.
+
+### 17. Hashing Strings to Integers in Hierarchical Heavy Hitters (HHH)
+- **Problem**: Attempting to adapt HHH (which tracks numerical dyadic ranges) to track flat strings by hashing them via FNV-1a to $[0, M)$ introduces two severe limitations:
+  1. **$O(N)$ Space Footprint**: Since sketches throw away keys, mapping a heavy numerical index back to its original string requires storing a dictionary of all seen strings. This grows to $O(N)$ (where $N$ is the number of unique stream items), completely defeating the sub-linear space guarantees of sketches.
+  2. **Loss of Hierarchy**: Hashing flat strings to flat integers destroys the prefix/hierarchical relationship of the strings themselves. The tree splits on the random bits of the hash instead of the semantic path hierarchy (e.g. `/api/v1`).
+- **Lesson**: Keep HHH strictly focused on numerical universes where mathematical hierarchy is preserved (like IP prefixes). To support multi-type analysis on flat Top-K algorithms (`SpaceSaving`, `MisraGries`, `SketchHeap`), wrap them in an **`IntTopK`** adapter that converts `int64` to string and parses string candidates back to `int64`. This preserves $O(k)$ memory, avoids code duplication, and keeps core algorithms clean.
+
+### 18. Physical Output Redirection for Benchmark Log Integrity
+- **Problem**: When running extensive Go benchmarks, terminal outputs are often managed by a pseudo-terminal (PTY) that can wrap lines or truncate output fields if the terminal width is constrained. This truncates long benchmark parameter strings (e.g., width, space, error guarantees) embedded in sub-benchmark names, causing regex failures during visualization parsing.
+- **Lesson**: Proactively redirect the benchmark runs directly to a physical file (e.g., `go test -bench . > benchmarks_raw.log`). This bypasses any virtual terminal display width or paging limitations and guarantees complete, pristine logs for the parser.
+
+### 19. Logarithmic Scaling in Space Footprint Visualizations
+- **Problem**: In heavy hitter setups, flat trackers (such as Space Saving and Misra-Gries) maintain $O(k)$ memory space which remains extremely small (e.g., ~1.5 KB to ~15 KB). In contrast, hierarchical algorithms (like Standard HHH or Constant HHH using Theorem 10 Count-Median sketches) scale to $O(1/\epsilon^2)$ or $O(1/\epsilon)$ space, requiring gigabytes of memory (e.g., Setup B width scales to ~2.5 GB). Plotting them together on a standard linear chart renders the flat trackers completely invisible (0-pixel bars).
+- **Lesson**: Configure visual dashboards to support logarithmic axes (e.g. Chart.js `type: 'logarithmic'`). This keeps the visual proportions readable and preserves high-fidelity comparison across orders of magnitude of difference.
+
+### 20. Single-Phase Constructors for Struct Sanity
+- **Problem**: A multi-phase initialization process (`New() + Init(...)`) leads to fragmented validation, fragile unit tests, and allows structs to exist in a partially-initialized, unsafe state.
+- **Lesson**: Move all initializations and dependency injection (such as randomness sources, sketch factories, queue factories, and bounds checking) directly into a single robust constructor `New(...)` that returns an initialized pointer and a validation error. This ensures struct sanity, simplifies integration, and aligns perfectly with idiomatic Go design.

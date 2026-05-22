@@ -85,19 +85,18 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 func main() {
-	// Create Hierarchical Constant HHH instance
-	hhh := constant.New()
-
 	// Setup hashing, sketches, and FIFO queue factories
-	hash := multiplyshift.New2Uni()
+	hash := multiplyshift.New2Uni(xorshift.New(42))
 	sketchFactory := countmin.New
 	fifoFactory := queue.NewFIFO
 
+	// Create Hierarchical Constant HHH instance
 	// Parameters: phi = 0.1, epsilon = 0.02, delta = 0.1, base = 2.0, universe = 1024, granularity = 2 (k = 4)
-	err := hhh.Init(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.1, 2.0, 1024, 2)
+	hhh, err := constant.New(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.1, 2.0, 1024, 2)
 	if err != nil {
 		panic(err)
 	}

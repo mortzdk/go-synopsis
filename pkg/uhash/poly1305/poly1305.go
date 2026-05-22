@@ -13,6 +13,7 @@ package poly1305
 
 import (
 	"encoding/binary"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -51,10 +52,28 @@ func (v *poly) Gen() (data []byte) {
 func (v *poly) Hash(data []byte, i int64) int64 {
 	r := binary.LittleEndian.Uint64(data[:8])
 	s := binary.LittleEndian.Uint64(data[8:])
+	ui := uint64(i)
+	bins := uint64(v.bins)
 
-	// Simplified Poly1305 logic (for universal hashing)
-	res := (r*uint64(i) + s)
-	return int64(res % uint64(v.bins))
+	hi, lo := bits.Mul64(r, ui)
+	lo, carry := bits.Add64(lo, s, 0)
+	hi, _ = bits.Add64(hi, 0, carry)
+
+	// Since r*i + s can be up to ~2^128, and bins can be small,
+	// bits.Div64(hi, lo, bins) will panic if the quotient overflows 64 bits (hi >= bins).
+	// We use the property: (hi * 2^64 + lo) % bins = (hi * (2^64 % bins) + lo) % bins
+	
+	// R = 2^64 % bins
+	// 2^64 % bins = (^uint64(0) % bins + 1) % bins
+	rem264 := (^uint64(0)%bins + 1) % bins
+	
+	hi2, lo2 := bits.Mul64(hi, rem264)
+	lo3, carry2 := bits.Add64(lo2, lo, 0)
+	hi3, _ := bits.Add64(hi2, 0, carry2)
+	
+	// Now (hi3, lo3) < bins * 2^64, so Div64 is safe.
+	_, rem := bits.Div64(hi3, lo3, bins)
+	return int64(rem)
 }
 
 func (v *poly) Sign(data []byte, i int64) int8 {

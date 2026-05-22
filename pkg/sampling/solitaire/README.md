@@ -10,6 +10,8 @@ All algorithms are implemented in their own subpackages and follow a standard `N
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **FiveTable** | `fivetable` | Exact | $O(1)$ | $O(N)$ | **Fastest exact.** Marsaglia's 5-table method (30-bit precision). |
 | **Walkers** | `walkers` | Exact | $O(1)$ | $2N$ | Classic Alias Method. Extremely fast. |
+| **Vose** | `vose` | Exact | $O(1)$ | $2N$ | Vose's Alias Method. Highly stable $O(N)$ linear construction. |
+| **GuideTable** | `guidetable` | Exact | $O(1)$ avg | $2N$ | Guide Table Method (Chen & Asau). Fast average search. |
 | **Systematic** | `systematic` | Exact | $O(1)$ expected | $O(N)$ | Systematic sampling (Bringmann & Larsen). |
 | **Succinct** | `succinct` | Exact | $O(1)$ expected | Succinct | Space-efficient systematic sampling. |
 | **Nonsystematic** | `nonsystematic` | Exact | $O(1)$ expected | 1-bit redundancy | Non-systematic succinct sampling. |
@@ -45,6 +47,8 @@ sample := sampler.Draw() // Returns 0, 1, 2, or 3
 | **Additive** | **~2.6 ns** | **~384M** |
 | **FiveTable** | **~10.6 ns** | **~94M** |
 | **Walkers** | ~16.2 ns | ~62M |
+| **Vose** | ~17.2 ns | ~58M |
+| **GuideTable** | ~21.3 ns | ~47M |
 | **Systematic** | ~40.6 ns | ~25M |
 | **Succinct** | ~62.5 ns | ~16M |
 | **Binary** | ~72.1 ns | ~14M |
@@ -58,3 +62,5 @@ sample := sampler.Draw() // Returns 0, 1, 2, or 3
 - George Marsaglia. *The 5-table method*.
 - Karl Bringmann and Kasper Green Larsen. *Succinct Sampling from Discrete Distributions*. 2013.
 - R. A. Kronmal and A. V. Peterson. *On the alias method for generating random variables from a discrete distribution*. 1979.
+- Michael D. Vose. *A linear algorithm for generating random numbers with a given distribution*. IEEE Transactions on Software Engineering, 17(9):972-975, 1991.
+- H. C. Chen and Y. Asau. *On generating random variates from an empirical distribution*. IIE Transactions, 6(2):163-166, 1974.

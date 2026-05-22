@@ -17,8 +17,6 @@ import (
 )
 
 func TestHierarchicalConstantGranularityError(t *testing.T) {
-	hh := New()
-
 	phi := 0.05
 	epsilon := 0.01
 	delta := 0.2
@@ -26,15 +24,13 @@ func TestHierarchicalConstantGranularityError(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(0) // invalid granularity (must be >= 1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for granularity = 0, but got nil")
 	}
 }
 
 func TestHierarchicalConstantLargeGranularity(t *testing.T) {
-	hh := New()
-
 	phi := 0.1
 	epsilon := 0.02
 	delta := 0.1
@@ -42,7 +38,7 @@ func TestHierarchicalConstantLargeGranularity(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(2) // k = 4
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error for granularity = 2: %v", err)
 	}
@@ -66,8 +62,6 @@ func TestHierarchicalConstantLargeGranularity(t *testing.T) {
 }
 
 func TestHierarchicalConstantParametersPhiLessThanEpsilon(t *testing.T) {
-	hh := New()
-
 	phi := 0.01
 	epsilon := 0.05
 	delta := 0.2
@@ -75,15 +69,13 @@ func TestHierarchicalConstantParametersPhiLessThanEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for phi <= epsilon, but got nil")
 	}
 }
 
 func TestHierarchicalConstantParametersTooLargeEpsilon(t *testing.T) {
-	hh := New()
-
 	phi := 0.7
 	epsilon := 0.6
 	delta := 0.2
@@ -91,15 +83,13 @@ func TestHierarchicalConstantParametersTooLargeEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for epsilon > 0.5, but got nil")
 	}
 }
 
 func TestHierarchicalConstantParameters(t *testing.T) {
-	hh := New()
-
 	phi := 0.05
 	epsilon := 0.01
 	delta := 0.2
@@ -107,7 +97,7 @@ func TestHierarchicalConstantParameters(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -146,8 +136,6 @@ func TestHierarchicalConstantParameters(t *testing.T) {
 }
 
 func TestHierarchicalConstantUpdateAndQuery(t *testing.T) {
-	hh := New()
-
 	phi := 0.1
 	epsilon := 0.02
 	delta := 0.1
@@ -155,7 +143,7 @@ func TestHierarchicalConstantUpdateAndQuery(t *testing.T) {
 	universe := int64(1024) // 10 bits depth = 10 layers
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -207,8 +195,6 @@ func TestHierarchicalConstantUpdateAndQuery(t *testing.T) {
 }
 
 func TestHierarchicalConstantReset(t *testing.T) {
-	hh := New()
-
 	phi := 0.1
 	epsilon := 0.02
 	delta := 0.1
@@ -216,7 +202,7 @@ func TestHierarchicalConstantReset(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -283,11 +269,10 @@ func TestHierarchicalConstantExtensiveParameters(t *testing.T) {
 					g.phi, g.epsilon, g.delta, g.granularity, sk.name, hs.name)
 
 				t.Run(testName, func(t *testing.T) {
-					hh := New()
 					h := hs.gen()
 					h.Seed(1337)
 
-					err := hh.Init(sk.factory, h, queue.NewFIFO, g.phi, g.epsilon, g.delta, g.base, g.universe, g.granularity)
+					hh, err := New(sk.factory, h, queue.NewFIFO, g.phi, g.epsilon, g.delta, g.base, g.universe, g.granularity)
 					if err != nil {
 						t.Fatalf("Failed to initialize heavy hitter: %v", err)
 					}
@@ -403,11 +388,10 @@ func TestHierarchicalConstantThesisMetrics(t *testing.T) {
 				for _, alpha := range alphas {
 					testName := fmt.Sprintf("%s_%s_gran%d_alpha%.1f", sk.name, hs.name, gran, alpha)
 					t.Run(testName, func(t *testing.T) {
-						hh := New()
 						h := hs.gen()
 						h.Seed(1337)
 
-						err := hh.Init(sk.factory, h, queue.NewFIFO, phi, epsilon, delta, base, universe, gran)
+						hh, err := New(sk.factory, h, queue.NewFIFO, phi, epsilon, delta, base, universe, gran)
 						if err != nil {
 							t.Fatalf("Failed to initialize heavy hitter: %v", err)
 						}
@@ -496,8 +480,7 @@ func TestHierarchicalConstantThesisMetrics(t *testing.T) {
 var hhs = make(map[string]*HierarchicalConstant)
 
 func benchmarkHierarchicalConstantUpdate(b *testing.B, sk sketch.Factory, h uhash.Uhash, name string, phi, epsilon, delta, base float64, universe int64, granularity uint8) {
-	hh := New().(*HierarchicalConstant)
-	_ = hh.Init(sk, h, queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, _ := New(sk, h, queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 
 	for i := 0; b.Loop(); i++ {
 		hh.Update(int64(i%1024), 1)

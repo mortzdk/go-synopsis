@@ -2,66 +2,119 @@
 // heavyhitter.go
 // Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.dk>
 //
-// An interface used to define methods of approximate heavyhitter algorithms
-// that can be used to find the most frequently appearing items in a data
-// stream.
-// https://en.wikipedia.org/wiki/Streaming_algorithm
-//
 // Distributed under terms of the MIT license.
 //
 
 // Package heavyhitter provides interfaces and types for approximate heavyhitter
-// implementations
+// implementations, supporting both hierarchical range tracking and flat stream Top-K.
 package heavyhitter
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/collection"
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/uhash"
+	"strconv"
+	"unsafe"
 )
 
-// HeavyHitter is the common interface implemented by all sketches
+// HeavyHitter tracks the most frequent elements in a flat stream of arbitrary strings.
 type HeavyHitter interface {
-	// Init initializes a heavyhitter with the given parameters
-	Init(sketch.Factory, uhash.Uhash, collection.FIFOFactory, float64, float64, float64, float64, int64, uint8) error
+	// Update registers the arrival of an item with a given frequency count.
+	Update(item string, count int64)
 
-	// Update updates a sketch for a given index with the given value
-	Update(int64, int64)
+	// Query returns the current list of candidate heavy hitters.
+	Query() []string
 
-	// Query performs a heavyhitter query into the data structure and returns
-	// a set of heavyhitters
-	Query() []int64
-
-	// Resets the heavyhitter structure to its initial state
-	Reset()
-
-	// The granularity of the universe
-	Granularity() uint8
-
-	// The branching factor of the underlying tree
-	BranchingFactor() uint64
-
-	// The base of the logarithm in use
-	Base() float64
-
-	// The fraction frequency
-	Phi() float64
-
-	// The probability of failure in an underlying sketch
-	Delta() float64
-
-	// The approximation factor
-	Epsilon() float64
-
-	// The size of the universe
-	Universe() int64
-
-	// The L1 norm of the data
+	// L1 return the L1 norm of the data
 	L1() uint64
 
-	// Bytes used in structure
+	// Reset clears all tracking state.
+	Reset()
+
+	// Space returns the memory footprint in bytes.
 	Space() uint64
 }
 
-// Factory defines a function that returns a HeavyHitter implementation
+// HeavyHitterInteger tracks the most frequent integers in a flat stream of arbitrary integers.
+type HeavyHitterInteger interface {
+	// Update registers the arrival of an item with a given frequency count.
+	Update(item int64, count int64)
+
+	// Query returns the current list of candidate heavy hitters.
+	Query() []int64
+
+	// L1 return the L1 norm of the data
+	L1() uint64
+
+	// Reset clears all tracking state.
+	Reset()
+
+	// Space returns the memory footprint in bytes.
+	Space() uint64
+}
+
+// Candidate represents a tracked flat heavy hitter item.
+type Candidate struct {
+	Item     string
+	Count    int64 // Estimated frequency
+	MaxError int64 // Maximum possible over-estimation error
+}
+
+// Dyadic is a marker interface for implementations that support dyadic range tracking.
+type Dyadic interface {
+	Granularity() uint8
+	BranchingFactor() uint64
+}
+
+// ApproximateHeavyHitter is a marker interface for implementations that support approximate
+// error bounds.
+type ApproximateHeavyHitter interface {
+	Phi() float64
+	Delta() float64
+	Epsilon() float64
+	Universe() int64
+	Base() int64
+}
+
+// Factory defines a function that returns a HeavyHitter implementation.
 type Factory func() HeavyHitter
+
+type flatHeavyHitterInteger struct {
+	flat HeavyHitter
+}
+
+// NewFlatIntTopK creates a new IntTopK adapter wrapping the given TopK instance.
+func NewFlatHeavyHitterInteger(flat HeavyHitter) HeavyHitterInteger {
+	if flat == nil {
+		return nil
+	}
+	return &flatHeavyHitterInteger{flat: flat}
+}
+
+// Update converts the int64 item to string and registers it in the TopK tracker.
+func (a *flatHeavyHitterInteger) Update(item int64, count int64) {
+	str := strconv.FormatInt(item, 10)
+	a.flat.Update(str, count)
+}
+
+// Query retrieves candidates and parses the string items back into int64.
+func (a *flatHeavyHitterInteger) Query() []int64 {
+	candidates := a.flat.Query()
+	items := make([]int64, len(candidates))
+	for i, c := range candidates {
+		val, _ := strconv.ParseInt(c, 10, 64)
+		items[i] = val
+	}
+	return items
+}
+
+// Reset clears all tracking state in the underlying tracker.
+func (a *flatHeavyHitterInteger) Reset() {
+	a.flat.Reset()
+}
+
+// Space returns the memory footprint of the adapter and the underlying tracker.
+func (a *flatHeavyHitterInteger) Space() uint64 {
+	return uint64(unsafe.Sizeof(*a)) + a.flat.Space()
+}
+
+func (a *flatHeavyHitterInteger) L1() uint64 {
+	return a.flat.L1()
+}

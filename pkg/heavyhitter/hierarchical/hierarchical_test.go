@@ -24,8 +24,6 @@ import (
 )
 
 func TestHierarchicalParametersPhiLessThanEpsilon(t *testing.T) {
-	hh := New()
-
 	phi := 0.01
 	epsilon := 0.05
 	delta := 0.2
@@ -33,7 +31,7 @@ func TestHierarchicalParametersPhiLessThanEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error(
 			"expected",
@@ -45,8 +43,6 @@ func TestHierarchicalParametersPhiLessThanEpsilon(t *testing.T) {
 }
 
 func TestHierarchicalParametersTooLargeEpsilon(t *testing.T) {
-	hh := New()
-
 	phi := 0.7
 	epsilon := 0.6
 	delta := 0.2
@@ -54,7 +50,7 @@ func TestHierarchicalParametersTooLargeEpsilon(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error(
 			"expected",
@@ -66,8 +62,6 @@ func TestHierarchicalParametersTooLargeEpsilon(t *testing.T) {
 }
 
 func TestHierarchicalParameters(t *testing.T) {
-	hh := New()
-
 	phi := 0.05
 	epsilon := 0.01
 	delta := 0.2
@@ -75,7 +69,7 @@ func TestHierarchicalParameters(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	err := hh.Init(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Error(
 			"expected",
@@ -226,11 +220,10 @@ func TestHierarchicalExtensiveParameters(t *testing.T) {
 					g.phi, g.epsilon, g.delta, g.granularity, sk.name, hs.name)
 
 				t.Run(testName, func(t *testing.T) {
-					hh := New()
 					h := hs.gen()
 					h.Seed(1337)
 
-					err := hh.Init(sk.factory, h, queue.NewFIFO, g.phi, g.epsilon, g.delta, g.base, g.universe, g.granularity)
+					hh, err := New(sk.factory, h, queue.NewFIFO, g.phi, g.epsilon, g.delta, g.base, g.universe, g.granularity)
 					if err != nil {
 						t.Fatalf("Failed to initialize heavy hitter: %v", err)
 					}
@@ -346,11 +339,10 @@ func TestHierarchicalThesisMetrics(t *testing.T) {
 				for _, alpha := range alphas {
 					testName := fmt.Sprintf("%s_%s_gran%d_alpha%.1f", sk.name, hs.name, gran, alpha)
 					t.Run(testName, func(t *testing.T) {
-						hh := New()
 						h := hs.gen()
 						h.Seed(1337)
 
-						err := hh.Init(sk.factory, h, queue.NewFIFO, phi, epsilon, delta, base, universe, gran)
+						hh, err := New(sk.factory, h, queue.NewFIFO, phi, epsilon, delta, base, universe, gran)
 						if err != nil {
 							t.Fatalf("Failed to initialize heavy hitter: %v", err)
 						}
@@ -439,8 +431,7 @@ func TestHierarchicalThesisMetrics(t *testing.T) {
 var hhs = make(map[string]*Hierarchical)
 
 func benchmarkHierarchicalUpdate(b *testing.B, sk sketch.Factory, h uhash.Uhash, name string, phi, epsilon, delta, base float64, universe int64, granularity uint8) {
-	hh := New().(*Hierarchical)
-	_ = hh.Init(sk, h, queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hh, _ := New(sk, h, queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 
 	for i := 0; b.Loop(); i++ {
 		hh.Update(int64(i%1024), 1)

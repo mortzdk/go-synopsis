@@ -1,0 +1,263 @@
+//
+// spacesaving.go
+// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+//
+// Distributed under terms of the MIT license.
+//
+
+package spacesaving
+
+import (
+	"unsafe"
+)
+
+// Node represents a tracked item in the StreamSummary.
+type Node struct {
+	item     string
+	count    int64
+	maxError int64
+	bucket   *Bucket
+	prev     *Node
+	next     *Node
+}
+
+// Bucket represents a frequency level containing a list of Nodes.
+type Bucket struct {
+	value int64
+	prev  *Bucket
+	next  *Bucket
+	head  *Node
+	tail  *Node
+}
+
+// SpaceSaving implements the heavyhitter.TopK interface using the Space Saving algorithm.
+type SpaceSaving struct {
+	k          int
+	nodeMap    map[string]*Node
+	bucketHead *Bucket // Pointer to the minimum frequency bucket
+	l1         uint64
+}
+
+// New creates a new SpaceSaving Top-K tracker with capacity k.
+func New(k int) *SpaceSaving {
+	if k <= 0 {
+		return nil
+	}
+	return &SpaceSaving{
+		k:       k,
+		nodeMap: make(map[string]*Node, k),
+	}
+}
+
+// Update registers the arrival of an item with a given frequency count.
+func (s *SpaceSaving) Update(item string, count int64) {
+	if count <= 0 {
+		return
+	}
+	s.l1 += uint64(count)
+
+	// Case 1: Item is already monitored
+	if node, exists := s.nodeMap[item]; exists {
+		s.incrementNode(node, count)
+		return
+	}
+
+	// Case 2: Summary has free capacity
+	if len(s.nodeMap) < s.k {
+		node := &Node{
+			item:  item,
+			count: count,
+		}
+		s.nodeMap[item] = node
+		s.insertNodeIntoBucket(node, count)
+		return
+	}
+
+	// Case 3: Summary is full. Replace the minimum monitored item.
+	minBucket := s.bucketHead
+	if minBucket == nil || minBucket.head == nil {
+		return // Should not happen if capacity is full
+	}
+
+	// Retrieve the victim node (minimum frequency element)
+	victim := minBucket.head
+	delete(s.nodeMap, victim.item)
+
+	// Update victim node with new item metadata
+	victim.item = item
+	victim.maxError = victim.count
+	s.nodeMap[item] = victim
+
+	// Increment node count and reposition
+	s.incrementNode(victim, count)
+}
+
+// Query returns the current heavy hitters candidate list.
+func (s *SpaceSaving) Query() []string {
+	candidates := make([]string, 0, len(s.nodeMap))
+
+	// Traverse buckets from highest frequency to lowest
+	currBucket := s.bucketHead
+	if currBucket == nil {
+		return candidates
+	}
+
+	// Find the tail of the bucket list (highest frequency)
+	for currBucket.next != nil {
+		currBucket = currBucket.next
+	}
+
+	// Traverse backwards to collect candidates
+	for currBucket != nil {
+		node := currBucket.head
+		for node != nil {
+			candidates = append(candidates, node.item)
+			node = node.next
+		}
+		currBucket = currBucket.prev
+	}
+
+	return candidates
+}
+
+// Reset clears all tracked items and buckets.
+func (s *SpaceSaving) Reset() {
+	s.nodeMap = make(map[string]*Node, s.k)
+	s.bucketHead = nil
+	s.l1 = 0
+}
+
+// L1 returns the L1 norm of the data.
+func (s *SpaceSaving) L1() uint64 {
+	return s.l1
+}
+
+// Space returns the memory footprint of the Space Saving tracker in bytes.
+func (s *SpaceSaving) Space() uint64 {
+	space := uint64(unsafe.Sizeof(*s))
+
+	// Approximate memory of node map entry structures
+	// In Go, map overhead is ~16 bytes per bucket plus entry structures.
+	space += uint64(len(s.nodeMap)) * (uint64(unsafe.Sizeof(Node{})) + 32)
+
+	// Bucket structures
+	currBucket := s.bucketHead
+	for currBucket != nil {
+		space += uint64(unsafe.Sizeof(Bucket{}))
+		currBucket = currBucket.next
+	}
+
+	return space
+}
+
+// Helper: increments a node's count and shifts it to the correct bucket.
+func (s *SpaceSaving) incrementNode(node *Node, increment int64) {
+	oldBucket := node.bucket
+	newVal := node.count + increment
+
+	// Remove node from its old bucket
+	s.removeNodeFromBucket(node)
+
+	// Position node in its new bucket
+	s.insertNodeIntoBucket(node, newVal)
+
+	// Clean up old bucket if it became empty
+	if oldBucket.head == nil {
+		s.removeBucket(oldBucket)
+	}
+}
+
+// Helper: removes a node from its current bucket's doubly-linked list.
+func (s *SpaceSaving) removeNodeFromBucket(node *Node) {
+	b := node.bucket
+	if b == nil {
+		return
+	}
+
+	if node.prev != nil {
+		node.prev.next = node.next
+	} else {
+		b.head = node.next
+	}
+
+	if node.next != nil {
+		node.next.prev = node.prev
+	} else {
+		b.tail = node.prev
+	}
+
+	node.prev = nil
+	node.next = nil
+	node.bucket = nil
+}
+
+// Helper: inserts a node into the bucket matching the new target count.
+func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64) {
+	node.count = val
+
+	// Find if a bucket with 'val' already exists.
+	// Since increments are dynamic, we start searching from the minimum bucket or adjacent bucket.
+	var targetBucket *Bucket
+
+	if s.bucketHead == nil {
+		// First bucket creation
+		targetBucket = &Bucket{value: val}
+		s.bucketHead = targetBucket
+	} else {
+		// Traverse up from bucketHead to find the correct insertion spot
+		curr := s.bucketHead
+		var lastLess *Bucket
+
+		for curr != nil && curr.value <= val {
+			if curr.value == val {
+				targetBucket = curr
+				break
+			}
+			lastLess = curr
+			curr = curr.next
+		}
+
+		if targetBucket == nil {
+			// Create a new bucket at the correct sorted location
+			targetBucket = &Bucket{value: val}
+			if lastLess == nil {
+				// Insert at head
+				targetBucket.next = s.bucketHead
+				s.bucketHead.prev = targetBucket
+				s.bucketHead = targetBucket
+			} else {
+				// Insert after lastLess
+				targetBucket.next = lastLess.next
+				targetBucket.prev = lastLess
+				if lastLess.next != nil {
+					lastLess.next.prev = targetBucket
+				}
+				lastLess.next = targetBucket
+			}
+		}
+	}
+
+	// Append node to targetBucket's node list
+	node.bucket = targetBucket
+	if targetBucket.head == nil {
+		targetBucket.head = node
+		targetBucket.tail = node
+	} else {
+		targetBucket.tail.next = node
+		node.prev = targetBucket.tail
+		targetBucket.tail = node
+	}
+}
+
+// Helper: removes an empty bucket from the bucket list.
+func (s *SpaceSaving) removeBucket(b *Bucket) {
+	if b.prev != nil {
+		b.prev.next = b.next
+	} else {
+		s.bucketHead = b.next
+	}
+
+	if b.next != nil {
+		b.next.prev = b.prev
+	}
+}

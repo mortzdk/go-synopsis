@@ -375,16 +375,25 @@ func (w *Wordvector) SetUint64(offset uint64, width uint64, value uint64) (bitve
 
 // SetUint32 sets an uint32 from the given range with the specified width
 func (w *Wordvector) SetUint32(offset uint64, width uint64, value uint32) (bitvector.Bitvector, error) {
+	if width > 32 {
+		return nil, fmt.Errorf("Width cannot exceed 32 bits")
+	}
 	return w.SetUint64(offset, width, uint64(value))
 }
 
 // SetUint16 sets an uint16 from the given range with the specified width
 func (w *Wordvector) SetUint16(offset uint64, width uint64, value uint16) (bitvector.Bitvector, error) {
+	if width > 16 {
+		return nil, fmt.Errorf("Width cannot exceed 16 bits")
+	}
 	return w.SetUint64(offset, width, uint64(value))
 }
 
 // SetUint8 sets an uint8 from the given range with the specified width
 func (w *Wordvector) SetUint8(offset uint64, width uint64, value uint8) (bitvector.Bitvector, error) {
+	if width > 8 {
+		return nil, fmt.Errorf("Width cannot exceed 8 bits")
+	}
 	return w.SetUint64(offset, width, uint64(value))
 }
 

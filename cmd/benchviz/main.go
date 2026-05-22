@@ -217,12 +217,18 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 		cleanName = cleanName[:idx]
 	}
 
+	// Normalize slashes to underscores
+	cleanName = strings.ReplaceAll(cleanName, "/", "_")
+
 	res.Mode = "Standard"
 	res.Params = make(map[string]string)
 
 	if strings.Contains(cleanName, "_") {
 		parts := strings.Split(cleanName, "_")
 		firstPart := parts[0]
+		if firstPart == "SelectImplementations" {
+			firstPart = "Select"
+		}
 
 		if strings.Contains(firstPart, "Sketch") {
 			res.Category = "Sketch"
@@ -276,16 +282,36 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Params["sketch"] = "countmin"
 			}
 
-		} else if strings.HasPrefix(firstPart, "Median") {
+		} else if firstPart == "ComparableHH" {
+			res.Category = "ComparableHH"
+			res.Type = "Comparable"
+			if len(parts) > 1 {
+				res.Operation = parts[1]
+			}
+			if len(parts) > 3 {
+				res.Algorithm = parts[3]
+			}
+			if len(parts) > 4 {
+				res.Mode = parts[4]
+			}
+			for i := 5; i < len(parts)-1; i += 2 {
+				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+			}
+
+		} else if strings.HasPrefix(firstPart, "Median") || firstPart == "Wirth" || firstPart == "QS" || firstPart == "Sort" || firstPart == "FloydRivest" {
 			res.Category = "Median"
 			res.Type = "Median"
 			res.Operation = "Find"
 
-			alg := strings.TrimPrefix(firstPart, "Median")
-			if alg == "" {
-				res.Algorithm = "Pivot-Standard"
+			if firstPart == "Wirth" || firstPart == "QS" || firstPart == "Sort" || firstPart == "FloydRivest" {
+				res.Algorithm = firstPart
 			} else {
-				res.Algorithm = alg
+				alg := strings.TrimPrefix(firstPart, "Median")
+				if alg == "" {
+					res.Algorithm = "Pivot-Standard"
+				} else {
+					res.Algorithm = alg
+				}
 			}
 
 			res.Mode = "Standard"
@@ -299,6 +325,16 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			if len(parts) > 1 {
 				res.Type = parts[1]
 				res.Algorithm = parts[1]
+			}
+			res.Mode = "Standard"
+		} else if firstPart == "Generators" {
+			res.Category = "Randomness"
+			res.Type = "Generator"
+			if len(parts) > 1 {
+				res.Algorithm = parts[1]
+			}
+			if len(parts) > 2 {
+				res.Operation = parts[2]
 			}
 			res.Mode = "Standard"
 		} else if firstPart == "Bytevector" || firstPart == "Wordvector" || firstPart == "Simdvector" || firstPart == "Rank" || firstPart == "Select" {
@@ -406,14 +442,24 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			}
 			res.Algorithm = "Slice/Struct"
 
-		} else if strings.HasPrefix(cleanName, "Median") {
+		} else if strings.HasPrefix(cleanName, "Median") || strings.HasPrefix(cleanName, "Wirth") || strings.HasPrefix(cleanName, "QS") || strings.HasPrefix(cleanName, "Sort") || strings.HasPrefix(cleanName, "FloydRivest") {
 			res.Category = "Median"
 			res.Type = "Median"
 			res.Operation = "Find"
 
-			// Median algorithms: MedianSmall, MedianWirthSmall, MedianQSSmall, MedianSortSmall, MedianRQSSmall, MedianFloydRivestSmall
-			// Let's strip Median prefix and Small/Large suffix
-			alg := strings.TrimPrefix(cleanName, "Median")
+			var alg string
+			if strings.HasPrefix(cleanName, "Wirth") {
+				alg = "Wirth"
+			} else if strings.HasPrefix(cleanName, "QS") {
+				alg = "QS"
+			} else if strings.HasPrefix(cleanName, "Sort") {
+				alg = "Sort"
+			} else if strings.HasPrefix(cleanName, "FloydRivest") {
+				alg = "FloydRivest"
+			} else {
+				alg = strings.TrimPrefix(cleanName, "Median")
+			}
+
 			if strings.HasSuffix(alg, "Small") {
 				res.Mode = "Small Input"
 				res.Algorithm = strings.TrimSuffix(alg, "Small")
@@ -1156,6 +1202,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                 Heavy Hitters (heavyhitter)
             </div>
+            <div class="nav-item" onclick="switchView('comparablehh', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                Comparable Heavy Hitters
+            </div>
             <div class="nav-item" onclick="switchView('median', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                 Median Search (median)
@@ -1171,6 +1221,10 @@ const htmlTemplate = `<!DOCTYPE html>
             <div class="nav-item" onclick="switchView('sampling', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
                 Discrete Sampling (solitaire)
+            </div>
+            <div class="nav-item" onclick="switchView('randomness', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                Randomness (urand)
             </div>
             <div class="nav-item" onclick="switchView('raw', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -1385,33 +1439,38 @@ const htmlTemplate = `<!DOCTYPE html>
                     Sketch Configuration Filters
                 </div>
                 <div class="filter-inputs">
-                    <select id="sketch-mode-select" class="select-input" onchange="onSketchFilterChange()">
+                    <select id="sketch-mode-select" class="select-input" onchange="onSketchFilterChange(this)">
                         <option value="Dynamic">Dynamic Size Mode (eps/delta based)</option>
                         <option value="Fixed">Fixed Size Mode (width/depth based)</option>
+                    </select>
+                    <select id="sketch-type-select" class="select-input" onchange="onSketchFilterChange(this)">
+                        <option value="All">All Sketches (Comparison)</option>
+                        <option value="CountMin">Count-Min Sketch</option>
+                        <option value="CountMedian">Count-Median Sketch</option>
                     </select>
                     
                     <!-- Dynamic mode filters -->
                     <div id="sketch-dyn-filters" style="display: flex; gap: 0.75rem;">
-                        <select id="sketch-eps-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-eps-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
-                        <select id="sketch-delta-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-delta-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
-                        <select id="sketch-base-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-base-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
                     </div>
 
                     <!-- Fixed mode filters -->
                     <div id="sketch-fixed-filters" style="display: none; gap: 0.75rem;">
-                        <select id="sketch-width-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-width-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
-                        <select id="sketch-depth-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-depth-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
-                        <select id="sketch-fixed-base-select" class="select-input" onchange="onSketchFilterChange()">
+                        <select id="sketch-fixed-base-select" class="select-input" onchange="onSketchFilterChange(this)">
                             <!-- JS populated -->
                         </select>
                     </div>
@@ -1581,6 +1640,97 @@ const htmlTemplate = `<!DOCTYPE html>
                                 </tr>
                             </thead>
                             <tbody id="hh-rows">
+                                <!-- JS populated -->
+                            </tbody>
+                        </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4b. Comparable Heavy Hitters View Pane -->
+        <div id="view-comparablehh" class="view-pane">
+            <div class="theory-box indigo animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Comparable Heavy Hitters Benchmarks
+                </h4>
+                <p>
+                    This benchmark evaluates flat trackers (<strong>Space Saving</strong>, <strong>Misra-Gries</strong>, and <strong>Sketch Heaps</strong>) against hierarchical range trackers (<strong>Standard HHH</strong> and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
+                    The capacity $k$ of flat trackers is mathematically mapped to HHH threshold $\phi = 1/k$.
+                </p>
+                <p style="margin-top: 0.5rem; font-size: 0.85rem;">
+                    <strong>Setup A:</strong> $k = 100$ ($\phi = 0.01$, HHH $\epsilon = 0.002$, $\delta = 0.05$)<br>
+                    <strong>Setup B:</strong> $k = 1000$ ($\phi = 0.001$, HHH $\epsilon = 0.0002$, $\delta = 0.05$)
+                </p>
+            </div>
+
+            <!-- Parameters Filter Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                    Setup Configuration & Scale
+                </div>
+                <div class="filter-inputs">
+                    <select id="comparablehh-setup-select" class="select-input" onchange="onComparableFilterChange()">
+                        <option value="100">Setup A (k=100)</option>
+                        <option value="1000">Setup B (k=1000)</option>
+                    </select>
+                    <select id="comparablehh-scale-select" class="select-input" onchange="onComparableFilterChange()">
+                        <option value="log">Logarithmic Scale (Space)</option>
+                        <option value="linear">Linear Scale (Space)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Analytics Visualizations -->
+            <div id="comparablehh-viz-area">
+                <div class="analytics-layout equal-split animate-slide stagger-3">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Throughput Profile</h3>
+                                <p>Comparison of update throughput (Million ops/sec, higher is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="comparablehhThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Structural Space Footprint</h3>
+                                <p>Memory consumption in bytes (lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="comparablehhSpaceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card animate-slide stagger-4">
+                    <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                        <div class="chart-title-area">
+                            <h3>Comparable Heavy Hitter Performance Details</h3>
+                            <p>Detailed performance profile sorted by category and algorithm</p>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Algorithm Name</th>
+                                    <th>Interface / Type</th>
+                                    <th>Key Mode</th>
+                                    <th>Speed (ns/op)</th>
+                                    <th>Throughput (ops/sec)</th>
+                                    <th>Memory Space</th>
+                                    <th class="text-right">Allocs/Op</th>
+                                </tr>
+                            </thead>
+                            <tbody id="comparablehh-rows">
                                 <!-- JS populated -->
                             </tbody>
                         </table>
@@ -1797,6 +1947,71 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
         </div>
 
+        <!-- 7.5 Randomness & Generators View Pane -->
+        <div id="view-randomness" class="view-pane">
+            <div class="theory-box emerald animate-slide stagger-1">
+                <h4>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Random Number Generators (urand)
+                </h4>
+                <p>
+                    Performance characteristics of random number generators. <strong>GoRand</strong> wraps the Go standard library. <strong>MWC</strong> implements a high-performance Multiply-With-Carry generator. <strong>Xorshift</strong> uses a fast bitwise 64-bit algorithm. <strong>Hardware</strong> leverages hardware-accelerated RDRAND instructions. All generators implement the <code>urand.Source</code> interface to decouple randomness from algorithms.
+                </p>
+            </div>
+
+            <div class="analytics-layout equal-split animate-slide stagger-2">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Generator Throughput</h3>
+                            <p>Million operations per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="randomnessThChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Generator Latency</h3>
+                            <p>Execution time (ns/op) (lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="randomnessLatChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Generator Performance Registry</h3>
+                        <p>Detailed performance breakdown of random number generators</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Generator</th>
+                                <th>Operation</th>
+                                <th class="text-right">Speed (ns/op)</th>
+                                <th class="text-right">Throughput (ops/sec)</th>
+                                <th class="text-right">Bytes/Op</th>
+                                <th class="text-right">Allocs/Op</th>
+                            </tr>
+                        </thead>
+                        <tbody id="randomness-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <!-- 8. Discrete Sampling View Pane -->
         <div id="view-sampling" class="view-pane">
             <div class="theory-box indigo animate-slide stagger-1">
@@ -1949,6 +2164,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Heavy Hitters';
                 subEl.innerText = 'Performance comparing Hierarchical Heavy Hitters vs constant-space optimization';
                 renderHeavyHitterView();
+            } else if (viewName === 'comparablehh') {
+                titleEl.innerText = 'Comparable Heavy Hitters';
+                subEl.innerText = 'Comparable benchmark evaluating flat general (string), adapted integer, and hierarchical range heavy hitter trackers';
+                renderComparableHHView();
             } else if (viewName === 'median') {
                 titleEl.innerText = 'Median selection';
                 subEl.innerText = 'Linear-time selection algorithms compared across varying input array dimensions';
@@ -1965,6 +2184,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Discrete Sampling';
                 subEl.innerText = 'Comparison of exact and approximate discrete distribution sampling algorithms';
                 renderSamplingView();
+            } else if (viewName === 'randomness') {
+                titleEl.innerText = 'Randomness & Generators';
+                subEl.innerText = 'Performance comparing random number generators (RNGs) under the urand package';
+                renderRandomnessView();
             } else if (viewName === 'raw') {
                 titleEl.innerText = 'Raw Execution Logs';
                 subEl.innerText = 'Direct stdout execution logging output from Go benchmark runtime';
@@ -2397,6 +2620,74 @@ const htmlTemplate = `<!DOCTYPE html>
             });
         }
 
+        // Randomness View Renderer
+        function renderRandomnessView() {
+            const randomnessBenches = BENCHMARK_DATA.filter(r => r.category === 'Randomness');
+            
+            const generators = ['GoRand', 'MWC', 'Xorshift', 'Hardware'];
+            const uint64QPS = [], float64QPS = [];
+            const uint64Lat = [], float64Lat = [];
+
+            generators.forEach(gen => {
+                const u = randomnessBenches.find(r => r.algorithm === gen && r.operation === 'Uint64');
+                const f = randomnessBenches.find(r => r.algorithm === gen && r.operation === 'Float64');
+                uint64QPS.push(u ? u.qps / 1e6 : 0);
+                float64QPS.push(f ? f.qps / 1e6 : 0);
+                uint64Lat.push(u ? u.ns_op : 0);
+                float64Lat.push(f ? f.ns_op : 0);
+            });
+
+            const ctxTh = document.getElementById('randomnessThChart').getContext('2d');
+            activeCharts.randomnessTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: generators,
+                    datasets: [
+                        { label: 'Uint64', data: uint64QPS, backgroundColor: chartColors.emerald, borderRadius: 4 },
+                        { label: 'Float64', data: float64QPS, backgroundColor: chartColors.cyan, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Million Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('randomnessLatChart').getContext('2d');
+            activeCharts.randomnessLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: generators,
+                    datasets: [
+                        { label: 'Uint64', data: uint64Lat, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Float64', data: float64Lat, backgroundColor: chartColors.rose, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('randomness-rows');
+            body.innerHTML = '';
+            const sorted = [...randomnessBenches].sort((a, b) => {
+                if (a.algorithm !== b.algorithm) return a.algorithm.localeCompare(b.algorithm);
+                return a.operation.localeCompare(b.operation);
+            });
+
+            sorted.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-emerald">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                body.appendChild(tr);
+            });
+        }
+
         // Hash Engines View Renderer
         function renderHashView() {
             const hashBenches = BENCHMARK_DATA.filter(r => r.category === 'Hash');
@@ -2465,7 +2756,7 @@ const htmlTemplate = `<!DOCTYPE html>
         }
 
         // Sketches Filtering Controller
-        function onSketchFilterChange() {
+        function onSketchFilterChange(el) {
             const mode = document.getElementById('sketch-mode-select').value;
             const dynFilters = document.getElementById('sketch-dyn-filters');
             const fixedFilters = document.getElementById('sketch-fixed-filters');
@@ -2478,41 +2769,100 @@ const htmlTemplate = `<!DOCTYPE html>
                 fixedFilters.style.display = 'none';
             }
 
+            // If the change came from the type selector or mode selector, auto-select a valid param combination
+            if (el && (el.id === 'sketch-type-select' || el.id === 'sketch-mode-select')) {
+                const type = document.getElementById('sketch-type-select').value;
+                autoSelectValidParams(type, mode);
+            }
+
             renderSketchView();
+        }
+
+        function autoSelectValidParams(type, mode) {
+            // Find the first benchmark that matches category='Sketch', type=type (if not 'All'), and mode=mode
+            const matches = BENCHMARK_DATA.filter(r => {
+                return r.category === 'Sketch' && 
+                       r.mode === mode && 
+                       (type === 'All' || r.type === type);
+            });
+
+            if (matches.length > 0) {
+                const first = matches[0];
+                if (first.params) {
+                    if (mode === 'Fixed') {
+                        if (first.params.width) document.getElementById('sketch-width-select').value = first.params.width;
+                        if (first.params.depth) document.getElementById('sketch-depth-select').value = first.params.depth;
+                        const firstBase = first.params.base || first.params.k;
+                        if (firstBase) document.getElementById('sketch-fixed-base-select').value = firstBase;
+                    } else {
+                        if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
+                        if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
+                        const firstBase = first.params.base || first.params.k;
+                        if (firstBase) document.getElementById('sketch-base-select').value = firstBase;
+                    }
+                }
+            }
         }
 
         function renderSketchView() {
             destroyAllCharts();
 
             const mode = document.getElementById('sketch-mode-select').value;
+            const selectedType = document.getElementById('sketch-type-select').value;
             let matching = [];
 
-            if (mode === 'Fixed') {
-                const w = document.getElementById('sketch-width-select').value;
-                const d = document.getElementById('sketch-depth-select').value;
-                const base = document.getElementById('sketch-fixed-base-select').value;
-
-                matching = BENCHMARK_DATA.filter(r => {
-                    return r.category === 'Sketch' && 
-                           r.mode === 'Fixed' && 
-                           r.params && 
-                           r.params.width === w && 
-                           r.params.depth === d && 
-                           (r.params.base === base || r.params.k === base);
-                });
+            if (selectedType === 'All') {
+                if (mode === 'Fixed') {
+                    const w = document.getElementById('sketch-width-select').value;
+                    const d = document.getElementById('sketch-depth-select').value;
+                    matching = BENCHMARK_DATA.filter(r => {
+                        return r.category === 'Sketch' && 
+                               r.mode === 'Fixed' && 
+                               r.params && 
+                               r.params.width === w && 
+                               r.params.depth === d && 
+                               ((r.type === 'CountMin' && r.params.base === '2') ||
+                                (r.type === 'CountMedian' && (r.params.base === '4' || r.params.k === '4')));
+                    });
+                } else {
+                    const delta = document.getElementById('sketch-delta-select').value;
+                    matching = BENCHMARK_DATA.filter(r => {
+                        return r.category === 'Sketch' && 
+                               r.mode === 'Dynamic' && 
+                               r.params && 
+                               r.params.delta === delta && 
+                               ((r.type === 'CountMin' && r.params.eps === '0.000976562' && r.params.base === '2') ||
+                                (r.type === 'CountMedian' && r.params.eps === '0.03125' && (r.params.base === '4' || r.params.k === '4')));
+                    });
+                }
             } else {
-                const eps = document.getElementById('sketch-eps-select').value;
-                const delta = document.getElementById('sketch-delta-select').value;
-                const base = document.getElementById('sketch-base-select').value;
-
-                matching = BENCHMARK_DATA.filter(r => {
-                    return r.category === 'Sketch' && 
-                           r.mode === 'Dynamic' && 
-                           r.params && 
-                           r.params.eps === eps && 
-                           r.params.delta === delta && 
-                           (r.params.base === base || r.params.k === base);
-                });
+                if (mode === 'Fixed') {
+                    const w = document.getElementById('sketch-width-select').value;
+                    const d = document.getElementById('sketch-depth-select').value;
+                    const base = document.getElementById('sketch-fixed-base-select').value;
+                    matching = BENCHMARK_DATA.filter(r => {
+                        return r.category === 'Sketch' && 
+                               r.mode === 'Fixed' && 
+                               r.type === selectedType &&
+                               r.params && 
+                               r.params.width === w && 
+                               r.params.depth === d && 
+                               (r.params.base === base || r.params.k === base);
+                    });
+                } else {
+                    const eps = document.getElementById('sketch-eps-select').value;
+                    const delta = document.getElementById('sketch-delta-select').value;
+                    const base = document.getElementById('sketch-base-select').value;
+                    matching = BENCHMARK_DATA.filter(r => {
+                        return r.category === 'Sketch' && 
+                               r.mode === 'Dynamic' && 
+                               r.type === selectedType &&
+                               r.params && 
+                               r.params.eps === eps && 
+                               r.params.delta === delta && 
+                               (r.params.base === base || r.params.k === base);
+                    });
+                }
             }
 
             const emptyState = document.getElementById('sketch-empty-state');
@@ -2547,17 +2897,22 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // Draw Throughput Comparison
+            const datasetsTh = [];
+            if (selectedType === 'All' || selectedType === 'CountMin') {
+                datasetsTh.push({ label: 'Count-Min Update', data: cmUpdate, backgroundColor: chartColors.cyan, borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Min Query', data: cmQuery, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMedian') {
+                datasetsTh.push({ label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+            }
+
             const ctxTh = document.getElementById('sketchThroughputChart').getContext('2d');
             activeCharts.sketchTh = new Chart(ctxTh, {
                 type: 'bar',
                 data: {
                     labels: algorithms,
-                    datasets: [
-                        { label: 'Count-Min Update', data: cmUpdate, backgroundColor: chartColors.cyan, borderRadius: 4 },
-                        { label: 'Count-Min Query', data: cmQuery, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 },
-                        { label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 },
-                        { label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 }
-                    ]
+                    datasets: datasetsTh
                 },
                 options: getStandardOptions('Throughput (Million ops/sec)')
             });
@@ -2580,17 +2935,22 @@ const htmlTemplate = `<!DOCTYPE html>
                 cmdQueryLat.push(cmdq ? cmdq.ns_op : 0);
             });
 
+            const datasetsLat = [];
+            if (selectedType === 'All' || selectedType === 'CountMin') {
+                datasetsLat.push({ label: 'Count-Min Update', data: cmUpdateLat, backgroundColor: chartColors.cyan, borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Min Query', data: cmQueryLat, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMedian') {
+                datasetsLat.push({ label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+            }
+
             const ctxLat = document.getElementById('sketchLatencyChart').getContext('2d');
             activeCharts.sketchLat = new Chart(ctxLat, {
                 type: 'bar',
                 data: {
                     labels: algorithms,
-                    datasets: [
-                        { label: 'Count-Min Update', data: cmUpdateLat, backgroundColor: chartColors.cyan, borderRadius: 4 },
-                        { label: 'Count-Min Query', data: cmQueryLat, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 },
-                        { label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 },
-                        { label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 }
-                    ]
+                    datasets: datasetsLat
                 },
                 options: getStandardOptions('Latency (ns/op - lower is better)')
             });
@@ -2756,6 +3116,174 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(0) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Comparable Heavy Hitters Controller
+        function onComparableFilterChange() {
+            renderComparableHHView();
+        }
+
+        function renderComparableHHView() {
+            destroyAllCharts();
+
+            const setupK = document.getElementById('comparablehh-setup-select').value;
+            const scale = document.getElementById('comparablehh-scale-select').value;
+
+            // Filter BENCHMARK_DATA to only category === 'ComparableHH' and matching setupK
+            const matching = BENCHMARK_DATA.filter(r => {
+                return r.category === 'ComparableHH' && r.params && r.params.k === setupK;
+            });
+
+            const algorithmsList = [
+                { name: "Space Saving", key: "SpaceSaving" },
+                { name: "Misra-Gries", key: "MisraGries" },
+                { name: "Count-Min Heap", key: "CountMinHeap" },
+                { name: "Count-Median Heap", key: "CountMedianHeap" },
+                { name: "Hierarchical (Standard)", key: "HierarchicalStandard" },
+                { name: "Hierarchical (Constant)", key: "HierarchicalConstant" }
+            ];
+
+            const labels = algorithmsList.map(a => a.name);
+
+            const qpsString = [];
+            const qpsAdapted = [];
+            const qpsHierarchical = [];
+
+            const spaceString = [];
+            const spaceAdapted = [];
+            const spaceHierarchical = [];
+
+            algorithmsList.forEach(alg => {
+                const flatStr = matching.find(r => r.algorithm === alg.key && r.mode === 'String');
+                const flatInt = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical'));
+                const hier = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical'));
+
+                // QPS in Million ops/sec
+                qpsString.push(flatStr ? flatStr.qps / 1e6 : null);
+                qpsAdapted.push(flatInt ? flatInt.qps / 1e6 : null);
+                qpsHierarchical.push(hier ? hier.qps / 1e6 : null);
+
+                // Space in bytes
+                spaceString.push(flatStr && flatStr.params && flatStr.params.space ? parseInt(flatStr.params.space) : null);
+                spaceAdapted.push(flatInt && flatInt.params && flatInt.params.space ? parseInt(flatInt.params.space) : null);
+                spaceHierarchical.push(hier && hier.params && hier.params.space ? parseInt(hier.params.space) : null);
+            });
+
+            // 1. Throughput Chart
+            const ctxTh = document.getElementById('comparablehhThroughputChart').getContext('2d');
+            activeCharts.comparablehhTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Flat (String)', data: qpsString, backgroundColor: chartColors.rose, borderRadius: 4 },
+                        { label: 'Adapted (Integer)', data: qpsAdapted, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Hierarchical (Integer)', data: qpsHierarchical, backgroundColor: chartColors.indigo, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Throughput (Million ops/sec - higher is better)')
+            });
+
+            // 2. Space Footprint Chart
+            const ctxSpace = document.getElementById('comparablehhSpaceChart').getContext('2d');
+            
+            let spaceOptions = getStandardOptions('Memory footprint (Bytes - lower is better)');
+            if (scale === 'log') {
+                spaceOptions.scales.y.type = 'logarithmic';
+                spaceOptions.scales.y.ticks.callback = function(value, index, ticks) {
+                    if (value === 1) return '1 B';
+                    if (value === 10) return '10 B';
+                    if (value === 100) return '100 B';
+                    if (value === 1000) return '1 KB';
+                    if (value === 10000) return '10 KB';
+                    if (value === 100000) return '100 KB';
+                    if (value === 1000000) return '1 MB';
+                    if (value === 10000000) return '10 MB';
+                    if (value === 100000000) return '100 MB';
+                    if (value === 1000000000) return '1 GB';
+                    if (value === 10000000000) return '10 GB';
+                    return null;
+                };
+            }
+
+            activeCharts.comparablehhSpace = new Chart(ctxSpace, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Flat (String)', data: spaceString, backgroundColor: chartColors.rose, borderRadius: 4 },
+                        { label: 'Adapted (Integer)', data: spaceAdapted, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Hierarchical (Integer)', data: spaceHierarchical, backgroundColor: chartColors.indigo, borderRadius: 4 }
+                    ]
+                },
+                options: spaceOptions
+            });
+
+            // 3. Render Details Table
+            const tbody = document.getElementById('comparablehh-rows');
+            tbody.innerHTML = '';
+
+            // Get all matching entries sorted by algorithm and key mode
+            const displayList = [];
+            algorithmsList.forEach(alg => {
+                const flatStr = matching.find(r => r.algorithm === alg.key && r.mode === 'String');
+                const flatInt = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical'));
+                const hier = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical'));
+
+                if (flatStr) displayList.push(flatStr);
+                if (flatInt) displayList.push(flatInt);
+                if (hier) displayList.push(hier);
+            });
+
+            displayList.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6 
+                    ? (r.qps / 1e6).toFixed(2) + 'M' 
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+                let typeLabel = "Flat Tracker";
+                let badgeClass = "pill-cyan";
+                if (r.algorithm.startsWith("Hierarchical")) {
+                    typeLabel = "Hierarchical Range Tracker";
+                    badgeClass = "pill-indigo";
+                } else if (r.mode === "Integer") {
+                    typeLabel = "Flat Tracker (Adapted)";
+                    badgeClass = "pill-magenta";
+                }
+
+                let spaceBytes = 0;
+                if (r.params && r.params.space) {
+                    spaceBytes = parseInt(r.params.space);
+                }
+                
+                let formattedSpace = spaceBytes + " B";
+                if (spaceBytes >= 1024 * 1024 * 1024) {
+                    formattedSpace = (spaceBytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+                } else if (spaceBytes >= 1024 * 1024) {
+                    formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
+                } else if (spaceBytes >= 1024) {
+                    formattedSpace = (spaceBytes / 1024).toFixed(1) + " KB";
+                }
+
+                let algDisplayName = r.algorithm;
+                if (algDisplayName === "SpaceSaving") algDisplayName = "Space Saving";
+                else if (algDisplayName === "MisraGries") algDisplayName = "Misra-Gries";
+                else if (algDisplayName === "CountMinHeap") algDisplayName = "Count-Min Heap";
+                else if (algDisplayName === "CountMedianHeap") algDisplayName = "Count-Median Heap";
+                else if (algDisplayName === "HierarchicalStandard") algDisplayName = "Hierarchical HHH (Standard)";
+                else if (algDisplayName === "HierarchicalConstant") algDisplayName = "Hierarchical HHH (Constant)";
+
+                tr.innerHTML = 
+                    '<td class="td-name">' + algDisplayName + '</td>' +
+                    '<td><span class="pill-tag ' + badgeClass + '">' + typeLabel + '</span></td>' +
+                    '<td class="td-mono">' + r.mode + ' Mode</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                
                 tbody.appendChild(tr);
             });
         }

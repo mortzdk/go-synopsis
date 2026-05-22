@@ -135,6 +135,24 @@ func TestQueueLIFOPush(t *testing.T) {
 	}
 }
 
+func TestListMethods(t *testing.T) {
+	q := NewFIFO(10)
+	if q.Len() != 0 {
+		t.Errorf("Len: expected 0, got %d", q.Len())
+	}
+	if q.Cap() != 0 {
+		t.Errorf("Cap: expected 0, got %d", q.Cap())
+	}
+	if q.Space() == 0 {
+		t.Error("Space: expected non-zero")
+	}
+
+	q.PushBack(1)
+	if q.Len() != 1 {
+		t.Errorf("Len: expected 1, got %d", q.Len())
+	}
+}
+
 func BenchmarkListLIFOPushBack(b *testing.B) {
 	q := NewLIFO(1024)
 	for i := 0; b.Loop(); i++ {

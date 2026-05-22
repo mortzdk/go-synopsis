@@ -8,7 +8,7 @@
 package succinct
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -20,7 +20,7 @@ type Succinct struct {
 	n       int
 	weights []uint64
 	bv      *wordvector.Wordvector
-	rank    rank.Rank
+	rank    bitvector.Rank
 	sum     float64
 	totalB  int
 	rng     urand.Source

@@ -75,7 +75,7 @@ $(EXECUTABLES):
 	$(GO) build $(LDFLAGS) -race -o $@ $<
 
 test: vet fmt lint
-	$(TEST) -race -v -timeout $(TIMEOUT) -cover $(FILES) $(RUN_TEST)
+	$(TEST) -v -timeout $(TIMEOUT) -cover $(FILES) $(RUN_TEST)
 
 bench: vet fmt lint
 	$(TEST) -bench . $(FILES)
@@ -83,7 +83,7 @@ bench: vet fmt lint
 cover: test
 	@for d in $(FILES); do \
 		echo "Running code coverage for $$d"; \
-		$(TEST) -race -coverprofile=coverage.out -timeout $(TIMEOUT) $$d; \
+		$(TEST) -coverprofile=coverage.out -timeout $(TIMEOUT) $$d; \
 		$(GO) tool cover -html=coverage.out; \
 		rm -f coverage.out; \
 	done

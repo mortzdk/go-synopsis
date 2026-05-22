@@ -19,14 +19,7 @@ import (
 
 // Select defines an interface for data structures that support efficient
 // selection of the i-th set bit in a bitvector.
-type Select interface {
-	// Select returns the position of the i-th set bit (1-based index).
-	// Returns 0 if the i-th bit does not exist.
-	Select(i uint64) uint64
-
-	// Space returns the memory usage of the index in bytes.
-	Space() uint64
-}
+type Select = bitvector.Select
 
 // Factory is a function that creates a new Select index for a given bitvector.
 type Factory func(bv bitvector.Bitvector) Select

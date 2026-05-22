@@ -14,6 +14,7 @@ package carterwegman
 
 import (
 	"encoding/binary"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -142,29 +143,62 @@ func (v *cw2unip2) Gen() (data []byte) {
 }
 
 func (v *cw1uni) Hash(data []byte, i int64) int64 {
-	var (
-		a int64 = int64(binary.LittleEndian.Uint64(data[:8]))
-		b int64 = int64(binary.LittleEndian.Uint64(data[8:]))
-	)
-	return int64(uint64(uint64(a*i+b)%uint64(prime)) % uint64(v.bins))
+	a := binary.LittleEndian.Uint64(data[:8])
+	b := binary.LittleEndian.Uint64(data[8:])
+	ui := uint64(i)
+
+	hi, lo := bits.Mul64(a, ui)
+	lo, carry := bits.Add64(lo, b, 0)
+	hi, _ = bits.Add64(hi, 0, carry)
+
+	// Reduction modulo p = 2^63 - 25
+	// 2^64 = 2*2^63 = 2(p+25) = 2p + 50 = 50 (mod p)
+	// X = hi * 2^64 + lo = 50 * hi + lo (mod p)
+	h2, l2 := bits.Mul64(hi, 50)
+	lo, carry = bits.Add64(lo, l2, 0)
+	hi, _ = bits.Add64(0, h2, carry)
+
+	// hi is at most 50
+	lo, carry = bits.Add64(lo, hi*50, 0)
+	if carry != 0 {
+		lo += 50
+	}
+
+	return int64((lo % uint64(prime)) % uint64(v.bins))
 }
 
 func (v *cw2uni) Hash(data []byte, i int64) int64 {
-	var a int64 = int64(binary.LittleEndian.Uint64(data))
-	return int64(uint64(uint64(a*i)%uint64(prime)) % uint64(v.bins))
+	a := binary.LittleEndian.Uint64(data)
+	ui := uint64(i)
+
+	hi, lo := bits.Mul64(a, ui)
+
+	// Reduction modulo p = 2^63 - 25
+	h2, l2 := bits.Mul64(hi, 50)
+	lo, carry := bits.Add64(lo, l2, 0)
+	hi, _ = bits.Add64(0, h2, carry)
+
+	lo, carry = bits.Add64(lo, hi*50, 0)
+	if carry != 0 {
+		lo += 50
+	}
+
+	return int64((lo % uint64(prime)) % uint64(v.bins))
 }
 
 func (v *cw1unip2) Hash(data []byte, i int64) int64 {
-	var (
-		a int64 = int64(binary.LittleEndian.Uint64(data[:8]))
-		b int64 = int64(binary.LittleEndian.Uint64(data[8:]))
-	)
-	return int64(uint64(uint64(a*i+b)&uint64(mersenne)) & uint64(v.bins-1))
+	a := binary.LittleEndian.Uint64(data[:8])
+	b := binary.LittleEndian.Uint64(data[8:])
+	ui := uint64(i)
+
+	return int64(((a * ui) + b) & uint64(mersenne) & uint64(v.bins-1))
 }
 
 func (v *cw2unip2) Hash(data []byte, i int64) int64 {
-	var a int64 = int64(binary.LittleEndian.Uint64(data))
-	return int64(uint64(uint64(a*i)&uint64(mersenne)) & uint64(v.bins-1))
+	a := binary.LittleEndian.Uint64(data)
+	ui := uint64(i)
+
+	return int64((a * ui) & uint64(mersenne) & uint64(v.bins-1))
 }
 
 func (v *cw1uni) Sign(data []byte, i int64) int8 {

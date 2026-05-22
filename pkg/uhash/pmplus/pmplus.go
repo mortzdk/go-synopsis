@@ -13,6 +13,7 @@ package pmplus
 
 import (
 	"encoding/binary"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -52,8 +53,26 @@ func (v *pmplus) Gen() (data []byte) {
 func (v *pmplus) Hash(data []byte, i int64) int64 {
 	a := binary.LittleEndian.Uint64(data[:8])
 	b := binary.LittleEndian.Uint64(data[8:])
+	ui := uint64(i)
 
-	res := (a*uint64(i) + b) % prime
+	hi, lo := bits.Mul64(a, ui)
+	lo, carry := bits.Add64(lo, b, 0)
+	hi, _ = bits.Add64(hi, 0, carry)
+
+	// Reduction modulo p = 2^61 - 1
+	// 2^61 = p + 1 => 2^64 = 8p + 8 = 8 (mod p)
+	// X = hi * 2^64 + lo = 8 * hi + lo (mod p)
+	h2, l2 := bits.Mul64(hi, 8)
+	lo, carry = bits.Add64(lo, l2, 0)
+	hi, _ = bits.Add64(0, h2, carry)
+
+	// hi is at most 8
+	lo, carry = bits.Add64(lo, hi*8, 0)
+	if carry != 0 {
+		lo += 8
+	}
+
+	res := lo % prime
 	return int64(res % uint64(v.bins))
 }
 

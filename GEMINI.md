@@ -23,6 +23,8 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - All sketches **must** implement the `sketch.Sketch` interface.
 - All samplers **must** implement the `solitaire.Sampler` interface.
 - **Randomness Decoupling**: Components that require randomness should not instantiate their own RNG. Instead, they **must** take a `urand.Source` interface in their `New()` constructor. This allows for high-performance bitwise generators (Xorshift), hardware acceleration (RDRAND), or predictable seed injection for testing.
+- **Single-Phase Constructors**: Prefer single-phase, robust constructors `New(...)` that completely initialize structures, handle dependency injections, perform thorough validation of constraints, and return an initialized pointer and error. Avoid two-step `New() + Init(...)` patterns to prevent partially-initialized unsafe states.
+- **Stream Model Declarations**: Explicitly document and differentiate between stream models. Hierarchical Heavy Hitter structures support the **Turnstile Model** due to the linearity of query sketches during top-down trie traversal, while flat trackers (like `SpaceSaving`, `MisraGries`, and `SketchHeap`) strictly support the **Cash Register Model** due to sublinear heap tracking or positive-only decrements.
 
 ### 4. Universality & Error Bounds
 - The `Universal()` method must return the constant $c$ such that collision probability $P \le c/m$.

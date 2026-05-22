@@ -15,11 +15,13 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/additive"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/binary"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/fivetable"
+	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/guidetable"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/naive"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/nonsystematic"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/succinct"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/systematic"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/venkatraman"
+	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/vose"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/walkers"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
@@ -40,6 +42,8 @@ func TestSamplers(t *testing.T) {
 		sampler solitaire.Sampler
 	}{
 		{"Walkers", walkers.New(weights, xorshift.New(42))},
+		{"Vose", vose.New(weights, xorshift.New(42))},
+		{"GuideTable", guidetable.New(weights, xorshift.New(42))},
 		{"Systematic", systematic.New(weights, xorshift.New(42))},
 		{"Venkatraman", venkatraman.New(weights, xorshift.New(42))},
 		{"Binary", binary.New(weights, xorshift.New(42))},
@@ -87,6 +91,8 @@ func BenchmarkSamplers(b *testing.B) {
 		factory func() solitaire.Sampler
 	}{
 		{"Walkers", func() solitaire.Sampler { return walkers.New(weights, xorshift.New(42)) }},
+		{"Vose", func() solitaire.Sampler { return vose.New(weights, xorshift.New(42)) }},
+		{"GuideTable", func() solitaire.Sampler { return guidetable.New(weights, xorshift.New(42)) }},
 		{"Systematic", func() solitaire.Sampler { return systematic.New(weights, xorshift.New(42)) }},
 		{"Venkatraman", func() solitaire.Sampler { return venkatraman.New(weights, xorshift.New(42)) }},
 		{"Binary", func() solitaire.Sampler { return binary.New(weights, xorshift.New(42)) }},

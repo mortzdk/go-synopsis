@@ -10,15 +10,74 @@ yet but are planned for future work.
 
 ## To Do
 
-* [ ] FM Sketch implementation
-* [ ] Reservoir HHH implementations
-* [ ] Implement Wavelet Trees for large-alphabet Rank/Select queries
-
-## Active Tasks
-
+* [ ] Add lossy conting algorithm to heavy hitter package
 
 
 ## Completed tasks 
+
+
+* [x] Documentation & Project Guideline Updates
+  - [x] Update outdated usage examples in `hierarchical-constant/README.md` to utilize direct standard constructors `New(...)` and inject `urand.Source`
+  - [x] Create rich, academically rigorous package READMEs for deterministic flat trackers: `spacesaving/README.md`, `misragries/README.md`
+  - [x] Create package README for approximate `sketchtopk/README.md` documenting CM/CD min-heaps, complexity, and usage examples
+  - [x] Explicitly document stream model alignment: Cash Register vs Turnstile stream models for flat vs hierarchical trackers
+  - [x] Update `tasks/lessons.md` with deep operational and architectural lessons learned this session (PTY wrapping, log axes, single-phase constructors)
+  - [x] Update `GEMINI.md` with guidelines on randomness decoupling, constructor design patterns, and stream model requirements
+
+* [x] Comparable Heavy Hitter Benchmarks
+  - [x] Implement `pkg/heavyhitter/comparable_benchmarks_test.go` with Setup A (k=100) and Setup B (k=1000)
+  - [x] Support flat general (string), adapted flat (integer), and hierarchical range-based (Standard/Constant HHH) trackers
+  - [x] Generate Zipfian skewed stream inputs beforehand to avoid runtime allocation overhead
+  - [x] Embed the memory usage `Space()` directly in the sub-benchmark names (e.g. `_space_<bytes>`) for automatic parse capture
+  - [x] Run benchmarks using `go test -bench` and save output to `benchmarks_raw.log`
+* [x] Visualizer Dashboard Updates (cmd/benchviz)
+  - [x] Update `parseBenchmarkMetadata` in `cmd/benchviz/main.go` to recognize `ComparableHH` category and parse its parameters (k, phi, eps, del, space, etc.)
+  - [x] Add a new navigation tab "Comparable Heavy Hitters" inside the sidebar of `cmd/benchviz/main.go`
+  - [x] Implement `renderComparableHHView` in the template JavaScript with premium side-by-side throughput (Chart.js) and memory footprint charts
+  - [x] Verify HTML generation builds cleanly and visualizes perfectly
+
+
+* [x] Implement Unified Integer Top-K Interface and Adapters
+  - [x] Implement `IntTopK` interface and `NewFlatIntTopK` in `pkg/heavyhitter/heavyhitter.go`
+  - [x] Write integration and correctness unit tests in `pkg/heavyhitter/adapters_test.go`
+  - [x] Verify correctness and benchmarks by running `go test ./pkg/heavyhitter/...`
+
+* [x] Implement Sketch-Based Top-K Heavy Hitters (Count-Min + Heap and Count-Median + Heap)
+  - [x] Implement FNV-1a inline string hashing and generic `SketchHeap` struct under `pkg/heavyhitter/sketchtopk/`
+  - [x] Implement allocation-free heap sift-up and sift-down update operations
+  - [x] Implement `Query`, `Reset`, and `Space` methods
+  - [x] Create constructors `NewCountMinHeap` and `NewCountMedianHeap`
+  - [x] Write unit tests and skewed Zipfian accuracy comparison tests
+  - [x] Run test suite and check memory usage and performance
+
+
+* [x] Refactor Heavy Hitter interfaces & implement deterministic Top-K trackers
+  - [x] Update `pkg/heavyhitter/heavyhitter.go` with refined `TopK` and `Hierarchical` interfaces
+  - [x] Refactor `pkg/heavyhitter/hierarchical/hierarchical.go` to return and implement `Hierarchical`
+  - [x] Refactor `pkg/heavyhitter/hierarchical-constant/hierarchical_constant.go` to return and implement `Hierarchical`
+  - [x] Implement Space Saving tracker under `pkg/heavyhitter/spacesaving/` with efficient StreamSummary
+  - [x] Implement Misra-Gries tracker under `pkg/heavyhitter/misragries/`
+  - [x] Add tests and verify correctness for Space Saving and Misra-Gries
+  - [x] Run test suite and check memory alignment
+
+* [x] Implement Vose's Alias Method & Guide Table Sampler
+  - [x] Create `pkg/sampling/solitaire/vose/vose.go`
+  - [x] Create `pkg/sampling/solitaire/guidetable/guidetable.go`
+  - [x] Integrate into `pkg/sampling/solitaire/solitaire_test.go`
+  - [x] Integrate into `pkg/sampling/solitaire/distributions_test.go`
+  - [x] Run `go test` and verify correctness and performance
+  - [x] Update `pkg/sampling/solitaire/README.md`
+
+* [x] Display Count-Min and Count-Median together in All Sketches mode using Theorem 10 pairing
+  - [x] Modify `renderSketchView` in `cmd/benchviz/main.go` to handle `selectedType === 'All'` by matching equivalent Theorem 10 parameters
+  - [x] Run `go run cmd/benchviz/main.go -file benchmarks_raw.log` to regenerate `benchmark_report.html`
+  - [x] Verify that comparison charts and tables show Count-Min and Count-Median side-by-side
+
+* [x] Allow switching between Count-Min and Count-Median implementations in Sketch tab
+  - [x] Add the `#sketch-type-select` dropdown in the `htmlTemplate` of `cmd/benchviz/main.go`
+  - [x] Update `renderSketchView` in the embedded JavaScript to filter and dynamically construct datasets based on chosen type
+  - [x] Run `go run cmd/benchviz/main.go -file benchmarks_raw.log` to regenerate `benchmark_report.html`
+  - [x] Manually verify that Count-Min, Count-Median, and All selector filters work perfectly in `benchmark_report.html` 
 
 * [x] Refactor `urand` and `solitaire` packages for modularity and standardized API
   - [x] Moved `MWC`, `Xorshift`, `Hardware (RDRAND)`, and `GoRand` into dedicated subpackages in `pkg/urand`
