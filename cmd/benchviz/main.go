@@ -261,6 +261,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			res.Category = "HeavyHitter"
 			if strings.HasPrefix(firstPart, "HierarchicalConstant") || strings.HasPrefix(firstPart, "HierarchicalConstantMin") {
 				res.Type = "HierarchicalConstant"
+			} else if strings.HasPrefix(firstPart, "HierarchicalGroupTesting") {
+				res.Type = "HierarchicalGroupTesting"
 			} else {
 				res.Type = "Hierarchical"
 			}
@@ -392,6 +394,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			res.Category = "HeavyHitter"
 			if strings.HasPrefix(cleanName, "HierarchicalConstant") || strings.HasPrefix(cleanName, "HierarchicalConstantMin") {
 				res.Type = "HierarchicalConstant"
+			} else if strings.HasPrefix(cleanName, "HierarchicalGroupTesting") {
+				res.Type = "HierarchicalGroupTesting"
 			} else {
 				res.Type = "Hierarchical"
 			}
@@ -3029,17 +3033,23 @@ const htmlTemplate = `<!DOCTYPE html>
             const stdQuery = [];
             const constUpdate = [];
             const constQuery = [];
+            const gtUpdate = [];
+            const gtQuery = [];
 
             algorithms.forEach(alg => {
                 const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
                 const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
                 const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
                 const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
+                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Update');
+                const gtq = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Query');
 
                 stdUpdate.push(su ? su.qps / 1000.0 : 0); // Kilo ops/sec
                 stdQuery.push(sq ? sq.qps / 1000.0 : 0);
                 constUpdate.push(cu ? cu.qps / 1000.0 : 0);
                 constQuery.push(cq ? cq.qps / 1000.0 : 0);
+                gtUpdate.push(gtu ? gtu.qps / 1000.0 : 0);
+                gtQuery.push(gtq ? gtq.qps / 1000.0 : 0);
             });
 
             // Throughput Chart
@@ -3052,7 +3062,9 @@ const htmlTemplate = `<!DOCTYPE html>
                         { label: 'Standard HHH Update', data: stdUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 },
                         { label: 'Standard HHH Query', data: stdQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
                         { label: 'Constant-Space Update', data: constUpdate, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Constant-Space Query', data: constQuery, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 }
+                        { label: 'Constant-Space Query', data: constQuery, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 },
+                        { label: 'Group Testing Update', data: gtUpdate, backgroundColor: chartColors.rose, borderRadius: 4 },
+                        { label: 'Group Testing Query', data: gtQuery, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 }
                     ]
                 },
                 options: getStandardOptions('Throughput (Kilo operations/sec)')
@@ -3063,17 +3075,23 @@ const htmlTemplate = `<!DOCTYPE html>
             const stdQueryLat = [];
             const constUpdateLat = [];
             const constQueryLat = [];
+            const gtUpdateLat = [];
+            const gtQueryLat = [];
 
             algorithms.forEach(alg => {
                 const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
                 const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
                 const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
                 const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
+                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Update');
+                const gtq = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Query');
 
                 stdUpdateLat.push(su ? su.ns_op : 0);
                 stdQueryLat.push(sq ? sq.ns_op : 0);
                 constUpdateLat.push(cu ? cu.ns_op : 0);
                 constQueryLat.push(cq ? cq.ns_op : 0);
+                gtUpdateLat.push(gtu ? gtu.ns_op : 0);
+                gtQueryLat.push(gtq ? gtq.ns_op : 0);
             });
 
             const ctxLat = document.getElementById('hhLatencyChart').getContext('2d');
@@ -3085,7 +3103,9 @@ const htmlTemplate = `<!DOCTYPE html>
                         { label: 'Standard HHH Update', data: stdUpdateLat, backgroundColor: chartColors.indigo, borderRadius: 4 },
                         { label: 'Standard HHH Query', data: stdQueryLat, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
                         { label: 'Constant-Space Update', data: constUpdateLat, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Constant-Space Query', data: constQueryLat, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 }
+                        { label: 'Constant-Space Query', data: constQueryLat, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 },
+                        { label: 'Group Testing Update', data: gtUpdateLat, backgroundColor: chartColors.rose, borderRadius: 4 },
+                        { label: 'Group Testing Query', data: gtQueryLat, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 }
                     ]
                 },
                 options: getStandardOptions('Latency (ns/op - lower is better)')
@@ -3109,8 +3129,15 @@ const htmlTemplate = `<!DOCTYPE html>
                 else if (uniInt === 67108864) formattedUni = "2^26";
                 else if (uniInt === 1024) formattedUni = "2^10";
 
+                let typeLabel = 'Standard HHH';
+                if (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') {
+                    typeLabel = 'Constant-Space';
+                } else if (r.type === 'HierarchicalGroupTesting') {
+                    typeLabel = 'Group Testing';
+                }
+
                 tr.innerHTML = 
-                    '<td class="td-name">' + ((r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') ? 'Constant-Space' : 'Standard HHH') + '</td>' +
+                    '<td class="td-name">' + typeLabel + '</td>' +
                     '<td class="td-mono">' + r.algorithm + '</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
                     '<td class="td-mono" style="font-size: 0.65rem;">phi=' + r.params.phi + ', eps=' + r.params.eps + ', sketch_b=' + r.params.base + ', k=' + k + ', uni=' + formattedUni + '</td>' +

@@ -106,3 +106,13 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 20. Single-Phase Constructors for Struct Sanity
 - **Problem**: A multi-phase initialization process (`New() + Init(...)`) leads to fragmented validation, fragile unit tests, and allows structs to exist in a partially-initialized, unsafe state.
 - **Lesson**: Move all initializations and dependency injection (such as randomness sources, sketch factories, queue factories, and bounds checking) directly into a single robust constructor `New(...)` that returns an initialized pointer and a validation error. This ensures struct sanity, simplifies integration, and aligns perfectly with idiomatic Go design.
+
+### 21. Circular Import Bypass via Test Reflection and Unsafe Pointer
+- **Problem**: In Go, writing integration tests inside the target package that require importing subpackages that depend on the target package causes compilation errors due to circular import cycles.
+- **Lesson**: Move integration/correctness tests to an independent test package suffix (e.g. `package heavyhitter_test`). To access unexported fields on wrapped types (such as extracting internal count maps from concrete types like `spacesaving.SpaceSaving` wrapped inside a private adapter struct) from outside the package, utilize standard `reflect` and `unsafe.Pointer(reflect.NewAt(...).UnsafeAddr())`. This successfully bypasses package visibility limits for white-box testing without introducing package cycles or dirtying the public API.
+
+### 22. Vacuous Recall Defaults in Mathematical Verification
+- **Problem**: When empirically validating correctness metrics (like Recall) under extremely flat workloads (e.g. Zipfian skewness $\alpha = 0.5$ on a wide universe) where no item's count exceeds the threshold frequency $\phi N$, the total number of true heavy hitters is zero. If recall is calculated by simply dividing hits by true heavy hitter count without checking for zero, a division-by-zero or default-zero error will occur, falsely flagging the run as $0\%$ recall.
+- **Lesson**: Default recall to $1.0$ (100%) when the number of true heavy hitters is zero. This correctly reflects the vacuous truth of finding all heavy hitters when none exist.
+
+

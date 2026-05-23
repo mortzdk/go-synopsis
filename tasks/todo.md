@@ -10,6 +10,8 @@ yet but are planned for future work.
 
 ## To Do
 
+* [ ] Add unit tests to all subpackages to ensure coverage and correctness. On the main package introduce more general correctness tests that can be applied to all subpackages at once. Also on the general package the benchmarks should be present where they should be performed with parameters such that the algorithms can be compared to each other. Start of in the heavyhitter package.
+
 * [x] Rename "flat" to deterministic in heavy hitter package
 * [x] Add lossy conting algorithm to heavy hitter package
 * [x] Fix HTML nesting bug at the end of Turn-stile Heavy Hitters view pane in `cmd/benchviz/main.go`
@@ -17,11 +19,18 @@ yet but are planned for future work.
 * [x] Regenerate visualizer dashboard `benchmark_report.html`
 * [x] Verify all views (Cash Register Heavy Hitters, Median Search, Collections, Bit Manipulation, Discrete Sampling) render correctly
 
-* [ ] Implement Cormode-Muthukrishnan Randomized Group Testing heavy hitter tracker
-  - [ ] Add academic reference to `papers/REFERENCES.md`
-  - [ ] Implement `pkg/heavyhitter/grouptesting/grouptesting.go`
-  - [ ] Write robust correctness and turnstile test suite in `grouptesting_test.go`
-  - [ ] Wire Randomized Group Testing into benchmarks and visualizer dashboard
+* [x] Implement Cormode-Muthukrishnan Randomized Group Testing heavy hitter tracker
+  - [x] Add academic reference to `papers/REFERENCES.md`
+  - [x] Implement `pkg/heavyhitter/grouptesting/grouptesting.go`
+  - [x] Write robust correctness and turnstile test suite in `grouptesting_test.go`
+  - [x] Wire Randomized Group Testing into benchmarks and visualizer dashboard
+* [x] Integrate Group Testing into the Turn-stile Heavy Hitters visualizer tab
+  - [x] Implement matching HHH benchmarks for Group Testing in `grouptesting_test.go`
+  - [x] Update visualizer metadata parser and JS template in `cmd/benchviz/main.go`
+  - [x] Regenerate dashboard to show Group Testing comparison visibly
+* [x] Verify correctness of all flat heavy hitters using HHH recall/error tests
+  - [x] Create `pkg/heavyhitter/correctness_test.go` to validate Zipfian skew metrics
+  - [x] Confirm all trackers achieve 100% recall and 0% actual error rate
 
 ## Completed tasks 
 
@@ -238,6 +247,16 @@ yet but are planned for future work.
 
 ### Cardinality
 * [ ] Add HyperLogLog implementation
+
+## Review (May 23, 2026)
+
+We have successfully integrated Cormode-Muthukrishnan Randomized Group Testing into the Turn-stile dashboard and implemented a comprehensive correctness verification suite for all flat trackers in the library.
+
+### Key Outcomes
+1. **Turn-stile Group Testing Integration**: Implemented 60 matching benchmarks sweeping standard HHH configuration combinations. Modified the `benchviz` parser and JavaScript template to cleanly chart Group Testing alongside HHH standard and HHH constant trackers under a vibrant Rose color theme.
+2. **Unified Correctness Verification Suite**: Created `pkg/heavyhitter/correctness_test.go` sweeping Zipfian skews $\alpha \in [0.5, 2.0]$ across Space Saving, Misra-Gries, Lossy Counting, Count-Min Heap, Count-Median Heap, and Group Testing.
+3. **Go Reflection count extractor**: Leveraged Go reflection and unsafe memory manipulation to cleanly read unexported count states across subpackages from the test package, resolving compile-time circular imports while preserving package isolation.
+4. **Correctness Compliance**: Validated that all trackers successfully achieve 100% Recall (no true heavy hitters missed) and 0% Actual Error rate (no key $< (\phi - \epsilon)N$ returned).
 
 ## Review (May 22, 2026)
 

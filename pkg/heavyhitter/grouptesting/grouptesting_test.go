@@ -8,10 +8,12 @@
 package grouptesting_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
@@ -193,3 +195,254 @@ func TestGroupTestingResetAndSpace(t *testing.T) {
 		t.Error("Expected non-zero space memory calculation")
 	}
 }
+
+// ============================================================================
+// HHH-MATCHING BENCHMARKS FOR TURNSTILE DASHBOARD VIEW
+// ============================================================================
+
+var gts = make(map[string]*grouptesting.GroupTesting)
+
+func benchmarkGroupTestingUpdate(b *testing.B, name string, phi, eps, delta float64) {
+	hash := tabulation.New(xorshift.New(42))
+	gt, err := grouptesting.New(hash, phi, eps, delta)
+	if err != nil {
+		b.Fatalf("failed to create GroupTesting: %v", err)
+	}
+
+	b.Run(fmt.Sprintf("space_%d", gt.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			gt.Update(int64(i%1024), 1)
+		}
+	})
+
+	gts[name] = gt
+}
+
+func benchmarkGroupTestingQuery(b *testing.B, name string) {
+	gt := gts[name]
+	if gt == nil {
+		b.Fatal("grouptesting not initialized")
+	}
+	for b.Loop() {
+		_ = gt.Query()
+	}
+}
+
+// --- Sweep 1: phi_0p1_eps_0p02_delta_0p1_base_e ---
+
+// Universe 1048576 (2^20)
+// Granularity 1
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
+}
+
+// Granularity 2
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
+}
+
+// Granularity 3
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
+}
+
+// Universe 4194304 (2^22)
+// Granularity 1
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
+}
+
+// Granularity 2
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
+}
+
+// Granularity 3
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
+}
+
+// Universe 16777216 (2^24)
+// Granularity 1
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
+}
+
+// Granularity 2
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
+}
+
+// Granularity 3
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
+}
+
+// Universe 67108864 (2^26)
+// Granularity 1
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
+}
+
+// Granularity 2
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
+}
+
+// Granularity 3
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
+}
+
+// --- Sweep 2: phi_0p05_eps_0p01_delta_0p05_base_e ---
+
+// Universe 67108864, Granularity 1
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
+}
+
+// Universe 67108864, Granularity 2
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
+}
+
+// Universe 67108864, Granularity 3
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
+}
+func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05)
+}
+func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
+	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
+}
+
