@@ -17,6 +17,12 @@ yet but are planned for future work.
 * [x] Regenerate visualizer dashboard `benchmark_report.html`
 * [x] Verify all views (Cash Register Heavy Hitters, Median Search, Collections, Bit Manipulation, Discrete Sampling) render correctly
 
+* [ ] Implement Cormode-Muthukrishnan Randomized Group Testing heavy hitter tracker
+  - [ ] Add academic reference to `papers/REFERENCES.md`
+  - [ ] Implement `pkg/heavyhitter/grouptesting/grouptesting.go`
+  - [ ] Write robust correctness and turnstile test suite in `grouptesting_test.go`
+  - [ ] Wire Randomized Group Testing into benchmarks and visualizer dashboard
+
 ## Completed tasks 
 
 

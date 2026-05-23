@@ -25,6 +25,13 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 2002
 - **Implementation**: `pkg/heavyhitter/lossycounting/lossycounting.go`
 
+### Randomized Group Testing
+- **Paper**: [What's Hot and What's Not: Tracking Most Frequent Items over Data Streams](http://dimacs.rutgers.edu/~graham/pubs/papers/hotnot-pods.pdf)
+- **Authors**: Graham Cormode and S. Muthukrishnan
+- **Year**: 2005
+- **Implementation**: `pkg/heavyhitter/grouptesting/grouptesting.go`
+- **Note**: Tracks heavy hitters in turnstile streams using bitwise group testing.
+
 ### Hierarchical Heavy Hitters
 - **Paper**: [Finding Hierarchical Heavy Hitters in Streaming Data](https://www.vldb.org/conf/2003/papers/S14P01.pdf)
 - **Authors**: Graham Cormode, Flip Korn, S. Muthukrishnan, and Divesh Srivastava

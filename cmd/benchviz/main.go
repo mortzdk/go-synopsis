@@ -3143,6 +3143,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 { name: "Lossy Counting", key: "LossyCounting" },
                 { name: "Count-Min Heap", key: "CountMinHeap" },
                 { name: "Count-Median Heap", key: "CountMedianHeap" },
+                { name: "Group Testing", key: "GroupTesting" },
                 { name: "Hierarchical (Standard)", key: "HierarchicalStandard" },
                 { name: "Hierarchical (Constant)", key: "HierarchicalConstant" }
             ];
@@ -3247,7 +3248,10 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 let typeLabel = "Flat Tracker";
                 let badgeClass = "pill-cyan";
-                if (r.algorithm.startsWith("Hierarchical")) {
+                if (r.algorithm === "GroupTesting") {
+                    typeLabel = "Turnstile Tracker";
+                    badgeClass = "pill-indigo";
+                } else if (r.algorithm.startsWith("Hierarchical")) {
                     typeLabel = "Hierarchical Range Tracker";
                     badgeClass = "pill-indigo";
                 } else if (r.mode === "Integer") {
@@ -3275,6 +3279,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 else if (algDisplayName === "LossyCounting") algDisplayName = "Lossy Counting";
                 else if (algDisplayName === "CountMinHeap") algDisplayName = "Count-Min Heap";
                 else if (algDisplayName === "CountMedianHeap") algDisplayName = "Count-Median Heap";
+                else if (algDisplayName === "GroupTesting") algDisplayName = "Group Testing";
                 else if (algDisplayName === "HierarchicalStandard") algDisplayName = "Hierarchical HHH (Standard)";
                 else if (algDisplayName === "HierarchicalConstant") algDisplayName = "Hierarchical HHH (Constant)";
 

@@ -17,6 +17,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
@@ -199,6 +200,18 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					cmdhInt.Update(zipfInts[i%streamSize], 1)
+				}
+			})
+		}
+
+		// Randomized Group Testing (Integer)
+		gtIntHash := multiplyshift.New2Uni(xorshift.New(42))
+		gtInt, err := grouptesting.New(gtIntHash, 1.0/float64(setup.k), 1.0/(2.0*float64(setup.k)), setup.del)
+		if err == nil {
+			b.Run(fmt.Sprintf("Update_GroupTesting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, gtInt.Space()), func(b *testing.B) {
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					gtInt.Update(zipfInts[i%streamSize], 1)
 				}
 			})
 		}
