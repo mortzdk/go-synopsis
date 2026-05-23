@@ -25,13 +25,13 @@ import (
 )
 
 // Compile-time checks to verify that both Hierarchical and HierarchicalConstant
-// natively satisfy the HeavyHitterInteger interface without any wrappers.
+// natively satisfy the Integer interface without any wrappers.
 var (
-	_ heavyhitter.HeavyHitterInteger = (*hierarchical.Hierarchical)(nil)
-	_ heavyhitter.HeavyHitterInteger = (*constant.HierarchicalConstant)(nil)
+	_ heavyhitter.Integer = (*hierarchical.Hierarchical)(nil)
+	_ heavyhitter.Integer = (*constant.HierarchicalConstant)(nil)
 )
 
-func TestDeterministicHeavyHitterIntegerBasic(t *testing.T) {
+func TestDeterministicIntegerBasic(t *testing.T) {
 	// Initialize the flat HeavyHitter trackers
 	ss := spacesaving.New(5)
 	mg := misragries.New(5)
@@ -49,18 +49,18 @@ func TestDeterministicHeavyHitterIntegerBasic(t *testing.T) {
 
 	trackers := []struct {
 		name string
-		itk  heavyhitter.HeavyHitterInteger
+		itk  heavyhitter.Integer
 	}{
-		{"SpaceSavingInt", heavyhitter.NewDeterministicHeavyHitterInteger(ss)},
-		{"MisraGriesInt", heavyhitter.NewDeterministicHeavyHitterInteger(mg)},
-		{"SketchHeapInt", heavyhitter.NewDeterministicHeavyHitterInteger(sh)},
-		{"LossyCountingInt", heavyhitter.NewDeterministicHeavyHitterInteger(lc)},
+		{"SpaceSavingInt", heavyhitter.NewDeterministicInteger(ss)},
+		{"MisraGriesInt", heavyhitter.NewDeterministicInteger(mg)},
+		{"SketchHeapInt", heavyhitter.NewDeterministicInteger(sh)},
+		{"LossyCountingInt", heavyhitter.NewDeterministicInteger(lc)},
 	}
 
 	for _, tc := range trackers {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.itk == nil {
-				t.Fatal("Expected NewDeterministicHeavyHitterInteger to return a non-nil adapter")
+				t.Fatal("Expected NewDeterministicInteger to return a non-nil adapter")
 			}
 
 			// Update with integer items
@@ -107,7 +107,7 @@ func TestDeterministicHeavyHitterIntegerBasic(t *testing.T) {
 	}
 }
 
-func TestHierarchicalHeavyHitterIntegerNative(t *testing.T) {
+func TestHierarchicalIntegerNative(t *testing.T) {
 	phi := 0.1
 	epsilon := 0.05
 	delta := 0.2
@@ -116,20 +116,20 @@ func TestHierarchicalHeavyHitterIntegerNative(t *testing.T) {
 	granularity := uint8(2)
 
 	// Initialize hierarchical heavy hitters directly in constructor
-	hhStandard, err := hierarchical.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hhStandard, err := hierarchical.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("Failed to initialize standard HHH: %v", err)
 	}
 
-	hhConstant, err := constant.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
+	hhConstant, err := constant.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("Failed to initialize constant HHH: %v", err)
 	}
 
-	// Verify both standard and constant HHH satisfy HeavyHitterInteger natively in active tests
+	// Verify both standard and constant HHH satisfy Integer natively in active tests
 	hhhTrackers := []struct {
 		name string
-		itk  heavyhitter.HeavyHitterInteger
+		itk  heavyhitter.Integer
 	}{
 		{"HierarchicalStandardNatively", hhStandard},
 		{"HierarchicalConstantNatively", hhConstant},
@@ -146,7 +146,7 @@ func TestHierarchicalHeavyHitterIntegerNative(t *testing.T) {
 			items := tc.itk.Query()
 			
 			// We expect the very heavy elements (100 and 300) to be returned
-			// Verify that the query returned them
+			// Verify that the Query returned them
 			found100 := false
 			found300 := false
 			for _, item := range items {
@@ -180,8 +180,8 @@ func TestHierarchicalHeavyHitterIntegerNative(t *testing.T) {
 	}
 }
 
-func TestDeterministicHeavyHitterIntegerNilSafety(t *testing.T) {
-	if adapter := heavyhitter.NewDeterministicHeavyHitterInteger(nil); adapter != nil {
-		t.Error("Expected NewDeterministicHeavyHitterInteger(nil) to return nil")
+func TestDeterministicIntegerNilSafety(t *testing.T) {
+	if adapter := heavyhitter.NewDeterministicInteger(nil); adapter != nil {
+		t.Error("Expected NewDeterministicInteger(nil) to return nil")
 	}
 }

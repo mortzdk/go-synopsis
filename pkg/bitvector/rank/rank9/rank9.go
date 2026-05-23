@@ -9,16 +9,20 @@
 package rank9
 
 import (
+	"encoding/binary"
 	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 // Rank9 is a space-efficient data structure for answering rank queries.
 // It uses interleaved superblocks and blocks to achieve O(1) query time.
 type Rank9 struct {
 	bv    bitvector.Bitvector
+	data  []uint64
+	isBE  bool
 	count []uint64
 }
 
@@ -27,6 +31,13 @@ func New(bv bitvector.Bitvector) *Rank9 {
 	N := bv.Bits()
 	if N == 0 {
 		return &Rank9{bv: bv}
+	}
+
+	var data []uint64
+	if wv, ok := bv.(*wordvector.Wordvector); ok {
+		data = wv.Data()
+	} else if sv, ok := bv.(*wordvector.Simdvector); ok {
+		data = sv.Data()
 	}
 
 	numWords := (N + 63) / 64
@@ -54,6 +65,8 @@ func New(bv bitvector.Bitvector) *Rank9 {
 
 	return &Rank9{
 		bv:    bv,
+		data:  data,
+		isBE:  bitvector.NativeEndian == binary.BigEndian,
 		count: count,
 	}
 }
@@ -64,27 +77,38 @@ func (r *Rank9) Rank(i uint64) uint64 {
 		return 0
 	}
 
-	bits := r.bv.Bits()
-	if i > bits {
-		i = bits
+	b := r.bv.Bits()
+	if i > b {
+		i = b
 	}
 
-	if bits <= 64 {
+	if b <= 64 {
 		count, _ := r.bv.OnesInRange(0, i)
 		return count
 	}
 
-	word := (i - 1) / 64
-	block := (word / 4) & ^uint64(1)
-	offset := word % 8
+	wordIdx := (i - 1) / 64
+	block := (wordIdx / 4) & ^uint64(1)
+	offset := wordIdx % 8
 
 	bitsInWord := i % 64
 	if bitsInWord == 0 {
 		bitsInWord = 64
 	}
 
-	// Calculate the population count of the word up to bit i-1.
-	remainder, _ := r.bv.OnesInRange(word*64, bitsInWord)
+	var remainder uint64
+	if r.data != nil {
+		val := r.data[wordIdx]
+		if r.isBE {
+			val >>= (64 - bitsInWord)
+		} else {
+			val &= (uint64(1) << bitsInWord) - 1
+		}
+		remainder = uint64(bits.OnesCount64(val))
+	} else {
+		// Calculate the population count of the word up to bit i-1.
+		remainder, _ = r.bv.OnesInRange(wordIdx*64, bitsInWord)
+	}
 
 	relativeCount := (r.count[block+1] >> (63 - 9*offset)) & 0x1FF
 

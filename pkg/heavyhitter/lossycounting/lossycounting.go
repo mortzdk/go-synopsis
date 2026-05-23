@@ -25,10 +25,11 @@ type Entry struct {
 
 // LossyCounting implements the heavyhitter.HeavyHitter interface.
 type LossyCounting struct {
-	epsilon float64
-	w       int64            // Bucket width: ceil(1 / epsilon)
-	n       int64            // Total stream weight (L1 norm)
-	entries map[string]*Entry
+	epsilon   float64
+	w         int64 // Bucket width: ceil(1 / epsilon)
+	n         int64 // Total stream weight (L1 norm)
+	entries   map[string]*Entry
+	entryPool []*Entry // Pool of recycled evicted entries
 }
 
 // New creates a new LossyCounting Top-K tracker with the specified error tolerance epsilon.
@@ -66,11 +67,7 @@ func (l *LossyCounting) Update(item string, count int64) {
 		// Case 2: New item.
 		// Delta (maxError) is set to the bucket index of the element's start point.
 		// That is, the number of buckets that have already completely passed before this item arrived.
-		l.entries[item] = &Entry{
-			item:     item,
-			count:    count,
-			maxError: prevBucketIdx,
-		}
+		l.entries[item] = l.getEntry(item, count, prevBucketIdx)
 	}
 
 	// Trigger boundary sweep cleanup if we crossed one or more bucket boundaries
@@ -80,6 +77,7 @@ func (l *LossyCounting) Update(item string, count int64) {
 }
 
 // Query returns the current candidate list of heavy hitters, sorted in descending order of estimated frequency.
+// Ties are broken lexicographically by item string to guarantee stable, deterministic output.
 // Ties are broken lexicographically by item string to guarantee stable, deterministic output.
 func (l *LossyCounting) Query() []string {
 	candidates := make([]*Entry, 0, len(l.entries))
@@ -122,6 +120,13 @@ func (l *LossyCounting) Space() uint64 {
 		space += uint64(len(k))
 	}
 
+	// Entry pool overhead
+	space += uint64(cap(l.entryPool)) * 8
+	for _, entry := range l.entryPool {
+		space += uint64(unsafe.Sizeof(*entry))
+		space += uint64(len(entry.item))
+	}
+
 	return space
 }
 
@@ -130,6 +135,29 @@ func (l *LossyCounting) sweep(currentBucket int64) {
 	for k, entry := range l.entries {
 		if entry.count+entry.maxError <= currentBucket {
 			delete(l.entries, k)
+			l.putEntry(entry)
 		}
 	}
+}
+
+func (l *LossyCounting) getEntry(item string, count int64, maxError int64) *Entry {
+	if len(l.entryPool) > 0 {
+		idx := len(l.entryPool) - 1
+		entry := l.entryPool[idx]
+		l.entryPool = l.entryPool[:idx]
+		entry.item = item
+		entry.count = count
+		entry.maxError = maxError
+		return entry
+	}
+	return &Entry{
+		item:     item,
+		count:    count,
+		maxError: maxError,
+	}
+}
+
+func (l *LossyCounting) putEntry(entry *Entry) {
+	entry.item = "" // Clear reference to avoid keeping string bytes alive
+	l.entryPool = append(l.entryPool, entry)
 }

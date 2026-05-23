@@ -18,8 +18,8 @@ import (
 )
 
 // Queue datastructure holds data in order to provide a priority queue
-type Queue struct {
-	data     []interface{}
+type Queue[T any] struct {
+	data     []T
 	head     uint64
 	tail     uint64
 	length   uint64
@@ -27,6 +27,9 @@ type Queue struct {
 }
 
 func nextPowerOf2(v uint64) uint64 {
+	if v <= 1 {
+		return 1
+	}
 	v--
 	v |= v >> 1
 	v |= v >> 2
@@ -39,10 +42,10 @@ func nextPowerOf2(v uint64) uint64 {
 }
 
 // NewFIFO creates a new queue structure
-func NewFIFO(size uint64) collection.FIFO {
+func NewFIFO[T any](size uint64) collection.FIFO[T] {
 	size = nextPowerOf2(size)
-	return &Queue{
-		data:     make([]interface{}, 0, size),
+	return &Queue[T]{
+		data:     make([]T, size),
 		tail:     0,
 		head:     0,
 		length:   0,
@@ -51,10 +54,10 @@ func NewFIFO(size uint64) collection.FIFO {
 }
 
 // NewLIFO creates a new queue structure
-func NewLIFO(size uint64) collection.LIFO {
+func NewLIFO[T any](size uint64) collection.LIFO[T] {
 	size = nextPowerOf2(size)
-	return &Queue{
-		data:     make([]interface{}, 0, size),
+	return &Queue[T]{
+		data:     make([]T, size),
 		tail:     0,
 		head:     0,
 		length:   0,
@@ -63,94 +66,76 @@ func NewLIFO(size uint64) collection.LIFO {
 }
 
 // PushBack pushes a new item to the back of the queue
-func (q *Queue) PushBack(item interface{}) {
-	if q.head == q.tail && q.length > 0 {
-		tmp := make([]interface{}, q.length, q.length*2)
-		copy(tmp, q.data[q.head:])
-		copy(tmp[q.length-q.head:], q.data[:q.head])
-		q.head = 0
-		q.tail = q.length
-		q.capacity = q.length * 2
-		q.data = tmp
+func (q *Queue[T]) PushBack(item T) {
+	if q.length == q.capacity {
+		q.resize(q.capacity * 2)
 	}
 
-	if len(q.data) < cap(q.data) {
-		q.data = append(q.data, item)
-	} else {
-		q.data[q.tail] = item
-	}
-
+	q.data[q.tail] = item
 	q.tail = (q.tail + 1) & (q.capacity - 1)
 	q.length++
 }
 
 // PushFront pushes a new item to the front of the queue
-func (q *Queue) PushFront(item interface{}) {
-	if q.head == q.tail && q.length > 0 {
-		tmp := make([]interface{}, q.length, q.length*2)
-		copy(tmp, q.data[q.head:])
-		copy(tmp[q.length-q.head:], q.data[:q.head])
-		q.head = 0
-		q.tail = q.length
-		q.capacity = q.length * 2
-		q.data = tmp
+func (q *Queue[T]) PushFront(item T) {
+	if q.length == q.capacity {
+		q.resize(q.capacity * 2)
 	}
 
-	if len(q.data) < cap(q.data) {
-		q.data = q.data[:cap(q.data)]
-	}
-
-	if q.head == 0 {
-		q.head = q.capacity - 1
-	} else {
-		q.head--
-	}
-
+	q.head = (q.head - 1) & (q.capacity - 1)
 	q.data[q.head] = item
 	q.length++
 }
 
 // Pop pops the front element of the queue
-func (q *Queue) Pop() interface{} {
+func (q *Queue[T]) Pop() T {
 	if q.length == 0 {
-		return nil
+		var zero T
+		return zero
 	}
 
 	item := q.data[q.head]
-	q.data[q.head] = nil
+	var zero T
+	q.data[q.head] = zero
 	q.head = (q.head + 1) & (q.capacity - 1)
 	q.length--
 
-	if q.length < q.capacity/4 {
-		tmp := make([]interface{}, q.length, q.capacity/2)
-
-		if q.head < q.tail {
-			copy(tmp, q.data[q.head:q.tail])
-		} else if q.length > 0 {
-			copy(tmp, q.data[q.head:])
-			copy(tmp[q.capacity-q.head:], q.data[:q.tail])
-		}
-		q.head = 0
-		q.tail = q.length
-		q.capacity = q.capacity / 2
-		q.data = tmp
+	if q.capacity > 16 && q.length < q.capacity/4 {
+		q.resize(q.capacity / 2)
 	}
 
 	return item
 }
 
+func (q *Queue[T]) resize(newCap uint64) {
+	newData := make([]T, newCap)
+	if q.length > 0 {
+		if q.head < q.tail {
+			copy(newData, q.data[q.head:q.tail])
+		} else {
+			copy(newData, q.data[q.head:])
+			copy(newData[q.capacity-q.head:], q.data[:q.tail])
+		}
+	}
+	q.head = 0
+	q.tail = q.length
+	q.capacity = newCap
+	q.data = newData
+}
+
 // Len returns the length of the queue
-func (q *Queue) Len() uint64 {
+func (q *Queue[T]) Len() uint64 {
 	return q.length
 }
 
 // Cap returns the capacity of the queue
-func (q *Queue) Cap() uint64 {
+func (q *Queue[T]) Cap() uint64 {
 	return q.capacity
 }
 
 // Space return the amount of bytes used by the structure. The size of the items
 // stored in the queue is not included
-func (q *Queue) Space() uint64 {
-	return uint64(unsafe.Sizeof(*q)) + q.capacity*uint64(unsafe.Sizeof(q.data[0]))
+func (q *Queue[T]) Space() uint64 {
+	var zero T
+	return uint64(unsafe.Sizeof(*q)) + q.capacity*uint64(unsafe.Sizeof(zero))
 }

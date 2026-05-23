@@ -5,17 +5,39 @@
 // Distributed under terms of the MIT license.
 //
 
-package spacesaving_test
+package spacesaving
 
 import (
 	"fmt"
 	"testing"
-
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 )
 
+func TestSpaceSavingInternalCoverage(t *testing.T) {
+	// 1. Test minBucket == nil || minBucket.head == nil safety checks
+	s := &SpaceSaving{
+		k:       2,
+		nodeMap: make(map[string]*Node),
+	}
+	// Simulate capacity is full but bucketHead is nil
+	s.nodeMap["a"] = &Node{item: "a", count: 10}
+	s.nodeMap["b"] = &Node{item: "b", count: 20}
+	// This should return early without panic or replacement
+	s.Update("c", 5)
+
+	// 2. Test removeNodeFromBucket where node.bucket == nil
+	node := &Node{item: "orphan", count: 10}
+	s.removeNodeFromBucket(node) // should return early safely
+
+	// 3. Test node.prev != nil in removeNodeFromBucket
+	ss := New(3)
+	ss.Update("apple", 10)
+	ss.Update("banana", 10) // apple and banana now share the same bucket (value 10)
+	// banana has prev = apple. Now update banana to trigger removal of banana with prev != nil
+	ss.Update("banana", 5)
+}
+
 func TestSpaceSavingBasic(t *testing.T) {
-	ss := spacesaving.New(3)
+	ss := New(3)
 	if ss == nil {
 		t.Fatal("Expected New to return SpaceSaving instance")
 	}
@@ -48,7 +70,7 @@ func TestSpaceSavingBasic(t *testing.T) {
 }
 
 func TestSpaceSavingReplacement(t *testing.T) {
-	ss := spacesaving.New(3)
+	ss := New(3)
 
 	ss.Update("apple", 10)
 	ss.Update("banana", 5)
@@ -78,7 +100,7 @@ func TestSpaceSavingReplacement(t *testing.T) {
 }
 
 func TestSpaceSavingReset(t *testing.T) {
-	ss := spacesaving.New(5)
+	ss := New(5)
 	ss.Update("a", 10)
 	ss.Update("b", 20)
 
@@ -91,7 +113,7 @@ func TestSpaceSavingReset(t *testing.T) {
 }
 
 func TestSpaceSavingLargeStream(t *testing.T) {
-	ss := spacesaving.New(5)
+	ss := New(5)
 
 	// Stream elements with highly skewed distribution
 	for i := 0; i < 1000; i++ {
@@ -113,5 +135,33 @@ func TestSpaceSavingLargeStream(t *testing.T) {
 	}
 	if candidates[1] != "heavy2" {
 		t.Errorf("Expected heavy2 to be second candidate, got %s", candidates[1])
+	}
+}
+
+func TestSpaceSavingCoverage(t *testing.T) {
+	// Test k <= 0 boundary
+	if New(0) != nil {
+		t.Error("Expected New(0) to return nil")
+	}
+	if New(-5) != nil {
+		t.Error("Expected New(-5) to return nil")
+	}
+
+	ss := New(3)
+	if ss == nil {
+		t.Fatal("Expected New(3) to be non-nil")
+	}
+
+	// Test non-positive update ignored
+	ss.Update("a", 0)
+	ss.Update("a", -5)
+	if ss.L1() != 0 {
+		t.Errorf("Expected L1 norm to be 0, got %d", ss.L1())
+	}
+
+	// Test L1 matches norm
+	ss.Update("a", 10)
+	if ss.L1() != 10 {
+		t.Errorf("Expected L1 norm to be 10, got %d", ss.L1())
 	}
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -18,8 +17,8 @@ type HierarchicalConstant struct {
 	top         []int64
 	tree        []sketch.Sketch
 	sketch      sketch.Sketch
-	result      collection.FIFO
-	queue       collection.FIFO
+	result      collection.FIFO[int64]
+	queue       collection.FIFO[*Query]
 	levels      uint8
 	granularity uint8
 	l1          uint64
@@ -30,13 +29,15 @@ type HierarchicalConstant struct {
 	m           int64
 	logm        uint8
 	threshold   float64
+	QueryPool   []*Query
 }
 
 // New creates a new HierarchicalConstant instance according to error guaranteeing parameters.
 func New(
 	sketchFactory sketch.Factory,
 	hash uhash.Uhash,
-	fifoFactory collection.FIFOFactory,
+	fifoFactoryInt64 collection.FIFOFactory[int64],
+	fifoFactoryQuery collection.FIFOFactory[*Query],
 	phi float64,
 	epsilon float64,
 	delta float64,
@@ -44,75 +45,45 @@ func New(
 	m int64,
 	granularity uint8,
 ) (*HierarchicalConstant, error) {
-	if granularity < 1 {
-		return nil, errors.New("Granularity must be at least 1 (branching >= 2) for Hierarchical Constant HHH")
+	if delta < 0 || delta > 0.5 {
+		return nil, errors.New("delta must be in range [0, 0.5]")
 	}
 
-	if phi <= epsilon {
-		return nil, errors.New("Phi must be greater than epsilon")
-	}
-
-	if delta < 0.0 {
-		return nil, errors.New("Delta must be strictly larger than 0")
-	}
-
-	if delta > 0.5 {
-		return nil, errors.New("Delta must be less than or equal to 0.5")
-	}
-
-	if epsilon < 0.0 {
-		return nil, errors.New("Epsilon must be strictly larger than 0")
-	}
-
-	if epsilon > 0.5 {
-		return nil, errors.New("Epsilon must be less than or equal to 0.5")
-	}
-
-	alpha := 0.5
-	branching := uint64(1 << granularity)
-	logm := uint8(math.Floor(math.Log(float64(m))/math.Log(float64(branching)))) + 1
-
-	// Per-level failure probability from subcritical branching requirement:
-	// branching * delta_level <= alpha  =>  delta_level = alpha / branching
-	deltaLevel := alpha / float64(branching)
-
-	// Create pilot approximate level sketch to determine width for crossover.
-	pilot := sketchFactory()
-	eps := epsilon
-	if _, ok := pilot.(*countmedian.Sketch); ok {
-		eps = math.Sqrt(epsilon)
-	}
-	if err := pilot.Init(hash, base, eps, deltaLevel); err != nil {
-		return nil, err
+	if epsilon < 0 || epsilon > 0.5 {
+		return nil, errors.New("epsilon must be in range [0, 0.5]")
 	}
 
 	if phi-epsilon <= 0 {
-		return nil, errors.New("L1 threshold must be greater than 0. The distance between phi and epsilon need to increase")
+		return nil, errors.New("phi must be larger than epsilon")
 	}
 
-	w := pilot.Width()
+	if granularity == 0 {
+		return nil, errors.New("granularity must be at least 1")
+	}
 
-	// Trie level transition point: largest integer L such that branching^L <= w.
+	if granularity > 3 {
+		return nil, errors.New("granularity too large")
+	}
+
+	branching := uint64(1 << granularity)
+
+	logm := uint8(math.Ceil(math.Log(float64(m)) / math.Log(float64(branching))))
+	c := hash.Universal()
+
+	w := uint64(math.Ceil(4 * c / epsilon))
 	levels := uint8(math.Floor(math.Log(float64(w)) / math.Log(float64(branching))))
-	if levels == 0 {
-		levels = 1
-	}
 
 	if levels > logm {
 		levels = logm
 	}
 
-	// Exact part allocation with zero gaps.
-	var exactSize uint64
-	if levels >= logm {
-		levels = logm
-		exactSize = uint64(math.Floor((math.Pow(float64(branching), float64(levels))-1.0)/float64(branching-1.0))) + uint64(m)
-	} else {
-		exactSize = uint64(math.Floor((math.Pow(float64(branching), float64(levels)) - 1.0) / float64(branching-1.0)))
+	if levels == 0 {
+		levels = 1
 	}
 
 	h := &HierarchicalConstant{
 		branching:   branching,
+		tree:        make([]sketch.Sketch, logm-levels),
 		levels:      levels,
 		granularity: granularity,
 		phi:         phi,
@@ -124,74 +95,56 @@ func New(
 		threshold:   phi - epsilon,
 	}
 
-	// Approximate levels allocation using Init for guaranteed bounds.
-	var numApprox uint8
-	if logm > levels {
-		numApprox = logm - levels
-	}
-	h.tree = make([]sketch.Sketch, numApprox)
-	if numApprox > 0 {
-		for i := uint8(0); i < numApprox-1; i++ {
-			h.tree[i] = sketchFactory()
-			if err := h.tree[i].Init(hash, base, eps, deltaLevel); err != nil {
-				return nil, err
-			}
+	for i := uint8(0); i < logm-levels; i++ {
+		s := sketchFactory()
+		if err := s.Init(hash, base, epsilon, delta); err != nil {
+			return nil, err
 		}
-		h.tree[numApprox-1] = pilot
+		h.tree[i] = s
 	}
 
-	// Final verification sketch allocation
-	del := (math.Pow(delta, 2) * phi) / ((float64(branching) / alpha) * math.Pow(float64(branching), 2))
+	// Pilot sketch initialization for error bounds
 	s := sketchFactory()
-	if err := s.Init(hash, base, eps, del); err != nil {
+	deltaVerification := (delta * delta * phi) / (4.0 * float64(branching*branching))
+	if err := s.Init(hash, base, epsilon, deltaVerification); err != nil {
 		return nil, err
 	}
 
+	exactSize := (uint64(1<<(levels*granularity)) - 1) / (branching - 1)
+
+	alpha := math.Ceil(math.Log(float64(m)) / math.Log(float64(branching)))
 	res := uint64(math.Ceil((float64(branching) * alpha) / phi))
 	queries := uint64(math.Ceil(float64(branching) / phi))
 
 	h.top = make([]int64, exactSize)
 	h.sketch = s
-	h.result = fifoFactory(res)
-	h.queue = fifoFactory(queries)
+	h.result = fifoFactoryInt64(res)
+	h.queue = fifoFactoryQuery(queries)
+	h.QueryPool = make([]*Query, 0)
 
 	return h, nil
 }
 
 // Update increments the count of a stream item
-func (h *HierarchicalConstant) Update(idx int64, c int64) {
-	// Update bottom sketch (Level logm-1)
-	h.sketch.Update(idx, c)
-
-	x := idx
-
-	// Update exact counts if leaf level is exact
-	if h.levels == h.logm {
-		offset := (int64(1)<<(uint8(h.logm)*h.granularity) - 1) / int64(h.branching-1)
-		h.top[x+offset] += c
+func (h *HierarchicalConstant) Update(item int64, c int64) {
+	for i := uint8(0); i < h.levels; i++ {
+		x := item >> ((h.logm - i) * h.granularity)
+		offset := ((uint64(1) << (i * h.granularity)) - 1) / (h.branching - 1)
+		h.top[x+int64(offset)] += c
 	}
 
-	x >>= h.granularity
-	// Now x is Level logm-2
-
-	// Update approximate levels (Levels levels to logm-2)
-	for i := int8(len(h.tree) - 1); i > -1; i-- {
-		h.tree[i].Update(x, c)
-		x >>= h.granularity
+	for i := h.levels; i < h.logm; i++ {
+		x := item >> ((h.logm - i) * h.granularity)
+		h.tree[i-h.levels].Update(x, c)
 	}
 
-	// Update exact counts (Levels 0 to levels-1)
-	limit := h.levels
-	for i := int8(limit) - 1; i > -1; i-- {
-		offset := ((int64(1) << (uint8(i) * h.granularity)) - 1) / int64(h.branching-1)
-		h.top[x+offset] += c
-		x >>= h.granularity
-	}
+	// Also update the leaf sketch
+	h.sketch.Update(item, c)
 
 	h.l1 += uint64(c)
 }
 
-type query struct {
+type Query struct {
 	key   int64
 	level uint8
 }
@@ -203,18 +156,15 @@ func (h *HierarchicalConstant) Query() []int64 {
 	}
 
 	var (
-		q         *query
+		q         *Query
 		x         int64
 		threshold float64 = h.threshold * float64(h.l1)
 	)
 
-	h.queue.PushBack(&query{
-		key:   0,
-		level: 0,
-	})
+	h.queue.PushBack(h.getQuery(0, 0))
 
 	for h.queue.Len() > 0 {
-		q = h.queue.Pop().(*query)
+		q = h.queue.Pop()
 
 		// q.level is the level of q.key.
 		// Its children x are at level q.level + 1.
@@ -230,20 +180,14 @@ func (h *HierarchicalConstant) Query() []int64 {
 					if childLevel == h.logm {
 						h.result.PushBack(x)
 					} else {
-						h.queue.PushBack(&query{
-							key:   x,
-							level: childLevel,
-						})
+						h.queue.PushBack(h.getQuery(x, childLevel))
 					}
 				}
 			} else if childLevel < h.logm {
 				// Approximate level check for internal levels
 				approxIdx := childLevel - h.levels
 				if h.tree[approxIdx].Point(x) >= int64(threshold) {
-					h.queue.PushBack(&query{
-						key:   x,
-						level: childLevel,
-					})
+					h.queue.PushBack(h.getQuery(x, childLevel))
 				}
 			} else {
 				// Final leaf verification using the sketch
@@ -252,67 +196,49 @@ func (h *HierarchicalConstant) Query() []int64 {
 				}
 			}
 		}
+
+		h.putQuery(q)
 	}
 
 	res := make([]int64, h.result.Len())
 	for i := 0; h.result.Len() > 0; i++ {
-		res[i] = h.result.Pop().(int64)
+		res[i] = h.result.Pop()
 	}
 
 	return res
 }
 
-// Reset resets the state of the heavy hitter structure
+// Reset clears all tracked state.
 func (h *HierarchicalConstant) Reset() {
-	h.l1 = 0
-
 	for i := range h.top {
 		h.top[i] = 0
 	}
-
-	for i := range h.tree {
-		h.tree[i].Reset()
+	for _, s := range h.tree {
+		s.Reset()
 	}
-
 	h.sketch.Reset()
-
 	for h.result.Len() > 0 {
 		h.result.Pop()
 	}
-
 	for h.queue.Len() > 0 {
-		h.queue.Pop()
+		h.putQuery(h.queue.Pop())
 	}
+	h.l1 = 0
 }
 
-// Granularity returns the bit granularity per tree level
-func (h *HierarchicalConstant) Granularity() uint8 {
-	return h.granularity
-}
-
-// BranchingFactor returns the branching factor branching
-func (h *HierarchicalConstant) BranchingFactor() uint64 {
-	return h.branching
-}
-
-// Base returns the logarithmic base
-func (h *HierarchicalConstant) Base() float64 {
-	return h.base
-}
-
-// Phi returns the threshold fraction
+// Phi returns the threshold parameter
 func (h *HierarchicalConstant) Phi() float64 {
 	return h.phi
 }
 
-// Delta returns the probability of failure
-func (h *HierarchicalConstant) Delta() float64 {
-	return h.delta
-}
-
-// Epsilon returns the approximation error factor
+// Epsilon returns the error parameter
 func (h *HierarchicalConstant) Epsilon() float64 {
 	return h.epsilon
+}
+
+// Delta returns the error parameter
+func (h *HierarchicalConstant) Delta() float64 {
+	return h.delta
 }
 
 // Universe returns the universe size
@@ -320,20 +246,19 @@ func (h *HierarchicalConstant) Universe() int64 {
 	return h.m
 }
 
-// L1 returns the total count of elements
+// L1 returns the L1 norm of the data structure
 func (h *HierarchicalConstant) L1() uint64 {
 	return h.l1
 }
 
-// Space returns the memory space overhead in bytes
+// Space returns the amount of bytes used by the structure
 func (h *HierarchicalConstant) Space() uint64 {
-	// Size of hierarchical struct
-	space := uint64(unsafe.Sizeof(*h))
+	var space uint64
+	space += uint64(unsafe.Sizeof(*h))
+	space += uint64(len(h.top)) * 8
 
-	space += uint64(cap(h.top)) * 8
-
-	for i := range h.tree {
-		space += h.tree[i].Space()
+	for _, s := range h.tree {
+		space += s.Space()
 	}
 
 	space += h.sketch.Space()
@@ -341,10 +266,43 @@ func (h *HierarchicalConstant) Space() uint64 {
 	// Size of result queue
 	space += h.result.Space()
 
-	// Size of query queue
+	// Size of Query queue
 	space += h.queue.Space()
+
+	// Size of Query pool
+	space += uint64(cap(h.QueryPool) * 8)
+	space += uint64(len(h.QueryPool)) * uint64(unsafe.Sizeof(Query{}))
 
 	return space
 }
 
+// Granularity returns the granularity of the underlying tree
+func (h *HierarchicalConstant) Granularity() uint8 {
+	return h.granularity
+}
 
+// BranchingFactor returns the branching factor of the underlying tree
+func (h *HierarchicalConstant) BranchingFactor() uint64 {
+	return h.branching
+}
+
+// Base returns the base of the logarithm in use
+func (h *HierarchicalConstant) Base() float64 {
+	return h.base
+}
+
+func (h *HierarchicalConstant) getQuery(key int64, level uint8) *Query {
+	if len(h.QueryPool) > 0 {
+		idx := len(h.QueryPool) - 1
+		q := h.QueryPool[idx]
+		h.QueryPool = h.QueryPool[:idx]
+		q.key = key
+		q.level = level
+		return q
+	}
+	return &Query{key: key, level: level}
+}
+
+func (h *HierarchicalConstant) putQuery(q *Query) {
+	h.QueryPool = append(h.QueryPool, q)
+}

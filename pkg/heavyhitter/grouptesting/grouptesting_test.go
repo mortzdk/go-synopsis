@@ -5,46 +5,104 @@
 // Distributed under terms of the MIT license.
 //
 
-package grouptesting_test
+package grouptesting
 
 import (
-	"fmt"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
+	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
+
+// MockUhash is a universal hash that allows custom universality value
+type MockUhash struct {
+	uhash.Uhash
+	univ float64
+}
+
+func (m *MockUhash) Universal() float64 {
+	return m.univ
+}
+
+func TestGroupTestingInternalCoverage(t *testing.T) {
+	h := multiplyshift.New2Uni(xorshift.New(42))
+
+	// 1. Test c < 1.0 (universality must be >= 1)
+	mockH := &MockUhash{Uhash: h, univ: 0.5}
+	if _, err := New(mockH, 0.05, 0.01, 0.05); err == nil {
+		t.Error("Expected error when universality is < 1.0")
+	}
+
+	// Create a valid instance
+	gt, err := New(h, 0.1, 0.02, 0.1)
+	if err != nil {
+		t.Fatalf("Failed to initialize: %v", err)
+	}
+
+	// 2. Test Update with count == 0
+	gt.Update(42, 0)
+	if gt.n != 0 {
+		t.Errorf("Expected gt.n to be 0, got %d", gt.n)
+	}
+
+	// 3. Test negative stream weight and absCount < 0 and absBitVal < 0
+	// We can update with negative count (turnstile deletions)
+	gt.Update(42, -500)
+	if gt.n != -500 {
+		t.Errorf("Expected gt.n to be -500, got %d", gt.n)
+	}
+
+	// Run Query, which will trigger:
+	// - absN < 0 (gt.n < 0 -> absolute conversion)
+	// - absCount < 0 (negative bucket counts)
+	// - absBitVal < 0 (negative bitcounts)
+	candidates := gt.Query()
+	if len(candidates) != 1 || candidates[0] != 42 {
+		t.Errorf("Expected candidate [42] under negative weight, got %v", candidates)
+	}
+
+	// 4. Test threshold < 1
+	// Set gt.phi to a negative value so threshold calculation Ceils to <= 0
+	gt.phi = -0.5
+	gt.Update(100, 10)
+	// This will calculate a negative threshold, triggering threshold < 1 => threshold = 1
+	_ = gt.Query()
+
+	// 5. Test minConsensus < 1
+	// Set gt.d to negative so d/2 + 1 is <= 0
+	gt.d = -4
+	_ = gt.Query()
+}
 
 func TestGroupTestingInvalidParams(t *testing.T) {
 	hash := multiplyshift.New2Uni(xorshift.New(42))
 
-	if _, err := grouptesting.New(nil, 0.05, 0.01, 0.05); err == nil {
+	if _, err := New(nil, 0.05, 0.01, 0.05); err == nil {
 		t.Error("Expected error for nil hash")
 	}
 
-	if _, err := grouptesting.New(hash, 0.0, 0.01, 0.05); err == nil {
+	if _, err := New(hash, 0.0, 0.01, 0.05); err == nil {
 		t.Error("Expected error for phi <= 0")
 	}
 
-	if _, err := grouptesting.New(hash, 0.6, 0.01, 0.05); err == nil {
+	if _, err := New(hash, 0.6, 0.01, 0.05); err == nil {
 		t.Error("Expected error for phi > 0.5")
 	}
 
-	if _, err := grouptesting.New(hash, 0.05, 0.0, 0.05); err == nil {
+	if _, err := New(hash, 0.05, 0.0, 0.05); err == nil {
 		t.Error("Expected error for epsilon <= 0")
 	}
 
-	if _, err := grouptesting.New(hash, 0.05, 0.05, 0.05); err == nil {
+	if _, err := New(hash, 0.05, 0.05, 0.05); err == nil {
 		t.Error("Expected error for epsilon >= phi")
 	}
 
-	if _, err := grouptesting.New(hash, 0.05, 0.01, 0.0); err == nil {
+	if _, err := New(hash, 0.05, 0.01, 0.0); err == nil {
 		t.Error("Expected error for delta <= 0")
 	}
 
-	if _, err := grouptesting.New(hash, 0.05, 0.01, 0.6); err == nil {
+	if _, err := New(hash, 0.05, 0.01, 0.6); err == nil {
 		t.Error("Expected error for delta > 0.5")
 	}
 }
@@ -53,7 +111,7 @@ func TestGroupTestingBasicCorrectness(t *testing.T) {
 	hash := multiplyshift.New2Uni(xorshift.New(1337))
 
 	// Track heavy hitters with phi=0.1 (10%), epsilon=0.02, delta=0.01
-	gt, err := grouptesting.New(hash, 0.1, 0.02, 0.01)
+	gt, err := New(hash, 0.1, 0.02, 0.01)
 	if err != nil {
 		t.Fatalf("Failed to initialize GroupTesting: %v", err)
 	}
@@ -121,7 +179,7 @@ func TestGroupTestingTurnstileDeletions(t *testing.T) {
 	hash := multiplyshift.New2Uni(xorshift.New(999))
 
 	// Track heavy hitters with phi=0.2 (20%), epsilon=0.04, delta=0.01
-	gt, err := grouptesting.New(hash, 0.2, 0.04, 0.01)
+	gt, err := New(hash, 0.2, 0.04, 0.01)
 	if err != nil {
 		t.Fatalf("Failed to initialize GroupTesting: %v", err)
 	}
@@ -173,7 +231,7 @@ func TestGroupTestingTurnstileDeletions(t *testing.T) {
 func TestGroupTestingResetAndSpace(t *testing.T) {
 	hash := multiplyshift.New2Uni(xorshift.New(888))
 
-	gt, _ := grouptesting.New(hash, 0.1, 0.02, 0.05)
+	gt, _ := New(hash, 0.1, 0.02, 0.05)
 	gt.Update(12345, 100)
 
 	if gt.L1() != 100 {
@@ -195,254 +253,3 @@ func TestGroupTestingResetAndSpace(t *testing.T) {
 		t.Error("Expected non-zero space memory calculation")
 	}
 }
-
-// ============================================================================
-// HHH-MATCHING BENCHMARKS FOR TURNSTILE DASHBOARD VIEW
-// ============================================================================
-
-var gts = make(map[string]*grouptesting.GroupTesting)
-
-func benchmarkGroupTestingUpdate(b *testing.B, name string, phi, eps, delta float64) {
-	hash := tabulation.New(xorshift.New(42))
-	gt, err := grouptesting.New(hash, phi, eps, delta)
-	if err != nil {
-		b.Fatalf("failed to create GroupTesting: %v", err)
-	}
-
-	b.Run(fmt.Sprintf("space_%d", gt.Space()), func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			gt.Update(int64(i%1024), 1)
-		}
-	})
-
-	gts[name] = gt
-}
-
-func benchmarkGroupTestingQuery(b *testing.B, name string) {
-	gt := gts[name]
-	if gt == nil {
-		b.Fatal("grouptesting not initialized")
-	}
-	for b.Loop() {
-		_ = gt.Query()
-	}
-}
-
-// --- Sweep 1: phi_0p1_eps_0p02_delta_0p1_base_e ---
-
-// Universe 1048576 (2^20)
-// Granularity 1
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_1")
-}
-
-// Granularity 2
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_2")
-}
-
-// Granularity 3
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_1048576_gran_3")
-}
-
-// Universe 4194304 (2^22)
-// Granularity 1
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_1")
-}
-
-// Granularity 2
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_2")
-}
-
-// Granularity 3
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_4194304_gran_3")
-}
-
-// Universe 16777216 (2^24)
-// Granularity 1
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_1")
-}
-
-// Granularity 2
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_2")
-}
-
-// Granularity 3
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_16777216_gran_3")
-}
-
-// Universe 67108864 (2^26)
-// Granularity 1
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_1")
-}
-
-// Granularity 2
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_2")
-}
-
-// Granularity 3
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3", 0.1, 0.02, 0.1)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p1_eps_0p02_delta_0p1_base_e_uni_67108864_gran_3")
-}
-
-// --- Sweep 2: phi_0p05_eps_0p01_delta_0p05_base_e ---
-
-// Universe 67108864, Granularity 1
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_1")
-}
-
-// Universe 67108864, Granularity 2
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_2")
-}
-
-// Universe 67108864, Granularity 3
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmin_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
-}
-func BenchmarkHierarchicalGroupTestingUpdate_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingUpdate(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3", 0.05, 0.01, 0.05)
-}
-func BenchmarkHierarchicalGroupTestingQuery_Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3(b *testing.B) {
-	benchmarkGroupTestingQuery(b, "Tabulation_sketch_countmedian_phi_0p05_eps_0p01_delta_0p05_base_e_uni_67108864_gran_3")
-}
-

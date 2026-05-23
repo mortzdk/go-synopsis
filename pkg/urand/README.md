@@ -20,17 +20,28 @@
 | **GoRand** | ~6.2 ns | ~5.7 ns |
 | **Hardware** | ~2200 ns | ~2200 ns |
 
+## RNG Utilities
+
+The package also provides generic high-performance utilities for common random operations:
+
+- **`Intn(src Source, n int) int`**: Generates a random integer in $[0, n)$ using the fast "high-bits of product" method.
+- **`Shuffle[T any](src Source, values []T)`**: Generic in-place Fisher-Yates shuffle.
+
 ## Usage
 
 ```go
 import (
+    "github.com/mortzdk/go-synopsis/pkg/urand"
     "github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 // Create a new Xorshift source
-rng := xorshift.NewXorshift(42)
+src := xorshift.New(42)
 
-// Get random values
-u64 := rng.Uint64()
-f64 := rng.Float64()
+// Shuffle a slice
+data := []int{1, 2, 3, 4, 5}
+urand.Shuffle(src, data)
+
+// Get random range
+val := urand.Intn(src, 100) // [0, 10)
 ```

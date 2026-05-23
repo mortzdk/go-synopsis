@@ -5,13 +5,11 @@
 // Distributed under terms of the MIT license.
 //
 
-package lossycounting_test
+package lossycounting
 
 import (
 	"fmt"
 	"testing"
-
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 )
 
 func TestNewValidation(t *testing.T) {
@@ -30,7 +28,7 @@ func TestNewValidation(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(fmt.Sprintf("epsilon_%v", tc.epsilon), func(t *testing.T) {
-			lc, err := lossycounting.New(tc.epsilon)
+			lc, err := New(tc.epsilon)
 			if tc.wantErr {
 				if err == nil {
 					t.Error("Expected error but got nil")
@@ -52,7 +50,7 @@ func TestNewValidation(t *testing.T) {
 
 func TestLossyCountingBasic(t *testing.T) {
 	// epsilon = 0.1 => bucket width w = 10
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -101,7 +99,7 @@ func TestLossyCountingBasic(t *testing.T) {
 
 func TestLossyCountingEvictionAndSweep(t *testing.T) {
 	// epsilon = 0.1 => w = 10
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -130,7 +128,7 @@ func TestLossyCountingEvictionAndSweep(t *testing.T) {
 
 func TestLossyCountingSurvival(t *testing.T) {
 	// epsilon = 0.1 => w = 10
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -158,7 +156,7 @@ func TestLossyCountingSurvival(t *testing.T) {
 
 func TestLossyCountingWeightedBoundarySweep(t *testing.T) {
 	// epsilon = 0.1 => w = 10
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -189,7 +187,7 @@ func TestLossyCountingWeightedBoundarySweep(t *testing.T) {
 }
 
 func TestLossyCountingSortingTies(t *testing.T) {
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -217,7 +215,7 @@ func TestLossyCountingSortingTies(t *testing.T) {
 }
 
 func TestLossyCountingZeroCountUpdate(t *testing.T) {
-	lc, err := lossycounting.New(0.1)
+	lc, err := New(0.1)
 	if err != nil {
 		t.Fatalf("Failed to create Lossy Counting: %v", err)
 	}
@@ -230,5 +228,17 @@ func TestLossyCountingZeroCountUpdate(t *testing.T) {
 	}
 	if len(lc.Query()) != 0 {
 		t.Errorf("Expected 0 candidates, got %d", len(lc.Query()))
+	}
+
+	// Track item "apple"
+	lc.Update("apple", 5)
+	if lc.L1() != 5 {
+		t.Errorf("Expected L1 count to be 5, got %d", lc.L1())
+	}
+
+	// Update already tracked "apple"
+	lc.Update("apple", 10)
+	if lc.L1() != 15 {
+		t.Errorf("Expected L1 count to be 15, got %d", lc.L1())
 	}
 }

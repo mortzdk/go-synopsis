@@ -47,6 +47,11 @@ func (w *Wordvector) Bits() uint64 {
 	return w.bits
 }
 
+// Data returns the underlying uint64 slice.
+func (w *Wordvector) Data() []uint64 {
+	return w.data
+}
+
 // Bytes returns the amount of bytes in the bitvector
 func (w *Wordvector) Bytes() uint64 {
 	return uint64(len(w.data)) * 8
@@ -61,7 +66,7 @@ func (w *Wordvector) Space() uint64 {
 // bits forward in the bitvector
 func (w *Wordvector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > w.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -126,7 +131,7 @@ func (w *Wordvector) ZerosInRange(offset uint64, width uint64) (uint64, error) {
 // LeadingZerosInRange returns the amount of leading zeros in the range
 func (w *Wordvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > w.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -174,7 +179,7 @@ func (w *Wordvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 // TrailingZerosInRange returns the amount of trailing zeros in the range
 func (w *Wordvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > w.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -266,10 +271,10 @@ func (w *Wordvector) uint(offset uint64, width uint64) uint64 {
 // Uint64 reads an uint64 from the given range
 func (w *Wordvector) Uint64(offset uint64, width uint64) (uint64, error) {
 	if offset+width > w.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 	if width > 64 {
-		return 0, fmt.Errorf("Width cannot exceed 64 bits")
+		return 0, fmt.Errorf("width cannot exceed 64 bits")
 	}
 	if width == 0 {
 		return 0, nil
@@ -280,7 +285,7 @@ func (w *Wordvector) Uint64(offset uint64, width uint64) (uint64, error) {
 // Uint32 reads an uint32 from the given range
 func (w *Wordvector) Uint32(offset uint64, width uint64) (uint32, error) {
 	if width > 32 {
-		return 0, fmt.Errorf("Width cannot exceed 32 bits")
+		return 0, fmt.Errorf("width cannot exceed 32 bits")
 	}
 	val, err := w.Uint64(offset, width)
 	if err != nil {
@@ -292,7 +297,7 @@ func (w *Wordvector) Uint32(offset uint64, width uint64) (uint32, error) {
 // Uint16 reads an uint16 from the given range
 func (w *Wordvector) Uint16(offset uint64, width uint64) (uint16, error) {
 	if width > 16 {
-		return 0, fmt.Errorf("Width cannot exceed 16 bits")
+		return 0, fmt.Errorf("width cannot exceed 16 bits")
 	}
 	val, err := w.Uint64(offset, width)
 	if err != nil {
@@ -304,7 +309,7 @@ func (w *Wordvector) Uint16(offset uint64, width uint64) (uint16, error) {
 // Uint8 reads an uint8 from the given range
 func (w *Wordvector) Uint8(offset uint64, width uint64) (uint8, error) {
 	if width > 8 {
-		return 0, fmt.Errorf("Width cannot exceed 8 bits")
+		return 0, fmt.Errorf("width cannot exceed 8 bits")
 	}
 	val, err := w.Uint64(offset, width)
 	if err != nil {
@@ -358,13 +363,13 @@ func (w *Wordvector) setUint(offset uint64, width uint64, value uint64) {
 // SetUint64 sets an uint64 from the given range with the specified width
 func (w *Wordvector) SetUint64(offset uint64, width uint64, value uint64) (bitvector.Bitvector, error) {
 	if offset+width > w.bits {
-		return nil, fmt.Errorf("Range exceed the bits in the bitvector")
+		return nil, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 	if width > 64 {
-		return nil, fmt.Errorf("Width cannot exceed 64 bits")
+		return nil, fmt.Errorf("width cannot exceed 64 bits")
 	}
 	if bits.Len64(value) > int(width) {
-		return nil, fmt.Errorf("Value uses more than width bits")
+		return nil, fmt.Errorf("value uses more than width bits")
 	}
 	if width == 0 {
 		return w, nil
@@ -376,7 +381,7 @@ func (w *Wordvector) SetUint64(offset uint64, width uint64, value uint64) (bitve
 // SetUint32 sets an uint32 from the given range with the specified width
 func (w *Wordvector) SetUint32(offset uint64, width uint64, value uint32) (bitvector.Bitvector, error) {
 	if width > 32 {
-		return nil, fmt.Errorf("Width cannot exceed 32 bits")
+		return nil, fmt.Errorf("width cannot exceed 32 bits")
 	}
 	return w.SetUint64(offset, width, uint64(value))
 }
@@ -384,7 +389,7 @@ func (w *Wordvector) SetUint32(offset uint64, width uint64, value uint32) (bitve
 // SetUint16 sets an uint16 from the given range with the specified width
 func (w *Wordvector) SetUint16(offset uint64, width uint64, value uint16) (bitvector.Bitvector, error) {
 	if width > 16 {
-		return nil, fmt.Errorf("Width cannot exceed 16 bits")
+		return nil, fmt.Errorf("width cannot exceed 16 bits")
 	}
 	return w.SetUint64(offset, width, uint64(value))
 }
@@ -392,7 +397,7 @@ func (w *Wordvector) SetUint16(offset uint64, width uint64, value uint16) (bitve
 // SetUint8 sets an uint8 from the given range with the specified width
 func (w *Wordvector) SetUint8(offset uint64, width uint64, value uint8) (bitvector.Bitvector, error) {
 	if width > 8 {
-		return nil, fmt.Errorf("Width cannot exceed 8 bits")
+		return nil, fmt.Errorf("width cannot exceed 8 bits")
 	}
 	return w.SetUint64(offset, width, uint64(value))
 }
@@ -401,10 +406,19 @@ func (w *Wordvector) SetUint8(offset uint64, width uint64, value uint8) (bitvect
 // instance
 func (w *Wordvector) Range(offset uint64, width uint64) (bitvector.Bitvector, error) {
 	if offset+width > w.bits {
-		return nil, fmt.Errorf("Range exceed the bits in the bitvector")
+		return nil, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	res := New(width)
+
+	// Fast path: word-aligned
+	if offset%WordSize == 0 && width%WordSize == 0 {
+		startIndex := offset / WordSize
+		numWords := width / WordSize
+		copy(res.data, w.data[startIndex:startIndex+numWords])
+		return res, nil
+	}
+
 	for i := uint64(0); i < width; {
 		chunk := uint64(64)
 		if i+chunk > width {
@@ -421,11 +435,11 @@ func (w *Wordvector) Range(offset uint64, width uint64) (bitvector.Bitvector, er
 // neccessary
 func (w *Wordvector) SetRange(offset uint64, width uint64, data []byte) (bitvector.Bitvector, error) {
 	if width <= uint64(len(data)*8-8) {
-		return nil, fmt.Errorf("The width provided uses less bytes")
+		return nil, fmt.Errorf("the width provided uses less bytes")
 	}
 
 	if width > uint64(len(data)*8) {
-		return nil, fmt.Errorf("The width provided is longer than the data")
+		return nil, fmt.Errorf("the width provided is longer than the data")
 	}
 
 	if offset+width > w.bits {
@@ -435,6 +449,21 @@ func (w *Wordvector) SetRange(offset uint64, width uint64, data []byte) (bitvect
 		copy(newData, w.data)
 		w.data = newData
 		w.bits = newBits
+	}
+
+	// Fast path: word-aligned and full bytes
+	if offset%WordSize == 0 && width%8 == 0 {
+		i := uint64(0)
+		// Process 8-byte chunks (64 bits)
+		for ; i+8 <= uint64(len(data)); i += 8 {
+			word := bitvector.NativeEndian.Uint64(data[i : i+8])
+			w.data[(offset+i*8)/WordSize] = word
+		}
+		// Process remaining bytes
+		for ; i < uint64(len(data)); i++ {
+			w.SetUint8(offset+i*8, 8, data[i])
+		}
+		return w, nil
 	}
 
 	for i := uint64(0); i < uint64(len(data)); i++ {

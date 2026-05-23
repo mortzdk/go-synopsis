@@ -12,9 +12,8 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
@@ -145,6 +144,43 @@ func TestSketchHeapReset(t *testing.T) {
 	}
 }
 
+func TestSketchHeapCoverage(t *testing.T) {
+	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	sh, err := sketchtopk.NewCountMinHeap(3, hCM, 2.0, 0.01, 0.1)
+	if err != nil {
+		t.Fatalf("Failed to initialize: %v", err)
+	}
+
+	// 1. Test New bounds checking
+	if sketchtopk.New(0, countmin.New()) != nil {
+		t.Error("Expected New(0, ...) to be nil")
+	}
+	if sketchtopk.New(3, nil) != nil {
+		t.Error("Expected New(3, nil) to be nil")
+	}
+
+	// 2. Test NewCountMinHeap and NewCountMedianHeap Init errors
+	if _, err := sketchtopk.NewCountMinHeap(3, hCM, 1.0, 0.01, 0.1); err == nil {
+		t.Error("Expected error for base < 2 in CountMinHeap")
+	}
+	if _, err := sketchtopk.NewCountMedianHeap(3, hCM, 1.0, 0.01, 0.1); err == nil {
+		t.Error("Expected error for factor <= 2 in CountMedianHeap")
+	}
+
+	// 3. Test Update non-positive counts
+	sh.Update("a", 0)
+	sh.Update("a", -5)
+	if sh.L1() != 0 {
+		t.Errorf("Expected L1 norm to be 0, got %d", sh.L1())
+	}
+
+	// 4. Test L1 matches norm
+	sh.Update("a", 10)
+	if sh.L1() != 10 {
+		t.Errorf("Expected L1 norm to be 10, got %d", sh.L1())
+	}
+}
+
 func TestSketchHeapZipf(t *testing.T) {
 	r := rand.New(rand.NewSource(42))
 	zipf := rand.NewZipf(r, 1.2, 2.0, 100)
@@ -212,66 +248,4 @@ func TestSketchHeapZipf(t *testing.T) {
 
 	verifyTracker("CountMinHeap", shCM.Query)
 	verifyTracker("CountMedianHeap", shMed.Query)
-}
-
-// Performance Benchmarks for all 4 Top-K algorithms
-
-func BenchmarkSpaceSaving(b *testing.B) {
-	ss := spacesaving.New(100)
-	items := make([]string, 1000)
-	for i := 0; i < len(items); i++ {
-		items[i] = fmt.Sprintf("item-%d", rand.Intn(1000))
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		ss.Update(items[i%len(items)], 1)
-	}
-}
-
-func BenchmarkMisraGries(b *testing.B) {
-	mg := misragries.New(100)
-	items := make([]string, 1000)
-	for i := 0; i < len(items); i++ {
-		items[i] = fmt.Sprintf("item-%d", rand.Intn(1000))
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		mg.Update(items[i%len(items)], 1)
-	}
-}
-
-func BenchmarkCountMinHeap(b *testing.B) {
-	h := multiplyshift.New2Uni(xorshift.New(42))
-	sh, err := sketchtopk.NewCountMinHeap(100, h, 2.0, 0.001, 0.05)
-	if err != nil {
-		b.Fatalf("Failed to initialize CountMinHeap: %v", err)
-	}
-	items := make([]string, 1000)
-	for i := 0; i < len(items); i++ {
-		items[i] = fmt.Sprintf("item-%d", rand.Intn(1000))
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		sh.Update(items[i%len(items)], 1)
-	}
-}
-
-func BenchmarkCountMedianHeap(b *testing.B) {
-	h := multiplyshift.New2Uni(xorshift.New(42))
-	sh, err := sketchtopk.NewCountMedianHeap(100, h, 3.0, 0.01, 0.05)
-	if err != nil {
-		b.Fatalf("Failed to initialize CountMedianHeap: %v", err)
-	}
-	items := make([]string, 1000)
-	for i := 0; i < len(items); i++ {
-		items[i] = fmt.Sprintf("item-%d", rand.Intn(1000))
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		sh.Update(items[i%len(items)], 1)
-	}
 }

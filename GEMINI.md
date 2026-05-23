@@ -22,6 +22,7 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - All hash functions **must** implement the `uhash.Uhash` interface.
 - All sketches **must** implement the `sketch.Sketch` interface.
 - All samplers **must** implement the `solitaire.Sampler` interface.
+- **Generics for Performance**: Use Go generics (`[T any]`, `[T cmp.Ordered]`) for high-performance collections and selection algorithms to eliminate `interface{}` boxing and runtime type assertion overhead. This is the primary mechanism for achieving high throughput in reusable structures.
 - **Randomness Decoupling**: Components that require randomness should not instantiate their own RNG. Instead, they **must** take a `urand.Source` interface in their `New()` constructor. This allows for high-performance bitwise generators (Xorshift), hardware acceleration (RDRAND), or predictable seed injection for testing.
 - **Single-Phase Constructors**: Prefer single-phase, robust constructors `New(...)` that completely initialize structures, handle dependency injections, perform thorough validation of constraints, and return an initialized pointer and error. Avoid two-step `New() + Init(...)` patterns to prevent partially-initialized unsafe states.
 - **Stream Model Declarations**: Explicitly document and differentiate between stream models. Hierarchical Heavy Hitter structures support the **Turnstile Model** due to the linearity of query sketches during top-down trie traversal, while flat trackers (like `SpaceSaving`, `MisraGries`, `LossyCounting`, and `SketchHeap`) strictly support the **Cash Register Model** due to sublinear heap tracking or positive-only decrements.
@@ -45,6 +46,11 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 
 ### 3. Proof of Correctness
 - Sketch tests must verify that theoretical error bounds ($\epsilon, \delta$) hold across multiple runs with different seeds.
+
+### 4. Modern Toolchain
+- **Static Analysis**: The project uses `staticcheck` for linting. All code must pass `staticcheck ./...` before being merged. Avoid legacy tools like `golint` that do not support modern Go features.
+- **Error Formatting**: Error strings must be lowercased and not end with punctuation (ST1005).
+- **Modern PRNG**: Avoid deprecated global functions like `rand.Seed`. Use local `rand.New(rand.NewSource(seed))` instances for thread-safety and predictability.
 
 ## Workflow
 

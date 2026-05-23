@@ -21,10 +21,6 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
-var (
-	nativeEndian = bitvector.NativeEndian
-)
-
 const (
 	// ByteSize is the number of bits in a byte.
 	ByteSize = 8
@@ -47,11 +43,11 @@ func New(size uint64) *Bytevector {
 // Uint8 returns length bits starting at the given offset as a uint8.
 func (b *Bytevector) Uint8(offset, length uint64) (uint8, error) {
 	if offset+length > b.bits {
-		return 0, errors.New("Out of bounds")
+		return 0, errors.New("out of bounds")
 	}
 
 	if length > 8 {
-		return 0, errors.New("Length is greater than 8")
+		return 0, errors.New("length is greater than 8")
 	}
 
 	if length == 0 {
@@ -77,11 +73,11 @@ func (b *Bytevector) Uint8(offset, length uint64) (uint8, error) {
 // SetUint8 writes length bits starting at the given offset from a uint8 value.
 func (b *Bytevector) SetUint8(offset, length uint64, val uint8) (bitvector.Bitvector, error) {
 	if offset+length > b.bits {
-		return nil, errors.New("Out of bounds")
+		return nil, errors.New("out of bounds")
 	}
 
 	if length > 8 {
-		return nil, errors.New("Length is greater than 8")
+		return nil, errors.New("length is greater than 8")
 	}
 
 	if length == 0 {
@@ -115,7 +111,7 @@ func (b *Bytevector) SetUint8(offset, length uint64, val uint8) (bitvector.Bitve
 // Uint16 returns length bits starting at the given offset as a uint16.
 func (b *Bytevector) Uint16(offset, length uint64) (uint16, error) {
 	if length > 16 {
-		return 0, errors.New("Length is greater than 16")
+		return 0, errors.New("length is greater than 16")
 	}
 	res, err := b.Uint64(offset, length)
 	return uint16(res), err
@@ -124,7 +120,7 @@ func (b *Bytevector) Uint16(offset, length uint64) (uint16, error) {
 // SetUint16 writes length bits starting at the given offset from a uint16 value.
 func (b *Bytevector) SetUint16(offset, length uint64, val uint16) (bitvector.Bitvector, error) {
 	if length > 16 {
-		return nil, errors.New("Length is greater than 16")
+		return nil, errors.New("length is greater than 16")
 	}
 	return b.SetUint64(offset, length, uint64(val))
 }
@@ -132,7 +128,7 @@ func (b *Bytevector) SetUint16(offset, length uint64, val uint16) (bitvector.Bit
 // Uint32 returns length bits starting at the given offset as a uint32.
 func (b *Bytevector) Uint32(offset, length uint64) (uint32, error) {
 	if length > 32 {
-		return 0, errors.New("Length is greater than 32")
+		return 0, errors.New("length is greater than 32")
 	}
 	res, err := b.Uint64(offset, length)
 	return uint32(res), err
@@ -141,7 +137,7 @@ func (b *Bytevector) Uint32(offset, length uint64) (uint32, error) {
 // SetUint32 writes length bits starting at the given offset from a uint32 value.
 func (b *Bytevector) SetUint32(offset, length uint64, val uint32) (bitvector.Bitvector, error) {
 	if length > 32 {
-		return nil, errors.New("Length is greater than 32")
+		return nil, errors.New("length is greater than 32")
 	}
 	return b.SetUint64(offset, length, uint64(val))
 }
@@ -149,11 +145,11 @@ func (b *Bytevector) SetUint32(offset, length uint64, val uint32) (bitvector.Bit
 // Uint64 returns length bits starting at the given offset as a uint64.
 func (b *Bytevector) Uint64(offset, length uint64) (uint64, error) {
 	if offset+length > b.bits {
-		return 0, errors.New("Out of bounds")
+		return 0, errors.New("out of bounds")
 	}
 
 	if length > 64 {
-		return 0, errors.New("Length is greater than 64")
+		return 0, errors.New("length is greater than 64")
 	}
 
 	if length == 0 {
@@ -194,11 +190,11 @@ func (b *Bytevector) Uint64(offset, length uint64) (uint64, error) {
 // SetUint64 writes length bits starting at the given offset from a uint64 value.
 func (b *Bytevector) SetUint64(offset, length uint64, val uint64) (bitvector.Bitvector, error) {
 	if offset+length > b.bits {
-		return nil, errors.New("Out of bounds")
+		return nil, errors.New("out of bounds")
 	}
 
 	if length > 64 {
-		return nil, errors.New("Length is greater than 64")
+		return nil, errors.New("length is greater than 64")
 	}
 
 	if length == 0 {
@@ -266,7 +262,7 @@ func (b *Bytevector) Bytes() uint64 {
 // OnesInRange returns the number of set bits in the range [offset, offset+width).
 func (b *Bytevector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
-		return 0, errors.New("Out of bounds")
+		return 0, errors.New("out of bounds")
 	}
 	if width == 0 {
 		return 0, nil
@@ -323,7 +319,7 @@ func (b *Bytevector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 // LeadingZerosInRange returns the amount of leading zeros in the range
 func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 	if width == 0 {
 		return 0, nil
@@ -343,7 +339,7 @@ func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 // TrailingZerosInRange returns the amount of trailing zeros in the range
 func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > b.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 	if width == 0 {
 		return 0, nil
@@ -364,11 +360,11 @@ func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 // neccessary
 func (b *Bytevector) SetRange(offset uint64, width uint64, data []byte) (bitvector.Bitvector, error) {
 	if width <= uint64(len(data)*8-8) {
-		return nil, fmt.Errorf("The width provided uses less bytes")
+		return nil, fmt.Errorf("the width provided uses less bytes")
 	}
 
 	if width > uint64(len(data)*8) {
-		return nil, fmt.Errorf("The width provided is longer than the data")
+		return nil, fmt.Errorf("the width provided is longer than the data")
 	}
 
 	if offset+width > b.bits {

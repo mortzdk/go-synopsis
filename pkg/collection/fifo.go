@@ -11,12 +11,12 @@
 package collection
 
 // FIFO is the common interface implemented by all queues
-type FIFO interface {
+type FIFO[T any] interface {
 	// PushBack adds the element to the back of the queue
-	PushBack(item interface{})
+	PushBack(item T)
 
-	// PopFront pops the front element of the queue (First In)
-	Pop() interface{}
+	// Pop pops the front element of the queue (First In)
+	Pop() T
 
 	// Len returns the length of the queue
 	Len() uint64
@@ -29,4 +29,4 @@ type FIFO interface {
 }
 
 // FIFOFactory is a function that returns a new FIFO instance with a given capacity.
-type FIFOFactory func(uint64) FIFO
+type FIFOFactory[T any] func(uint64) FIFO[T]

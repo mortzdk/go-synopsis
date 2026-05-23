@@ -52,6 +52,18 @@ func runBenchmarkLeadingZeros(b *testing.B, factory func(uint64) bitvector.Bitve
 	}
 }
 
+func runBenchmarkSetRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
+	bv := factory(size)
+	data := make([]byte, size/8)
+	for i := range data {
+		data[i] = 0xAA
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = bv.SetRange(0, size, data)
+	}
+}
+
 const BenchSize = 1000000
 
 func BenchmarkBytevector_OnesInRange(b *testing.B) {
@@ -62,12 +74,20 @@ func BenchmarkWordvector_OnesInRange(b *testing.B) {
 	runBenchmarkOnesInRange(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
 }
 
+func BenchmarkSimdvector_OnesInRange(b *testing.B) {
+	runBenchmarkOnesInRange(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+}
+
 func BenchmarkBytevector_Uint64(b *testing.B) {
 	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
 }
 
 func BenchmarkWordvector_Uint64(b *testing.B) {
 	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+}
+
+func BenchmarkSimdvector_Uint64(b *testing.B) {
+	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
 }
 
 func BenchmarkBytevector_SetUint64(b *testing.B) {
@@ -78,10 +98,30 @@ func BenchmarkWordvector_SetUint64(b *testing.B) {
 	runBenchmarkSetUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
 }
 
+func BenchmarkSimdvector_SetUint64(b *testing.B) {
+	runBenchmarkSetUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+}
+
 func BenchmarkBytevector_LeadingZeros(b *testing.B) {
 	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
 }
 
 func BenchmarkWordvector_LeadingZeros(b *testing.B) {
 	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+}
+
+func BenchmarkSimdvector_LeadingZeros(b *testing.B) {
+	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+}
+
+func BenchmarkBytevector_SetRange(b *testing.B) {
+	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+}
+
+func BenchmarkWordvector_SetRange(b *testing.B) {
+	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+}
+
+func BenchmarkSimdvector_SetRange(b *testing.B) {
+	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
 }

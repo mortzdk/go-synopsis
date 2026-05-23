@@ -35,7 +35,7 @@ func NewSimd(bits uint64) *Simdvector {
 // SIMD acceleration for the aligned middle portion of the range.
 func (s *Simdvector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > s.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -94,7 +94,7 @@ func (s *Simdvector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 // to use SIMD "Skip-Zero" optimization.
 func (s *Simdvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > s.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -182,7 +182,7 @@ func (s *Simdvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 // to use SIMD "Skip-Zero" optimization.
 func (s *Simdvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, error) {
 	if offset+width > s.bits {
-		return 0, fmt.Errorf("Range exceed the bits in the bitvector")
+		return 0, fmt.Errorf("range exceed the bits in the bitvector")
 	}
 
 	if width == 0 {
@@ -256,7 +256,6 @@ func (s *Simdvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 		var zeros uint64
 		if bitvector.NativeEndian == binary.BigEndian {
 			// Logical trailing on BE is bit 63
-			zeros = uint64(bits.TrailingZeros64(val | (^uint64(0) << remainingWidth)))
 			if val == 0 {
 				zeros = remainingWidth
 			} else {

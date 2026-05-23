@@ -51,22 +51,22 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 	)
 
 	if c < 1.0 {
-		err = errors.New("The universalty of the hash function must be greater than or equal to 1")
+		err = errors.New("the universalty of the hash function must be greater than or equal to 1")
 		return
 	}
 
 	if b < 2.0 {
-		err = errors.New("The base of the logarithm must be greater than or equal to 2")
+		err = errors.New("the base of the logarithm must be greater than or equal to 2")
 		return
 	}
 
 	if delta > 0.5 {
-		err = errors.New("Delta must be less than or equal to 0.5")
+		err = errors.New("delta must be less than or equal to 0.5")
 		return
 	}
 
 	if epsilon > 0.5 {
-		err = errors.New("Epsilon must be less than or equal to 0.5")
+		err = errors.New("epsilon must be less than or equal to 0.5")
 		return
 	}
 
@@ -104,22 +104,22 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, b float64, w int64, d int64) (err er
 	)
 
 	if d <= 0.0 {
-		err = errors.New("The depth of the sketch cannot be less than or equal to 0")
+		err = errors.New("the depth of the sketch cannot be less than or equal to 0")
 		return
 	}
 
 	if w <= 0.0 {
-		err = errors.New("The width of the sketch cannot be less than or equal to 0")
+		err = errors.New("the width of the sketch cannot be less than or equal to 0")
 		return
 	}
 
 	if c < 1.0 {
-		err = errors.New("The universalty of the hash function must be greater than or equal to 1")
+		err = errors.New("the universalty of the hash function must be greater than or equal to 1")
 		return
 	}
 
 	if b < 2.0 {
-		err = errors.New("The base of the logarithm must be greater than or equal to 2")
+		err = errors.New("the base of the logarithm must be greater than or equal to 2")
 		return
 	}
 
@@ -127,12 +127,12 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, b float64, w int64, d int64) (err er
 	delta = math.Pow(b, float64(-d))
 
 	if epsilon > 0.5 {
-		err = errors.New("Width and base does not create an epsilon less than or equal to 0.5")
+		err = errors.New("width and base does not create an epsilon less than or equal to 0.5")
 		return
 	}
 
 	if delta > 0.5 {
-		err = errors.New("Depth and base does not create a delta less than or equal to 0.5")
+		err = errors.New("depth and base does not create a delta less than or equal to 0.5")
 		return
 	}
 

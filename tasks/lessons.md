@@ -115,4 +115,35 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Problem**: When empirically validating correctness metrics (like Recall) under extremely flat workloads (e.g. Zipfian skewness $\alpha = 0.5$ on a wide universe) where no item's count exceeds the threshold frequency $\phi N$, the total number of true heavy hitters is zero. If recall is calculated by simply dividing hits by true heavy hitter count without checking for zero, a division-by-zero or default-zero error will occur, falsely flagging the run as $0\%$ recall.
 - **Lesson**: Default recall to $1.0$ (100%) when the number of true heavy hitters is zero. This correctly reflects the vacuous truth of finding all heavy hitters when none exist.
 
+### 23. Testing Unreachable Branches via Internal Package Tests
+- **Problem**: Defensive programming checks (such as checks for mathematically impossible bounds under validated constructor constraints or negative total stream norms) are extremely difficult or impossible to trigger under normal production workloads and public interfaces.
+- **Lesson**: Implement internal package tests (e.g., test files matching the target package name rather than the `*_test` suffix). This provides direct access to unexported struct fields, helper functions, and private states, permitting tests to manually inject boundary states, mock dependencies, and cleanly trigger edge-case branches without altering production source code.
+
+## Performance & Optimization
+
+### 24. Performance Gains from Go Generics
+- **Insight**: Transitioning from `interface{}`-based collections to Go generics (`T any`) eliminates significant runtime overhead.
+- **Lesson**: Generics provide a **5x to 7x speedup** for core data structures like queues and stacks by eliminating "boxing" (interface header creation and heap allocations) and avoiding runtime type assertions. This is the single most effective way to optimize reusable collection primitives in Go.
+
+### 25. Legacy Toolchain Limitations (golint vs staticcheck)
+- **Problem**: Legacy linting tools like `golint` do not support modern Go features such as generics. Attempting to use generics while maintaining `golint` compatibility results in fatal parsing errors (`expected ']', found any`).
+- **Lesson**: Migrate the toolchain to modern equivalents like **`staticcheck`** or `golangci-lint` when adopting new language features. These tools are faster, more robust, and correctly handle modern Go syntax.
+
+### 26. Extreme bitvector Optimization: $O(N)$ to $O(1)$ Rank
+- **Insight**: In Elias-Fano succinct representations, the standard approach of linear scanning for bucket boundaries results in $O(N)$ query time, which degrades quickly for large bitvectors.
+- **Lesson**: By implementing a secondary **zero-selection index** (using a bit-flipped version of the upper array and a `Clark` index), we can jump directly to the target bucket in $O(1)$ average time. This optimization provided a **55,000x speedup** for large-scale bitvector rank queries.
+
+### 27. Word-Aligned Fast Paths for Bulk Data Extraction
+- **Problem**: Reading or writing bits one word at a time via shifts and masks is inefficient for bulk operations like `SetRange` or `Range`.
+- **Lesson**: Implement fast paths for word-aligned offsets and widths. Using `encoding/binary` to load 64-bit chunks or `copy()` for multi-word blocks provides a **14x speedup** while maintaining strict cross-platform endianness correctness.
+
+### 28. Benchmark Acceleration via "Pre-calculate and Copy"
+- **Problem**: High-overhead setup operations (like shuffling large arrays with a standard library PRNG) inside a benchmark loop can dominate the total execution time, making the test suite extremely slow (80+ seconds for a single package).
+- **Lesson**: Pre-randomize a "base" dataset once per benchmark run. Inside the `b.N` loop, use the highly optimized `copy()` function to reset the in-place array. This provides a **5x acceleration** of the test suite's wall-clock time without sacrificing benchmark accuracy.
+
+### 29. Fast Random Range Selection
+- **Insight**: The standard `rand.Intn(n)` is slow due to synchronization and complex modulo logic.
+- **Lesson**: For high-performance shuffling or pivot selection, use the **"high-bits of product"** method: `(Uint64() * n) >> 64`. This is faster than modulo-based range selection and provides excellent distribution quality for most non-cryptographic use cases.
+
+
 

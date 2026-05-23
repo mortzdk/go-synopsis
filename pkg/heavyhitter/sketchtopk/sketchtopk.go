@@ -10,6 +10,7 @@
 package sketchtopk
 
 import (
+	"math"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
@@ -58,9 +59,12 @@ func NewCountMinHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta 
 }
 
 // NewCountMedianHeap creates a new Count-Median Sketch + Heap Top-K heavy hitter tracker.
+// Per Theorem 10 (Hovmand & Nygaard, 2016), epsilon is internally scaled to sqrt(epsilon)
+// so that the Count-Median width matches Count-Min's O(1/ε) sizing, providing an
+// L1-norm guarantee at equivalent space.
 func NewCountMedianHeap(k int, h uhash.Uhash, factor float64, epsilon float64, delta float64) (*SketchHeap, error) {
 	cms := countmedian.New()
-	if err := cms.Init(h, factor, epsilon, delta); err != nil {
+	if err := cms.Init(h, factor, math.Sqrt(epsilon), delta); err != nil {
 		return nil, err
 	}
 	return New(k, cms), nil

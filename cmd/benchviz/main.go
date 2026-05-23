@@ -257,27 +257,34 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 
-		} else if strings.HasPrefix(firstPart, "Hierarchical") {
+		} else if strings.HasPrefix(firstPart, "Hierarchical") || firstPart == "TurnstileHH" {
 			res.Category = "HeavyHitter"
-			if strings.HasPrefix(firstPart, "HierarchicalConstant") || strings.HasPrefix(firstPart, "HierarchicalConstantMin") {
+			if strings.Contains(cleanName, "Constant") {
 				res.Type = "HierarchicalConstant"
-			} else if strings.HasPrefix(firstPart, "HierarchicalGroupTesting") {
+			} else if strings.Contains(cleanName, "GroupTesting") {
 				res.Type = "HierarchicalGroupTesting"
 			} else {
 				res.Type = "Hierarchical"
 			}
 
-			if strings.Contains(firstPart, "Update") {
+			if strings.Contains(cleanName, "Update") {
 				res.Operation = "Update"
-			} else if strings.Contains(firstPart, "Query") {
+			} else if strings.Contains(cleanName, "Query") {
 				res.Operation = "Query"
 			}
 
 			res.Mode = "Standard"
 			if len(parts) > 1 {
 				res.Algorithm = parts[1]
+				if firstPart == "TurnstileHH" && len(parts) > 2 {
+					res.Algorithm = parts[2]
+				}
 			}
-			for i := 2; i < len(parts)-1; i += 2 {
+			startIndex := 2
+			if firstPart == "TurnstileHH" {
+				startIndex = 3
+			}
+			for i := startIndex; i < len(parts)-1; i += 2 {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 			if _, exists := res.Params["sketch"]; !exists {
@@ -885,6 +892,9 @@ const htmlTemplate = `<!DOCTYPE html>
             .analytics-layout.equal-split {
                 grid-template-columns: 1fr 1fr;
             }
+            .analytics-layout.three-split {
+                grid-template-columns: 1fr 1fr 1fr;
+            }
         }
 
         .chart-box {
@@ -1250,6 +1260,13 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
             <div class="sys-specs">
                 <div class="spec-item">
+                    <span class="spec-label">Global Scale</span>
+                    <select id="global-scale-select" class="select-input" style="padding: 2px 8px; height: auto; font-size: 0.75rem;" onchange="onGlobalScaleChange()">
+                        <option value="linear">Linear</option>
+                        <option value="log">Logarithmic</option>
+                    </select>
+                </div>
+                <div class="spec-item">
                     <span class="spec-label">OS</span>
                     <span class="spec-value">{{.Suite.Goos}} ({{.Suite.Goarch}})</span>
                 </div>
@@ -1597,7 +1614,7 @@ const htmlTemplate = `<!DOCTYPE html>
 
             <!-- Analytics Visualizations -->
             <div id="hh-viz-area">
-                <div class="analytics-layout equal-split animate-slide stagger-3">
+                <div class="analytics-layout three-split animate-slide stagger-3">
                     <div class="card chart-box">
                         <div class="chart-header">
                             <div class="chart-title-area">
@@ -1613,12 +1630,24 @@ const htmlTemplate = `<!DOCTYPE html>
                     <div class="card chart-box">
                         <div class="chart-header">
                             <div class="chart-title-area">
-                                <h3>Latency scaling</h3>
+                                <h3>Latency Scaling</h3>
                                 <p>Average execution time (ns/op, lower is better)</p>
                             </div>
                         </div>
                         <div class="chart-container">
                             <canvas id="hhLatencyChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Memory Footprint</h3>
+                                <p>Data structure space footprint (Bytes, lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="hhSpaceChart"></canvas>
                         </div>
                     </div>
                 </div>
@@ -1640,6 +1669,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th>Parameters</th>
                                     <th class="text-right">Speed (ns/op)</th>
                                     <th class="text-right">Throughput (ops/sec)</th>
+                                    <th class="text-right">Memory Space</th>
                                     <th class="text-right">Allocs/Op</th>
                                 </tr>
                             </thead>
@@ -1660,8 +1690,8 @@ const htmlTemplate = `<!DOCTYPE html>
                     Cash Register Heavy Hitters Benchmarks
                 </h4>
                 <p>
-                    This benchmark evaluates flat trackers (<strong>Space Saving</strong>, <strong>Misra-Gries</strong>, and <strong>Sketch Heaps</strong>) against hierarchical range trackers (<strong>Standard HHH</strong> and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
-                    The capacity $k$ of flat trackers is mathematically mapped to HHH threshold $\phi = 1/k$.
+                    This benchmark evaluates deterministic trackers (<strong>Space Saving</strong>, <strong>Misra-Gries</strong>, and <strong>Sketch Heaps</strong>) against hierarchical range trackers (<strong>Standard HHH</strong> and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
+                    The capacity $k$ of deterministic trackers is mathematically mapped to HHH threshold $\phi = 1/k$.
                 </p>
                 <p style="margin-top: 0.5rem; font-size: 0.85rem;">
                     <strong>Setup A:</strong> $k = 100$ ($\phi = 0.01$, HHH $\epsilon = 0.002$, $\delta = 0.05$)<br>
@@ -1680,32 +1710,40 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="100">Setup A (k=100)</option>
                         <option value="1000">Setup B (k=1000)</option>
                     </select>
-                    <select id="cashregisterhh-scale-select" class="select-input" onchange="onCashRegisterFilterChange()">
-                        <option value="log">Logarithmic Scale (Space)</option>
-                        <option value="linear">Linear Scale (Space)</option>
-                    </select>
                 </div>
             </div>
 
             <!-- Analytics Visualizations -->
             <div id="cashregisterhh-viz-area">
-                <div class="analytics-layout equal-split animate-slide stagger-3">
+                <div class="analytics-layout three-split animate-slide stagger-3">
                     <div class="card chart-box">
                         <div class="chart-header">
                             <div class="chart-title-area">
-                                <h3>Throughput Profile</h3>
-                                <p>Comparison of update throughput (Million ops/sec, higher is better)</p>
+                                <h3>Update Throughput</h3>
+                                <p>Deterministic vs Hierarchical update performance (Million ops/sec, higher is better)</p>
                             </div>
                         </div>
                         <div class="chart-container">
-                            <canvas id="cashregisterhhThroughputChart"></canvas>
+                            <canvas id="cashregisterhhUpdateChart"></canvas>
                         </div>
                     </div>
                     
                     <div class="card chart-box">
                         <div class="chart-header">
                             <div class="chart-title-area">
-                                <h3>Structural Space Footprint</h3>
+                                <h3>Query Throughput</h3>
+                                <p>Deterministic vs Hierarchical query performance (Million ops/sec, higher is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="cashregisterhhQueryChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Space Footprint</h3>
                                 <p>Memory consumption in bytes (lower is better)</p>
                             </div>
                         </div>
@@ -2107,6 +2145,7 @@ const htmlTemplate = `<!DOCTYPE html>
         
         // Active Chart References
         let activeCharts = {};
+        let currentViewName = 'global';
 
         // Color Constants
         const chartColors = {
@@ -2134,6 +2173,7 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Switch Sidebar Tab View
         function switchView(viewName, element) {
+            currentViewName = viewName;
             // Update active navbar state
             const items = document.querySelectorAll('.nav-item');
             items.forEach(i => i.classList.remove('active'));
@@ -2171,7 +2211,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 renderHeavyHitterView();
             } else if (viewName === 'cashregisterhh') {
                 titleEl.innerText = 'Cash Register Heavy Hitters';
-                subEl.innerText = 'Comparable benchmark evaluating flat general (string), adapted integer, and hierarchical range heavy hitter trackers';
+                subEl.innerText = 'Comparable benchmark evaluating deterministic general (string) and hierarchical range heavy hitter trackers';
                 renderCashRegisterHHView();
             } else if (viewName === 'median') {
                 titleEl.innerText = 'Median selection';
@@ -2197,6 +2237,12 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Raw Execution Logs';
                 subEl.innerText = 'Direct stdout execution logging output from Go benchmark runtime';
             }
+        }
+
+        // Global Scale Change Handler
+        function onGlobalScaleChange() {
+            const activeItem = document.querySelector('.nav-item.active');
+            switchView(currentViewName, activeItem);
         }
 
         // Global Chart Destroyer helper
@@ -3111,6 +3157,35 @@ const htmlTemplate = `<!DOCTYPE html>
                 options: getStandardOptions('Latency (ns/op - lower is better)')
             });
 
+            // Space (Memory Footprint) Chart
+            const stdSpace = [];
+            const constSpace = [];
+            const gtSpace = [];
+
+            algorithms.forEach(alg => {
+                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg);
+                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg);
+                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg);
+
+                stdSpace.push(su && su.params && su.params.space ? parseInt(su.params.space) : 0);
+                constSpace.push(cu && cu.params && cu.params.space ? parseInt(cu.params.space) : 0);
+                gtSpace.push(gtu && gtu.params && gtu.params.space ? parseInt(gtu.params.space) : 0);
+            });
+
+            const ctxSp = document.getElementById('hhSpaceChart').getContext('2d');
+            activeCharts.hhSp = new Chart(ctxSp, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [
+                        { label: 'Standard HHH Space', data: stdSpace, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Constant-Space HHH', data: constSpace, backgroundColor: chartColors.emerald, borderRadius: 4 },
+                        { label: 'Group Testing HHH', data: gtSpace, backgroundColor: chartColors.rose, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Memory Footprint (Bytes - lower is better)')
+            });
+
             // Table registry
             const tbody = document.getElementById('hh-rows');
             tbody.innerHTML = '';
@@ -3136,6 +3211,17 @@ const htmlTemplate = `<!DOCTYPE html>
                     typeLabel = 'Group Testing';
                 }
 
+                let spaceBytes = 0;
+                if (r.params && r.params.space) {
+                    spaceBytes = parseInt(r.params.space);
+                }
+                let formattedSpace = spaceBytes + " B";
+                if (spaceBytes >= 1024 * 1024) {
+                    formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
+                } else if (spaceBytes >= 1024) {
+                    formattedSpace = (spaceBytes / 1024).toFixed(1) + " KB";
+                }
+
                 tr.innerHTML = 
                     '<td class="td-name">' + typeLabel + '</td>' +
                     '<td class="td-mono">' + r.algorithm + '</td>' +
@@ -3143,6 +3229,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono" style="font-size: 0.65rem;">phi=' + r.params.phi + ', eps=' + r.params.eps + ', sketch_b=' + r.params.base + ', k=' + k + ', uni=' + formattedUni + '</td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(0) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-green); font-weight: bold;">' + formattedSpace + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>';
                 tbody.appendChild(tr);
             });
@@ -3157,7 +3244,6 @@ const htmlTemplate = `<!DOCTYPE html>
             destroyAllCharts();
 
             const setupK = document.getElementById('cashregisterhh-setup-select').value;
-            const scale = document.getElementById('cashregisterhh-scale-select').value;
 
             // Filter BENCHMARK_DATA to only category === 'ComparableHH' and matching setupK
             const matching = BENCHMARK_DATA.filter(r => {
@@ -3170,81 +3256,80 @@ const htmlTemplate = `<!DOCTYPE html>
                 { name: "Lossy Counting", key: "LossyCounting" },
                 { name: "Count-Min Heap", key: "CountMinHeap" },
                 { name: "Count-Median Heap", key: "CountMedianHeap" },
-                { name: "Group Testing", key: "GroupTesting" },
-                { name: "Hierarchical (Standard)", key: "HierarchicalStandard" },
-                { name: "Hierarchical (Constant)", key: "HierarchicalConstant" }
+                { name: "Hierarchical Standard (Count-Min)", key: "HierarchicalStandardCM" },
+                { name: "Hierarchical Standard (Count-Median)", key: "HierarchicalStandardCD" },
+                { name: "Hierarchical Constant (Count-Min)", key: "HierarchicalConstantCM" },
+                { name: "Hierarchical Constant (Count-Median)", key: "HierarchicalConstantCD" }
             ];
 
             const labels = algorithmsList.map(a => a.name);
 
-            const qpsString = [];
-            const qpsAdapted = [];
-            const qpsHierarchical = [];
+            const qpsStringUpdate = [];
+            const qpsHierarchicalUpdate = [];
+            const qpsStringQuery = [];
+            const qpsHierarchicalQuery = [];
 
             const spaceString = [];
-            const spaceAdapted = [];
             const spaceHierarchical = [];
 
             algorithmsList.forEach(alg => {
-                const flatStr = matching.find(r => r.algorithm === alg.key && r.mode === 'String');
-                const flatInt = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical'));
-                const hier = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical'));
+                const flatStrU = matching.find(r => r.algorithm === alg.key && r.mode === 'String' && r.operation === 'Update');
+                const flatStrQ = matching.find(r => r.algorithm === alg.key && r.mode === 'String' && r.operation === 'Query');
+                const hierU = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical') && r.operation === 'Update');
+                const hierQ = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical') && r.operation === 'Query');
 
-                // QPS in Million ops/sec
-                qpsString.push(flatStr ? flatStr.qps / 1e6 : null);
-                qpsAdapted.push(flatInt ? flatInt.qps / 1e6 : null);
-                qpsHierarchical.push(hier ? hier.qps / 1e6 : null);
+                // Update QPS in Million ops/sec
+                qpsStringUpdate.push(flatStrU ? flatStrU.qps / 1e6 : null);
+                qpsHierarchicalUpdate.push(hierU ? hierU.qps / 1e6 : null);
+
+                // Query QPS in Million ops/sec
+                qpsStringQuery.push(flatStrQ ? flatStrQ.qps / 1e6 : null);
+                qpsHierarchicalQuery.push(hierQ ? hierQ.qps / 1e6 : null);
 
                 // Space in bytes
-                spaceString.push(flatStr && flatStr.params && flatStr.params.space ? parseInt(flatStr.params.space) : null);
-                spaceAdapted.push(flatInt && flatInt.params && flatInt.params.space ? parseInt(flatInt.params.space) : null);
-                spaceHierarchical.push(hier && hier.params && hier.params.space ? parseInt(hier.params.space) : null);
+                spaceString.push(flatStrU && flatStrU.params && flatStrU.params.space ? parseInt(flatStrU.params.space) : null);
+                spaceHierarchical.push(hierU && hierU.params && hierU.params.space ? parseInt(hierU.params.space) : null);
             });
 
-            // 1. Throughput Chart
-            const ctxTh = document.getElementById('cashregisterhhThroughputChart').getContext('2d');
-            activeCharts.cashregisterhhTh = new Chart(ctxTh, {
+            // 1. Update Throughput Chart
+            const ctxUp = document.getElementById('cashregisterhhUpdateChart').getContext('2d');
+            activeCharts.cashregisterhhUp = new Chart(ctxUp, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [
-                        { label: 'Flat (String)', data: qpsString, backgroundColor: chartColors.rose, borderRadius: 4 },
-                        { label: 'Adapted (Integer)', data: qpsAdapted, backgroundColor: chartColors.cyan, borderRadius: 4 },
-                        { label: 'Hierarchical (Integer)', data: qpsHierarchical, backgroundColor: chartColors.indigo, borderRadius: 4 }
+                        { label: 'Deterministic (String)', data: qpsStringUpdate, backgroundColor: chartColors.rose, borderRadius: 4 },
+                        { label: 'Hierarchical (Integer)', data: qpsHierarchicalUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 }
                     ]
                 },
-                options: getStandardOptions('Throughput (Million ops/sec - higher is better)')
+                options: getStandardOptions('Update Throughput (Million ops/sec - higher is better)')
             });
 
-            // 2. Space Footprint Chart
+            // 2. Query Throughput Chart
+            const ctxQy = document.getElementById('cashregisterhhQueryChart').getContext('2d');
+            activeCharts.cashregisterhhQy = new Chart(ctxQy, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Deterministic (String)', data: qpsStringQuery, backgroundColor: 'rgba(244, 63, 94, 0.4)', borderRadius: 4 },
+                        { label: 'Hierarchical (Integer)', data: qpsHierarchicalQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Query Throughput (Million ops/sec - higher is better)')
+            });
+
+            // 3. Space Footprint Chart
             const ctxSpace = document.getElementById('cashregisterhhSpaceChart').getContext('2d');
             
             let spaceOptions = getStandardOptions('Memory footprint (Bytes - lower is better)');
-            if (scale === 'log') {
-                spaceOptions.scales.y.type = 'logarithmic';
-                spaceOptions.scales.y.ticks.callback = function(value, index, ticks) {
-                    if (value === 1) return '1 B';
-                    if (value === 10) return '10 B';
-                    if (value === 100) return '100 B';
-                    if (value === 1000) return '1 KB';
-                    if (value === 10000) return '10 KB';
-                    if (value === 100000) return '100 KB';
-                    if (value === 1000000) return '1 MB';
-                    if (value === 10000000) return '10 MB';
-                    if (value === 100000000) return '100 MB';
-                    if (value === 1000000000) return '1 GB';
-                    if (value === 10000000000) return '10 GB';
-                    return null;
-                };
-            }
 
             activeCharts.cashregisterhhSpace = new Chart(ctxSpace, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [
-                        { label: 'Flat (String)', data: spaceString, backgroundColor: chartColors.rose, borderRadius: 4 },
-                        { label: 'Adapted (Integer)', data: spaceAdapted, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Deterministic (String)', data: spaceString, backgroundColor: chartColors.rose, borderRadius: 4 },
                         { label: 'Hierarchical (Integer)', data: spaceHierarchical, backgroundColor: chartColors.indigo, borderRadius: 4 }
                     ]
                 },
@@ -3259,11 +3344,9 @@ const htmlTemplate = `<!DOCTYPE html>
             const displayList = [];
             algorithmsList.forEach(alg => {
                 const flatStr = matching.find(r => r.algorithm === alg.key && r.mode === 'String');
-                const flatInt = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical'));
                 const hier = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && alg.key.startsWith('Hierarchical'));
 
                 if (flatStr) displayList.push(flatStr);
-                if (flatInt) displayList.push(flatInt);
                 if (hier) displayList.push(hier);
             });
 
@@ -3273,7 +3356,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     ? (r.qps / 1e6).toFixed(2) + 'M' 
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
-                let typeLabel = "Flat Tracker";
+                let typeLabel = "Deterministic Tracker";
                 let badgeClass = "pill-cyan";
                 if (r.algorithm === "GroupTesting") {
                     typeLabel = "Turnstile Tracker";
@@ -3282,7 +3365,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     typeLabel = "Hierarchical Range Tracker";
                     badgeClass = "pill-indigo";
                 } else if (r.mode === "Integer") {
-                    typeLabel = "Flat Tracker (Adapted)";
+                    typeLabel = "Deterministic Tracker (Adapted)";
                     badgeClass = "pill-magenta";
                 }
 
@@ -3306,9 +3389,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 else if (algDisplayName === "LossyCounting") algDisplayName = "Lossy Counting";
                 else if (algDisplayName === "CountMinHeap") algDisplayName = "Count-Min Heap";
                 else if (algDisplayName === "CountMedianHeap") algDisplayName = "Count-Median Heap";
-                else if (algDisplayName === "GroupTesting") algDisplayName = "Group Testing";
-                else if (algDisplayName === "HierarchicalStandard") algDisplayName = "Hierarchical HHH (Standard)";
-                else if (algDisplayName === "HierarchicalConstant") algDisplayName = "Hierarchical HHH (Constant)";
+                else if (algDisplayName === "HierarchicalStandardCM") algDisplayName = "Hierarchical HHH (Standard - CM)";
+                else if (algDisplayName === "HierarchicalStandardCD") algDisplayName = "Hierarchical HHH (Standard - CD)";
+                else if (algDisplayName === "HierarchicalConstantCM") algDisplayName = "Hierarchical HHH (Constant - CM)";
+                else if (algDisplayName === "HierarchicalConstantCD") algDisplayName = "Hierarchical HHH (Constant - CD)";
 
                 tr.innerHTML = 
                     '<td class="td-name">' + algDisplayName + '</td>' +
@@ -3505,6 +3589,7 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Standard Options for Chart.js
         function getStandardOptions(yTitle) {
+            const scale = document.getElementById('global-scale-select')?.value || 'linear';
             return {
                 responsive: true,
                 maintainAspectRatio: false,
@@ -3530,8 +3615,29 @@ const htmlTemplate = `<!DOCTYPE html>
                         ticks: { color: chartColors.tick, font: { family: 'Outfit', size: 11 } }
                     },
                     y: {
+                        type: scale === 'log' ? 'logarithmic' : 'linear',
                         grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.tick, font: { family: 'Space Mono', size: 10 } },
+                        ticks: { 
+                            color: chartColors.tick, 
+                            font: { family: 'Space Mono', size: 10 },
+                            callback: function(value, index, ticks) {
+                                if (scale === 'linear') {
+                                    if (value >= 1e9) return (value/1e9).toFixed(1) + 'G';
+                                    if (value >= 1e6) return (value/1e6).toFixed(1) + 'M';
+                                    if (value >= 1e3) return (value/1e3).toFixed(1) + 'K';
+                                    return value.toLocaleString();
+                                }
+                                if (value === 0) return '0';
+                                const log10 = Math.log10(value);
+                                if (Math.abs(Math.round(log10) - log10) < 1e-9) {
+                                    if (value >= 1e9) return (value/1e9) + 'G';
+                                    if (value >= 1e6) return (value/1e6) + 'M';
+                                    if (value >= 1e3) return (value/1e3) + 'K';
+                                    return value.toLocaleString();
+                                }
+                                return null;
+                            }
+                        },
                         title: { display: !!yTitle, text: yTitle, color: 'var(--text-secondary)', font: { family: 'Outfit', size: 11 } }
                     }
                 }

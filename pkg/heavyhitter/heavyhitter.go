@@ -6,7 +6,8 @@
 //
 
 // Package heavyhitter provides interfaces and types for approximate heavyhitter
-// implementations, supporting both hierarchical range tracking and flat stream Top-K.
+// implementations, supporting both hierarchical range tracking and
+// deterministic stream Top-K.
 package heavyhitter
 
 import (
@@ -14,8 +15,8 @@ import (
 	"unsafe"
 )
 
-// HeavyHitter tracks the most frequent elements in a flat stream of arbitrary strings.
-type HeavyHitter interface {
+// String tracks the most frequent elements in a deterministic stream of arbitrary strings.
+type String interface {
 	// Update registers the arrival of an item with a given frequency count.
 	Update(item string, count int64)
 
@@ -32,8 +33,8 @@ type HeavyHitter interface {
 	Space() uint64
 }
 
-// HeavyHitterInteger tracks the most frequent integers in a flat stream of arbitrary integers.
-type HeavyHitterInteger interface {
+// Integer tracks the most frequent integers in a deterministic stream of arbitrary integers.
+type Integer interface {
 	// Update registers the arrival of an item with a given frequency count.
 	Update(item int64, count int64)
 
@@ -50,22 +51,15 @@ type HeavyHitterInteger interface {
 	Space() uint64
 }
 
-// Candidate represents a tracked flat heavy hitter item.
-type Candidate struct {
-	Item     string
-	Count    int64 // Estimated frequency
-	MaxError int64 // Maximum possible over-estimation error
-}
-
 // Dyadic is a marker interface for implementations that support dyadic range tracking.
 type Dyadic interface {
 	Granularity() uint8
 	BranchingFactor() uint64
 }
 
-// ApproximateHeavyHitter is a marker interface for implementations that support approximate
+// Approximate is a marker interface for implementations that support approximate
 // error bounds.
-type ApproximateHeavyHitter interface {
+type Approximate interface {
 	Phi() float64
 	Delta() float64
 	Epsilon() float64
@@ -73,48 +67,44 @@ type ApproximateHeavyHitter interface {
 	Base() int64
 }
 
-// Factory defines a function that returns a HeavyHitter implementation.
-type Factory func() HeavyHitter
-
-type deterministicHeavyHitterInteger struct {
-	tracker HeavyHitter
+type deterministicInteger struct {
+	tracker String
 }
 
-// NewDeterministicHeavyHitterInteger creates a new HeavyHitterInteger adapter wrapping the given flat HeavyHitter tracker.
-func NewDeterministicHeavyHitterInteger(tracker HeavyHitter) HeavyHitterInteger {
+// NewDeterministicInteger creates a new Integer adapter wrapping the given deterministic String tracker.
+func NewDeterministicInteger(tracker String) Integer {
 	if tracker == nil {
 		return nil
 	}
-	return &deterministicHeavyHitterInteger{tracker: tracker}
+	return &deterministicInteger{tracker: tracker}
 }
 
-// Update converts the int64 item to string and registers it in the HeavyHitter tracker.
-func (a *deterministicHeavyHitterInteger) Update(item int64, count int64) {
+// Update converts the int64 item to string and registers it in the String tracker.
+func (a *deterministicInteger) Update(item int64, count int64) {
 	str := strconv.FormatInt(item, 10)
 	a.tracker.Update(str, count)
 }
 
 // Query retrieves candidates and parses the string items back into int64.
-func (a *deterministicHeavyHitterInteger) Query() []int64 {
+func (a *deterministicInteger) Query() []int64 {
 	candidates := a.tracker.Query()
 	items := make([]int64, len(candidates))
 	for i, c := range candidates {
-		val, _ := strconv.ParseInt(c, 10, 64)
-		items[i] = val
+		items[i], _ = strconv.ParseInt(c, 10, 64)
 	}
 	return items
 }
 
 // Reset clears all tracking state in the underlying tracker.
-func (a *deterministicHeavyHitterInteger) Reset() {
+func (a *deterministicInteger) Reset() {
 	a.tracker.Reset()
 }
 
 // Space returns the memory footprint of the adapter and the underlying tracker.
-func (a *deterministicHeavyHitterInteger) Space() uint64 {
+func (a *deterministicInteger) Space() uint64 {
 	return uint64(unsafe.Sizeof(*a)) + a.tracker.Space()
 }
 
-func (a *deterministicHeavyHitterInteger) L1() uint64 {
+func (a *deterministicInteger) L1() uint64 {
 	return a.tracker.L1()
 }

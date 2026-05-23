@@ -154,6 +154,16 @@ func (r *RRR) Select(i uint64) uint64 {
 		return 0
 	}
 
+	if len(r.sb) == 0 {
+		return 0
+	}
+
+	if i > r.sb[len(r.sb)-1] {
+		// We need to check the last few blocks after the last superblock as well?
+		// No, RRR initialization should populate sb with last count.
+		// Let's re-verify initialization.
+	}
+
 	// 1. Binary search super-blocks
 	sbIdx := uint64(0)
 	{

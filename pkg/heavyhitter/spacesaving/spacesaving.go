@@ -32,10 +32,11 @@ type Bucket struct {
 
 // SpaceSaving implements the heavyhitter.TopK interface using the Space Saving algorithm.
 type SpaceSaving struct {
-	k          int
-	nodeMap    map[string]*Node
-	bucketHead *Bucket // Pointer to the minimum frequency bucket
-	l1         uint64
+	k           int
+	nodeMap     map[string]*Node
+	bucketHead  *Bucket // Pointer to the minimum frequency bucket
+	l1          uint64
+	freeBuckets *Bucket // Pool of recycled empty buckets
 }
 
 // New creates a new SpaceSaving Top-K tracker with capacity k.
@@ -69,7 +70,7 @@ func (s *SpaceSaving) Update(item string, count int64) {
 			count: count,
 		}
 		s.nodeMap[item] = node
-		s.insertNodeIntoBucket(node, count)
+		s.insertNodeIntoBucket(node, count, nil)
 		return
 	}
 
@@ -137,7 +138,6 @@ func (s *SpaceSaving) Space() uint64 {
 	space := uint64(unsafe.Sizeof(*s))
 
 	// Approximate memory of node map entry structures
-	// In Go, map overhead is ~16 bytes per bucket plus entry structures.
 	space += uint64(len(s.nodeMap)) * (uint64(unsafe.Sizeof(Node{})) + 32)
 
 	// Bucket structures
@@ -147,7 +147,36 @@ func (s *SpaceSaving) Space() uint64 {
 		currBucket = currBucket.next
 	}
 
+	// Recycled free buckets
+	currFree := s.freeBuckets
+	for currFree != nil {
+		space += uint64(unsafe.Sizeof(Bucket{}))
+		currFree = currFree.next
+	}
+
 	return space
+}
+
+func (s *SpaceSaving) getBucket(val int64) *Bucket {
+	if s.freeBuckets != nil {
+		b := s.freeBuckets
+		s.freeBuckets = b.next
+		b.value = val
+		b.prev = nil
+		b.next = nil
+		b.head = nil
+		b.tail = nil
+		return b
+	}
+	return &Bucket{value: val}
+}
+
+func (s *SpaceSaving) putBucket(b *Bucket) {
+	b.next = s.freeBuckets
+	b.prev = nil
+	b.head = nil
+	b.tail = nil
+	s.freeBuckets = b
 }
 
 // Helper: increments a node's count and shifts it to the correct bucket.
@@ -158,8 +187,8 @@ func (s *SpaceSaving) incrementNode(node *Node, increment int64) {
 	// Remove node from its old bucket
 	s.removeNodeFromBucket(node)
 
-	// Position node in its new bucket
-	s.insertNodeIntoBucket(node, newVal)
+	// Position node in its new bucket, starting search from oldBucket
+	s.insertNodeIntoBucket(node, newVal, oldBucket)
 
 	// Clean up old bucket if it became empty
 	if oldBucket.head == nil {
@@ -192,20 +221,22 @@ func (s *SpaceSaving) removeNodeFromBucket(node *Node) {
 }
 
 // Helper: inserts a node into the bucket matching the new target count.
-func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64) {
+func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64, startBucket *Bucket) {
 	node.count = val
 
 	// Find if a bucket with 'val' already exists.
-	// Since increments are dynamic, we start searching from the minimum bucket or adjacent bucket.
 	var targetBucket *Bucket
 
 	if s.bucketHead == nil {
 		// First bucket creation
-		targetBucket = &Bucket{value: val}
+		targetBucket = s.getBucket(val)
 		s.bucketHead = targetBucket
 	} else {
-		// Traverse up from bucketHead to find the correct insertion spot
-		curr := s.bucketHead
+		// Start search from startBucket if valid, otherwise head
+		curr := startBucket
+		if curr == nil || curr.value > val {
+			curr = s.bucketHead
+		}
 		var lastLess *Bucket
 
 		for curr != nil && curr.value <= val {
@@ -219,7 +250,7 @@ func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64) {
 
 		if targetBucket == nil {
 			// Create a new bucket at the correct sorted location
-			targetBucket = &Bucket{value: val}
+			targetBucket = s.getBucket(val)
 			if lastLess == nil {
 				// Insert at head
 				targetBucket.next = s.bucketHead
@@ -260,4 +291,6 @@ func (s *SpaceSaving) removeBucket(b *Bucket) {
 	if b.next != nil {
 		b.next.prev = b.prev
 	}
+
+	s.putBucket(b)
 }

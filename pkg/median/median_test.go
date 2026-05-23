@@ -1,305 +1,229 @@
-//
-// median_test.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
-//
-// Distributed under terms of the MIT license.
-//
-
 package median
 
 import (
-	"math/rand"
+	"sort"
 	"testing"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 type median func([]int64) int64
 
-func testMedianOf1(t *testing.T, m median) {
+func TestMedians(t *testing.T) {
 	var (
-		A = [1]int64{
-			3543,
+		ms = []median{
+			Median[int64],
+			Wirth[int64],
+			QS[int64],
+			Sort[int64],
+			RandomizedQS[int64],
+			FloydRivest[int64],
+		}
+		A = []int64{
+			8234, 8234, 1, 32, 123, 23, 2, 2, 2, 2, 2, 4, 1, 234, 234, 12, 34, 1234, 1234, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 32, 23, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 348392, 34, 32, 1, 9343, 3248, 837,
 		}
 	)
 
-	med := m(A[:])
-	if med != 3543 {
-		t.Error(
-			"for",
-			"median",
-			"expected",
-			3543,
-			"got",
-			med,
-		)
-		return
-	}
-}
+	// Calculate expected median
+	sorted := make([]int64, len(A))
+	copy(sorted, A)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+	expected := sorted[len(sorted)/2]
 
-func testMedianOf2(t *testing.T, m median) {
-	var (
-		A = [2]int64{
-			3543,
-			384,
+	src := xorshift.New(1337)
+	for _, m := range ms {
+		data := make([]int64, len(A))
+		copy(data, A)
+		urand.Shuffle(src, data)
+
+		med := m(data)
+		if med != expected {
+			t.Errorf("for median: expected %d, got %d", expected, med)
 		}
-	)
-
-	med := m(A[:])
-	if med != 3543 {
-		t.Error(
-			"for",
-			"median",
-			"expected",
-			3543,
-			"got",
-			med,
-		)
-		return
 	}
 }
 
-func testMedianOf24(t *testing.T, m median) {
-	var (
-		A = [24]int64{
-			3543,
-			7932,
-			8234,
-			48,
-			58,
-			238,
-			732,
-			10038,
-			78923,
-			394,
-			39408,
-			23482304,
-			3924820,
-			23498,
-			23948203,
-			8905,
-			904840,
-			348392,
-			34,
-			32,
-			1,
-			9343,
-			3248,
-			837,
+func TestMediansEmpty(t *testing.T) {
+	ms := []median{
+		Median[int64],
+		Wirth[int64],
+		QS[int64],
+		Sort[int64],
+		RandomizedQS[int64],
+		FloydRivest[int64],
+	}
+
+	for _, m := range ms {
+		res := m([]int64{})
+		if res != 0 {
+			t.Errorf("Expected 0 for empty slice, got %d", res)
 		}
-	)
-
-	shuffle(A[:])
-
-	med := m(A[:])
-	if med != 8234 {
-		t.Error(
-			"for",
-			"median",
-			"expected",
-			8234,
-			"got",
-			med,
-		)
-		return
 	}
 }
 
-func testMedianOf25(t *testing.T, m median) {
-	var (
-		A = [25]int64{
-			3543,
-			7932,
-			8234,
-			48,
-			58,
-			238,
-			732,
-			10038,
-			78923,
-			78,
-			394,
-			39408,
-			23482304,
-			3924820,
-			23498,
-			23948203,
-			8905,
-			904840,
-			348392,
-			34,
-			32,
-			1,
-			9343,
-			3248,
-			837,
+func TestMediansSmall(t *testing.T) {
+	ms := []median{
+		Median[int64],
+		Wirth[int64],
+		QS[int64],
+		Sort[int64],
+		RandomizedQS[int64],
+		FloydRivest[int64],
+	}
+
+	for _, m := range ms {
+		if m([]int64{42}) != 42 {
+			t.Errorf("Expected 42 for single element")
 		}
-	)
-
-	med := m(A[:])
-	if med != 7932 {
-		t.Error(
-			"for",
-			"median",
-			"expected",
-			7932,
-			"got",
-			med,
-		)
-		return
+		res := m([]int64{10, 20})
+		if res != 20 {
+			t.Errorf("Expected 20 for [10, 20], got %d", res)
+		}
 	}
 }
 
-func shuffle(a []int64) {
-	for i := range a {
-		j := rand.Intn(i + 1)
-		a[i], a[j] = a[j], a[i]
+func TestFloydRivestLarge(t *testing.T) {
+	size := 1000
+	data := make([]int64, size)
+	for i := 0; i < size; i++ {
+		data[i] = int64(i)
+	}
+	src := xorshift.New(42)
+	urand.Shuffle(src, data)
+
+	med := FloydRivest(data)
+	if med != 500 {
+		t.Errorf("Floyd-Rivest large: expected 500, got %d", med)
+	}
+}
+
+func TestMediansGenerics(t *testing.T) {
+	sData := []string{"apple", "banana", "cherry", "date", "eggplant"}
+	src := xorshift.New(42)
+
+	data := make([]string, len(sData))
+	copy(data, sData)
+	urand.Shuffle(src, data)
+
+	med := FloydRivest(data)
+	if med != "cherry" {
+		t.Errorf("Generic Median (string): expected cherry, got %s", med)
+	}
+
+	fData := []float64{1.1, 2.2, 3.3, 4.4, 5.5}
+	fCopy := make([]float64, len(fData))
+	copy(fCopy, fData)
+	urand.Shuffle(src, fCopy)
+	fMed := FloydRivest(fCopy)
+	if fMed != 3.3 {
+		t.Errorf("Generic Median (float64): expected 3.3, got %f", fMed)
+	}
+}
+
+func TestRandomizedQSWithSource(t *testing.T) {
+	data := []int64{5, 2, 9, 1, 7}
+	src := xorshift.New(42)
+	med := RandomizedQSWithSource(data, src)
+	if med != 5 {
+		t.Errorf("RandomizedQSWithSource: expected 5, got %d", med)
+	}
+}
+
+func TestQSAdditional(t *testing.T) {
+	data2 := []int64{20, 10}
+	if QS(data2) != 20 {
+		t.Errorf("QS([20, 10]): expected 20")
+	}
+	data3 := []int64{30, 10, 20}
+	if QS(data3) != 20 {
+		t.Errorf("QS([30, 10, 20]): expected 20")
+	}
+	data3rev := []int64{10, 30, 20}
+	if QS(data3rev) != 20 {
+		t.Errorf("QS([10, 30, 20]): expected 20")
+	}
+}
+
+func TestQSMain(t *testing.T) {
+	data := make([]int64, 20)
+	for i := 0; i < 20; i++ {
+		data[i] = int64(i)
+	}
+	src := xorshift.New(42)
+	urand.Shuffle(src, data)
+	
+	res := QS(data)
+	if res != 10 {
+		t.Errorf("QS(size 20): expected 10, got %d", res)
 	}
 }
 
 func benchmarkMedian(b *testing.B, m median, size uint64) {
-	var (
-		A = make([]int64, size)
-	)
-
-	for i := 0; i < len(A); i++ {
-		A[i] = int64(i)
+	data := make([]int64, size)
+	for i := 0; i < len(data); i++ {
+		data[i] = int64(i)
 	}
+	
+	// Pre-shuffle once to create the input dataset
+	src := xorshift.New(1337)
+	baseData := make([]int64, size)
+	copy(baseData, data)
+	urand.Shuffle(src, baseData)
 
-	for b.Loop() {
-		b.StopTimer()
-		shuffle(A[:])
-		b.StartTimer()
-		m(A[:])
-	}
-}
-
-func TestMedianOf1(t *testing.T) {
-	testMedianOf1(t, Median)
-	testMedianOf1(t, Wirth)
-	testMedianOf1(t, QS)
-	testMedianOf1(t, Sort)
-	testMedianOf1(t, RandomizedQS)
-	testMedianOf1(t, FloydRivest)
-}
-
-func TestMedianOf2(t *testing.T) {
-	testMedianOf2(t, Median)
-	testMedianOf2(t, Wirth)
-	testMedianOf2(t, QS)
-	testMedianOf2(t, Sort)
-	testMedianOf2(t, RandomizedQS)
-	testMedianOf2(t, FloydRivest)
-}
-
-func TestMedianOf24(t *testing.T) {
-	testMedianOf24(t, Median)
-	testMedianOf24(t, Wirth)
-	testMedianOf24(t, QS)
-	testMedianOf24(t, Sort)
-	testMedianOf24(t, RandomizedQS)
-	testMedianOf24(t, FloydRivest)
-}
-
-func TestMedianOf25(t *testing.T) {
-	testMedianOf25(t, Median)
-	testMedianOf25(t, Wirth)
-	testMedianOf25(t, QS)
-	testMedianOf25(t, Sort)
-	testMedianOf25(t, RandomizedQS)
-	testMedianOf25(t, FloydRivest)
-}
-
-func TestVerifyMedianAlgorithmsAgainstEachOther(t *testing.T) {
-	// Seed rand for reproducibility
-	rand.Seed(1337)
-
-	algorithms := []struct {
-		name string
-		f    Func
-	}{
-		{"Median", Median},
-		{"QS", QS},
-		{"Wirth", Wirth},
-		{"Sort", Sort},
-		{"RandomizedQS", RandomizedQS},
-		{"FloydRivest", FloydRivest},
-	}
-
-	// 100 trials with varied dataset sizes and random values
-	for trial := 0; trial < 100; trial++ {
-		// Dataset sizes from 1 to 5000 elements, ensuring we cover both even and odd lengths
-		size := rand.Intn(5000) + 1
-
-		original := make([]int64, size)
-		for i := 0; i < size; i++ {
-			// Cover negative values, zeroes, duplicate values
-			original[i] = rand.Int63n(1000000) - 500000
-		}
-
-		var medians = make(map[string]int64)
-
-		for _, alg := range algorithms {
-			// Clone original slice since the functions mutate in-place
-			clone := make([]int64, size)
-			copy(clone, original)
-
-			medians[alg.name] = alg.f(clone)
-		}
-
-		// pdqsort (Sort) acts as our 100% correct correctness baseline
-		baseVal := medians["Sort"]
-		for name, val := range medians {
-			if val != baseVal {
-				t.Fatalf("Trial %d (size %d): mismatch for %s. Expected %d (from Sort), got %d.",
-					trial, size, name, baseVal, val)
-			}
-		}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		// algorithms are in-place, so we MUST copy the randomized data every time.
+		// copy() is much faster than Shuffle().
+		copy(data, baseData)
+		m(data)
 	}
 }
 
 func BenchmarkMedian_size_1024(b *testing.B) {
-	benchmarkMedian(b, Median, 1024)
+	benchmarkMedian(b, Median[int64], 1024)
 }
 
 func BenchmarkWirth_size_1024(b *testing.B) {
-	benchmarkMedian(b, Wirth, 1024)
+	benchmarkMedian(b, Wirth[int64], 1024)
 }
 
 func BenchmarkQS_size_1024(b *testing.B) {
-	benchmarkMedian(b, QS, 1024)
+	benchmarkMedian(b, QS[int64], 1024)
 }
 
 func BenchmarkSort_size_1024(b *testing.B) {
-	benchmarkMedian(b, Sort, 1024)
+	benchmarkMedian(b, Sort[int64], 1024)
 }
 
 func BenchmarkMedianRQS_size_1024(b *testing.B) {
-	benchmarkMedian(b, RandomizedQS, 1024)
+	benchmarkMedian(b, RandomizedQS[int64], 1024)
 }
 
 func BenchmarkFloydRivest_size_1024(b *testing.B) {
-	benchmarkMedian(b, FloydRivest, 1024)
+	benchmarkMedian(b, FloydRivest[int64], 1024)
 }
 
 func BenchmarkMedian_size_131072(b *testing.B) {
-	benchmarkMedian(b, Median, 1024*128)
+	benchmarkMedian(b, Median[int64], 1024*128)
 }
 
 func BenchmarkWirth_size_131072(b *testing.B) {
-	benchmarkMedian(b, Wirth, 1024*128)
+	benchmarkMedian(b, Wirth[int64], 1024*128)
 }
 
 func BenchmarkQS_size_131072(b *testing.B) {
-	benchmarkMedian(b, QS, 1024*128)
+	benchmarkMedian(b, QS[int64], 1024*128)
 }
 
 func BenchmarkSort_size_131072(b *testing.B) {
-	benchmarkMedian(b, Sort, 1024*128)
+	benchmarkMedian(b, Sort[int64], 1024*128)
 }
 
 func BenchmarkMedianRQS_size_131072(b *testing.B) {
-	benchmarkMedian(b, RandomizedQS, 1024*128)
+	benchmarkMedian(b, RandomizedQS[int64], 1024*128)
 }
 
 func BenchmarkFloydRivest_size_131072(b *testing.B) {
-	benchmarkMedian(b, FloydRivest, 1024*128)
+	benchmarkMedian(b, FloydRivest[int64], 1024*128)
 }

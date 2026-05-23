@@ -101,3 +101,37 @@ func TestMisraGriesReset(t *testing.T) {
 		t.Errorf("Expected 0 candidates after Reset, got %d", len(candidates))
 	}
 }
+
+func TestMisraGriesCoverage(t *testing.T) {
+	// Test k <= 1 boundary returns nil
+	if misragries.New(0) != nil {
+		t.Error("Expected New(0) to return nil")
+	}
+	if misragries.New(1) != nil {
+		t.Error("Expected New(1) to return nil")
+	}
+
+	mg := misragries.New(3)
+	if mg == nil {
+		t.Fatal("Expected New(3) to be non-nil")
+	}
+
+	// Test non-positive counts are ignored
+	mg.Update("a", 0)
+	mg.Update("a", -5)
+	if mg.L1() != 0 {
+		t.Errorf("Expected L1 norm to be 0, got %d", mg.L1())
+	}
+
+	// Test L1 matches norm
+	mg.Update("a", 10)
+	if mg.L1() != 10 {
+		t.Errorf("Expected L1 norm to be 10, got %d", mg.L1())
+	}
+
+	// Update already tracked item
+	mg.Update("a", 5)
+	if mg.L1() != 15 {
+		t.Errorf("Expected L1 norm to be 15, got %d", mg.L1())
+	}
+}

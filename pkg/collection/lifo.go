@@ -1,5 +1,5 @@
 //
-// fifo.go
+// lifo.go
 // Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.dk>
 //
 // An interface used to define methods LIFO queue implementation.
@@ -11,12 +11,12 @@
 package collection
 
 // LIFO is the common interface implemented by all queues
-type LIFO interface {
-	// PushBack adds the element to the back of the queue
-	PushFront(item interface{})
+type LIFO[T any] interface {
+	// PushFront adds the element to the front of the queue
+	PushFront(item T)
 
-	// PopFront pops the front element of the queue (First In)
-	Pop() interface{}
+	// Pop pops the front element of the queue (First In)
+	Pop() T
 
 	// Len returns the length of the queue
 	Len() uint64
@@ -29,4 +29,4 @@ type LIFO interface {
 }
 
 // LIFOFactory is a function that creates a new LIFO implementation.
-type LIFOFactory func() LIFO
+type LIFOFactory[T any] func() LIFO[T]

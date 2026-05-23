@@ -29,7 +29,7 @@ type Sketch struct {
 	hash       uhash.Uhash // The hash function
 	base       float64     // The base of the logarithm to use
 	m          uint8       // The bits used to represent the width of the sketch
-	medianFunc median.Func
+	medianFunc median.Func[int64]
 	hashData   []byte // Pre-serialized hash data for each row
 	hSize      int    // Size of hash data per row (total for hash and sign)
 }
@@ -51,22 +51,22 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 	)
 
 	if k <= 2 {
-		err = errors.New("The probability of a bucket deviating with more than the expected variance must be less than or equal to 0.5, that is 1/k <= 0.5")
+		err = errors.New("the probability of a bucket deviating with more than the expected variance must be less than or equal to 0.5, that is 1/k <= 0.5")
 		return
 	}
 
 	if c < 1 {
-		err = errors.New("The universalty of the hash function must be greater than or equal to 1")
+		err = errors.New("the universalty of the hash function must be greater than or equal to 1")
 		return
 	}
 
 	if delta > 0.5 {
-		err = errors.New("Delta must be less than or equal to 0.5")
+		err = errors.New("delta must be less than or equal to 0.5")
 		return
 	}
 
 	if epsilon > 0.5 {
-		err = errors.New("Epsilon must be less than or equal to 0.5")
+		err = errors.New("epsilon must be less than or equal to 0.5")
 		return
 	}
 
@@ -94,9 +94,9 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 	cms.hashData = make([]byte, d*o*2)
 
 	if d <= 600 {
-		cms.SetMedianFunc(median.Wirth)
+		cms.SetMedianFunc(median.QS[int64])
 	} else {
-		cms.SetMedianFunc(median.FloydRivest)
+		cms.SetMedianFunc(median.FloydRivest[int64])
 	}
 
 	for i = 0; i < d; i++ {
@@ -117,22 +117,22 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, k float64, w int64, d int64) (err er
 	)
 
 	if d <= 0.0 {
-		err = errors.New("The depth of the sketch cannot be less than or equal to 0")
+		err = errors.New("the depth of the sketch cannot be less than or equal to 0")
 		return
 	}
 
 	if w <= 0.0 {
-		err = errors.New("The width of the sketch cannot be less than or equal to 0")
+		err = errors.New("the width of the sketch cannot be less than or equal to 0")
 		return
 	}
 
 	if c < 1.0 {
-		err = errors.New("The universalty of the hash function must be greater than or equal to 1")
+		err = errors.New("the universalty of the hash function must be greater than or equal to 1")
 		return
 	}
 
 	if k <= 2.0 {
-		err = errors.New("The base of the logarithm must be greater than or equal to 2")
+		err = errors.New("the base of the logarithm must be greater than or equal to 2")
 		return
 	}
 
@@ -140,12 +140,12 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, k float64, w int64, d int64) (err er
 	delta = math.Pow(math.E, -((float64(d) * (-2.0 + k)) / (6.0 * k)))
 
 	if epsilon > 0.5 {
-		err = errors.New("Width and error probability of a bucket does not create an epsilon less than or equal to 0.5")
+		err = errors.New("width and error probability of a bucket does not create an epsilon less than or equal to 0.5")
 		return
 	}
 
 	if delta > 0.5 {
-		err = errors.New("Depth and error probabilty of a bucket does not create a delta less than or equal to 0.5")
+		err = errors.New("depth and error probabilty of a bucket does not create a delta less than or equal to 0.5")
 		return
 	}
 
@@ -221,7 +221,7 @@ func (cms *Sketch) RangeSum(l int64, r int64) int64 {
 }
 
 // SetMedianFunc sets the median function used in the sketch.
-func (cms *Sketch) SetMedianFunc(fun median.Func) *Sketch {
+func (cms *Sketch) SetMedianFunc(fun median.Func[int64]) *Sketch {
 	cms.medianFunc = fun
 	return cms
 }

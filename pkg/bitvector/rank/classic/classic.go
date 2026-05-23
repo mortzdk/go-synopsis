@@ -56,10 +56,13 @@ func New(bv bitvector.Bitvector) *Classic {
 		var subCount uint16
 		for j := uint64(0); j < s/b; j++ {
 			blockIdx := i*(s/b) + j
-			if blockIdx >= numBlocks {
+			if blockIdx > numBlocks {
 				break
 			}
 			rb[blockIdx] = subCount
+			if blockIdx == numBlocks {
+				break
+			}
 			start := blockIdx * b
 			width := b
 			if start+width > N {
@@ -114,6 +117,9 @@ func (c *Classic) Rank(i uint64) uint64 {
 	N := c.bv.Bits()
 	if i > N {
 		i = N
+	}
+	if i == 0 {
+		return 0
 	}
 
 	sbIdx := i / c.s

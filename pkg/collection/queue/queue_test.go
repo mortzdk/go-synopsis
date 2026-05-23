@@ -10,10 +10,20 @@ package queue
 
 import (
 	"testing"
+	"unsafe"
 )
 
+func TestQueueNextPowerOf2(t *testing.T) {
+	if nextPowerOf2(0) != 1 {
+		t.Errorf("nextPowerOf2(0): expected 1, got %d", nextPowerOf2(0))
+	}
+	if nextPowerOf2(1) != 1 {
+		t.Errorf("nextPowerOf2(1): expected 1, got %d", nextPowerOf2(1))
+	}
+}
+
 func TestQueueFIFONew(t *testing.T) {
-	q := NewFIFO(7)
+	q := NewFIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -25,7 +35,7 @@ func TestQueueFIFONew(t *testing.T) {
 		)
 	}
 
-	q = NewFIFO(9)
+	q = NewFIFO[int](9)
 
 	if q.Cap() != 16 {
 		t.Error(
@@ -37,7 +47,7 @@ func TestQueueFIFONew(t *testing.T) {
 		)
 	}
 
-	q = NewFIFO(2049)
+	q = NewFIFO[int](2049)
 
 	if q.Cap() != 4096 {
 		t.Error(
@@ -51,7 +61,7 @@ func TestQueueFIFONew(t *testing.T) {
 }
 
 func TestQueueFIFOExpand(t *testing.T) {
-	q := NewFIFO(7)
+	q := NewFIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -105,7 +115,7 @@ func TestQueueFIFOExpand(t *testing.T) {
 }
 
 func TestQueueFIFOShrink(t *testing.T) {
-	q := NewFIFO(7)
+	q := NewFIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -170,7 +180,7 @@ func TestQueueFIFOShrink(t *testing.T) {
 }
 
 func TestQueueFIFOSpace(t *testing.T) {
-	q := NewFIFO(7)
+	q := NewFIFO[int](7)
 	q.PushBack(1)
 	q.PushBack(2)
 	q.PushBack(3)
@@ -180,11 +190,12 @@ func TestQueueFIFOSpace(t *testing.T) {
 	q.PushBack(7)
 
 	// Capacity is 8
-	if q.Space() != (8*16)+56 {
+	expected := uint64(unsafe.Sizeof(Queue[int]{})) + 8*8
+	if q.Space() != expected {
 		t.Error(
 			"Queue",
 			"expected space usage of",
-			(8*16)+56,
+			expected,
 			"got",
 			q.Space(),
 		)
@@ -192,14 +203,14 @@ func TestQueueFIFOSpace(t *testing.T) {
 }
 
 func BenchmarkQueueFIFOPushBack(b *testing.B) {
-	q := NewFIFO(1024)
+	q := NewFIFO[int](1024)
 	for i := 0; b.Loop(); i++ {
 		q.PushBack(i)
 	}
 }
 
 func BenchmarkQueueFIFOPushBackPop(b *testing.B) {
-	q := NewFIFO(1024)
+	q := NewFIFO[int](1024)
 
 	for b.Loop() {
 		q.PushBack(1)
@@ -208,7 +219,7 @@ func BenchmarkQueueFIFOPushBackPop(b *testing.B) {
 }
 
 func TestQueueLIFONew(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -220,7 +231,7 @@ func TestQueueLIFONew(t *testing.T) {
 		)
 	}
 
-	q = NewLIFO(9)
+	q = NewLIFO[int](9)
 
 	if q.Cap() != 16 {
 		t.Error(
@@ -232,7 +243,7 @@ func TestQueueLIFONew(t *testing.T) {
 		)
 	}
 
-	q = NewLIFO(2049)
+	q = NewLIFO[int](2049)
 
 	if q.Cap() != 4096 {
 		t.Error(
@@ -246,7 +257,7 @@ func TestQueueLIFONew(t *testing.T) {
 }
 
 func TestQueueLIFOExpand(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -300,7 +311,7 @@ func TestQueueLIFOExpand(t *testing.T) {
 }
 
 func TestQueueLIFOShrink(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -365,7 +376,7 @@ func TestQueueLIFOShrink(t *testing.T) {
 }
 
 func TestQueueLIFOPushFront(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 
 	if q.Cap() != 8 {
 		t.Error(
@@ -428,7 +439,7 @@ func TestQueueLIFOPushFront(t *testing.T) {
 }
 
 func TestQueueLIFOSpace(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 	q.PushFront(1)
 	q.PushFront(2)
 	q.PushFront(3)
@@ -438,11 +449,12 @@ func TestQueueLIFOSpace(t *testing.T) {
 	q.PushFront(7)
 
 	// Capacity is 8
-	if q.Space() != (8*16)+56 {
+	expected := uint64(unsafe.Sizeof(Queue[int]{})) + 8*8
+	if q.Space() != expected {
 		t.Error(
 			"Queue",
 			"expected space usage of",
-			(8*16)+56,
+			expected,
 			"got",
 			q.Space(),
 		)
@@ -450,7 +462,7 @@ func TestQueueLIFOSpace(t *testing.T) {
 }
 
 func TestQueueExtra(t *testing.T) {
-	q := NewFIFO(2).(*Queue)
+	q := NewFIFO[int](2).(*Queue[int])
 
 	if q.Len() != 0 {
 		t.Errorf("Len: expected 0, got %d", q.Len())
@@ -460,8 +472,8 @@ func TestQueueExtra(t *testing.T) {
 	}
 
 	// Pop empty
-	if q.Pop() != nil {
-		t.Error("Pop: expected nil for empty queue")
+	if q.Pop() != 0 {
+		t.Error("Pop: expected 0 for empty queue")
 	}
 
 	// Trigger resize up
@@ -473,7 +485,7 @@ func TestQueueExtra(t *testing.T) {
 	}
 
 	// PushFront and resize
-	q2 := NewLIFO(2).(*Queue)
+	q2 := NewLIFO[int](2).(*Queue[int])
 	q2.PushFront(1)
 	q2.PushFront(2)
 	q2.PushFront(3) // Should resize
@@ -482,16 +494,16 @@ func TestQueueExtra(t *testing.T) {
 	}
 
 	// Trigger resize down
-	q3 := NewFIFO(16).(*Queue)
-	for i := 0; i < 5; i++ {
+	q3 := NewFIFO[int](32).(*Queue[int])
+	for i := 0; i < 9; i++ {
 		q3.PushBack(i)
 	}
-	// Capacity is 16. 5 items.
-	// Pop until length < capacity/4 (i.e. length < 4)
-	q3.Pop() // 4 items
-	q3.Pop() // 3 items. Should resize down to 8.
-	if q3.Cap() != 8 {
-		t.Errorf("Cap: expected 8 after resize down, got %d", q3.Cap())
+	// Capacity is 32. 9 items.
+	// Pop until length < capacity/4 (i.e. length < 8)
+	q3.Pop() // 8 items. No resize yet.
+	q3.Pop() // 7 items. Should resize down to 16.
+	if q3.Cap() != 16 {
+		t.Errorf("Cap: expected 16 after resize down, got %d", q3.Cap())
 	}
 
 	if q3.Space() == 0 {
@@ -500,14 +512,14 @@ func TestQueueExtra(t *testing.T) {
 }
 
 func BenchmarkQueueLIFOPushFront(b *testing.B) {
-	q := NewLIFO(1024)
+	q := NewLIFO[int](1024)
 	for i := 0; b.Loop(); i++ {
 		q.PushFront(i)
 	}
 }
 
 func BenchmarkQueueLIFOPushFrontPop(b *testing.B) {
-	q := NewLIFO(1024)
+	q := NewLIFO[int](1024)
 
 	for b.Loop() {
 		q.PushFront(1)

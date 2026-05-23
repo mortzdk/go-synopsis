@@ -332,6 +332,104 @@ func TestWordvectorMethods(t *testing.T) {
 	}
 }
 
+func TestWordvectorData(t *testing.T) {
+	q := New(64)
+	data := q.Data()
+	if len(data) != 1 {
+		t.Errorf("Data: expected length 1, got %d", len(data))
+	}
+}
+
+func TestWordvectorRangeComplex(t *testing.T) {
+	q := New(256)
+	q.SetUint64(10, 64, 0x1234567890ABCDEF)
+
+	// Unaligned range
+	r, _ := q.Range(10, 32)
+	val, _ := r.Uint32(0, 32)
+	var expected uint32
+	if bitvector.NativeEndian == binary.BigEndian {
+		expected = 0x12345678
+	} else {
+		expected = 0x90ABCDEF
+	}
+	if val != expected {
+		t.Errorf("Range unaligned: expected 0x%X, got 0x%X", expected, val)
+	}
+}
+
+func TestWordvectorSetRangeComplex(t *testing.T) {
+	q := New(64)
+	data := []byte{0xAA, 0xBB}
+
+	// Skewed set
+	q.SetRange(10, 16, data)
+	val, _ := q.Uint16(10, 16)
+	var expected uint16
+	if bitvector.NativeEndian == binary.BigEndian {
+		expected = 0xAABB
+	} else {
+		expected = 0xBBAA
+	}
+	if val != expected {
+		t.Errorf("SetRange skewed: expected 0x%X, got 0x%X", expected, val)
+	}
+
+	// Dynamic extend
+	q2 := New(10)
+	q2.SetRange(20, 16, data)
+	if q2.Bits() != 36 {
+		t.Errorf("SetRange extend: expected 36 bits, got %d", q2.Bits())
+	}
+
+	// Error cases
+	if _, err := q.SetRange(0, 7, data); err == nil {
+		t.Error("SetRange: expected error for less bytes than width")
+	}
+}
+
+func TestWordvectorZerosInRange(t *testing.T) {
+	q := New(64)
+	q.SetUint64(0, 64, 0x1)
+	z, _ := q.ZerosInRange(0, 64)
+	if z != 63 {
+		t.Errorf("ZerosInRange: expected 63, got %d", z)
+	}
+	if _, err := q.ZerosInRange(60, 10); err == nil {
+		t.Error("ZerosInRange: expected error for out of bounds")
+	}
+}
+
+func TestWordvectorTrailingZerosUnaligned(t *testing.T) {
+	q := New(128)
+	// Word 0: 0, Word 1: 0. Set bit at 120.
+	q.SetUint8(120, 1, 1)
+
+	tz, _ := q.TrailingZerosInRange(0, 128)
+	if tz != 7 {
+		t.Errorf("TrailingZeros: expected 7, got %d", tz)
+	}
+}
+
+func TestWordvectorStringSkewed(t *testing.T) {
+	q := New(10)
+	q.SetUint64(0, 10, 0x1)
+	s := q.String()
+	// BE: 00000000 01? No, 10 bits.
+	if s == "" {
+		t.Error("String: expected non-empty")
+	}
+}
+
+func TestWordvectorSetUint64Full(t *testing.T) {
+	q := New(64)
+	q.SetUint64(0, 64, 0xFFFFFFFFFFFFFFFF)
+	val, _ := q.Uint64(0, 64)
+	if val != 0xFFFFFFFFFFFFFFFF {
+		t.Errorf("SetUint64 full: expected 0xFFFFFFFFFFFFFFFF, got 0x%X", val)
+	}
+}
+
 func BenchmarkWordvectorOnesInRange(b *testing.B) {
 	q := New(1000000)
 	for i := uint64(0); i < 1000000; i += 64 {

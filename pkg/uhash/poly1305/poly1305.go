@@ -62,15 +62,15 @@ func (v *poly) Hash(data []byte, i int64) int64 {
 	// Since r*i + s can be up to ~2^128, and bins can be small,
 	// bits.Div64(hi, lo, bins) will panic if the quotient overflows 64 bits (hi >= bins).
 	// We use the property: (hi * 2^64 + lo) % bins = (hi * (2^64 % bins) + lo) % bins
-	
+
 	// R = 2^64 % bins
 	// 2^64 % bins = (^uint64(0) % bins + 1) % bins
 	rem264 := (^uint64(0)%bins + 1) % bins
-	
+
 	hi2, lo2 := bits.Mul64(hi, rem264)
 	lo3, carry2 := bits.Add64(lo2, lo, 0)
 	hi3, _ := bits.Add64(hi2, 0, carry2)
-	
+
 	// Now (hi3, lo3) < bins * 2^64, so Div64 is safe.
 	_, rem := bits.Div64(hi3, lo3, bins)
 	return int64(rem)

@@ -30,13 +30,13 @@ type GroupTesting struct {
 	phi      float64
 	epsilon  float64
 	delta    float64
-	w        int64            // Number of buckets per row
-	d        int64            // Number of independent rows
-	rows     [][]Bucket       // Matrix storing bitwise counts
-	hash     uhash.Uhash      // Universal hash engine
-	hSize    int              // Size of the hash seed configuration per row
-	hashData []byte           // Pre-serialized hash seeds for all rows
-	n        int64            // Sum of stream update weights (total L1 stream weight)
+	w        int64       // Number of buckets per row
+	d        int64       // Number of independent rows
+	rows     [][]Bucket  // Matrix storing bitwise counts
+	hash     uhash.Uhash // Universal hash engine
+	hSize    int         // Size of the hash seed configuration per row
+	hashData []byte      // Pre-serialized hash seeds for all rows
+	n        int64       // Sum of stream update weights (total L1 stream weight)
 }
 
 // New creates a new Randomized Group Testing turnstile heavy hitter tracker.
@@ -237,4 +237,4 @@ func (gt *GroupTesting) Space() uint64 {
 }
 
 // Compile check to enforce interface compliance
-var _ heavyhitter.HeavyHitterInteger = (*GroupTesting)(nil)
+var _ heavyhitter.Integer = (*GroupTesting)(nil)

@@ -34,6 +34,15 @@ type Bitvector interface {
 - **[wordvector](./wordvector)**: A high-performance implementation using a `[]uint64` slice.
 - **[simdvector](./wordvector)**: A hardware-accelerated extension of `wordvector` that uses **AVX2 SIMD instructions** (Muła popcount and Zero-Skip) for maximum throughput on AMD64 systems.
 
+## Performance Highlights
+
+| Operation | Standard (Wordvector) | **Optimized (Simdvector / Fast-Path)** | **Improvement** |
+| :--- | :--- | :--- | :--- |
+| **Elias-Fano Rank** | $O(N)$ (Linear Scan) | **$O(1)$ Average (Zero-Select Index)** | **55,000x faster** |
+| **Bulk Load (SetRange)** | ~900,000 ns/op | **~63,000 ns/op (Word-aligned)** | **14x faster** |
+| **Ones Count (Popcount)** | Baseline | **AVX2 SIMD Accelerated** | **2.3x faster** |
+| **Search (Leading Zeros)** | Baseline | **AVX2 Zero-Skip** | **13x faster** |
+
 ## Key Capabilities
 
 - **Arbitrary Bit-Width Offsets**: Allows packing values of non-standard widths (e.g., a 6-bit bucket size or a 12-bit hash value) into a contiguous block.

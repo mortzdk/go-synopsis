@@ -110,4 +110,4 @@ fmt:
 	$(GO) fmt $(FILES)
 
 lint:
-	golint $(FILES)
+	staticcheck ./...

@@ -34,7 +34,7 @@ func getUnexportedField(field reflect.Value) reflect.Value {
 
 // getEstimatedCount retrieves the estimated count of a given item tracked in flat heavy hitters.
 // Returns math.MaxInt64 for trackers that filter candidates internally (e.g. GroupTesting).
-func getEstimatedCount(itk heavyhitter.HeavyHitterInteger, item int64) int64 {
+func getEstimatedCount(itk heavyhitter.Integer, item int64) int64 {
 	if _, ok := itk.(*grouptesting.GroupTesting); ok {
 		// GroupTesting filters internally in Query()
 		return math.MaxInt64
@@ -145,22 +145,24 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 
 			trackers := []struct {
 				name    string
-				tracker heavyhitter.HeavyHitterInteger
+				tracker heavyhitter.Integer
 			}{
-				{"SpaceSaving", heavyhitter.NewDeterministicHeavyHitterInteger(ss)},
-				{"MisraGries", heavyhitter.NewDeterministicHeavyHitterInteger(mg)},
-				{"LossyCounting", heavyhitter.NewDeterministicHeavyHitterInteger(lc)},
-				{"CountMinHeap", heavyhitter.NewDeterministicHeavyHitterInteger(cmh)},
-				{"CountMedianHeap", heavyhitter.NewDeterministicHeavyHitterInteger(cmdh)},
+				{"SpaceSaving", heavyhitter.NewDeterministicInteger(ss)},
+				{"MisraGries", heavyhitter.NewDeterministicInteger(mg)},
+				{"LossyCounting", heavyhitter.NewDeterministicInteger(lc)},
+				{"CountMinHeap", heavyhitter.NewDeterministicInteger(cmh)},
+				{"CountMedianHeap", heavyhitter.NewDeterministicInteger(cmdh)},
 				{"GroupTesting", gt},
 			}
 
 			// Sweep and assert each tracker
 			for _, tc := range trackers {
 				t.Run(tc.name, func(t *testing.T) {
-					// Populate the stream elements
+					// Populate the stream elements using unit updates
 					for key, freq := range trueFreqs {
-						tc.tracker.Update(key, freq)
+						for f := int64(0); f < freq; f++ {
+							tc.tracker.Update(key, 1)
+						}
 					}
 
 					if tc.tracker.L1() != uint64(totalL1) {

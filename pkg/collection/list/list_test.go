@@ -14,7 +14,7 @@ import (
 )
 
 func TestListFIFOPush(t *testing.T) {
-	q := NewFIFO(7)
+	q := NewFIFO[int](7)
 
 	q.PushBack(1)
 	q.PushBack(2)
@@ -29,7 +29,7 @@ func TestListFIFOPush(t *testing.T) {
 		t.Error(
 			"Queue",
 			"expected front of queue to be",
-			7,
+			1,
 			"got",
 			item,
 		)
@@ -67,14 +67,14 @@ func TestListFIFOPush(t *testing.T) {
 }
 
 func BenchmarkListFIFOPushBack(b *testing.B) {
-	q := NewFIFO(1024)
+	q := NewFIFO[int](1024)
 	for i := 0; b.Loop(); i++ {
 		q.PushBack(i)
 	}
 }
 
 func BenchmarkListFIFOPushBackPop(b *testing.B) {
-	q := NewFIFO(1024)
+	q := NewFIFO[int](1024)
 
 	for b.Loop() {
 		q.PushBack(1)
@@ -83,7 +83,7 @@ func BenchmarkListFIFOPushBackPop(b *testing.B) {
 }
 
 func TestQueueLIFOPush(t *testing.T) {
-	q := NewLIFO(7)
+	q := NewLIFO[int](7)
 
 	q.PushFront(1)
 	q.PushFront(2)
@@ -136,7 +136,7 @@ func TestQueueLIFOPush(t *testing.T) {
 }
 
 func TestListMethods(t *testing.T) {
-	q := NewFIFO(10)
+	q := NewFIFO[int](10)
 	if q.Len() != 0 {
 		t.Errorf("Len: expected 0, got %d", q.Len())
 	}
@@ -151,17 +151,23 @@ func TestListMethods(t *testing.T) {
 	if q.Len() != 1 {
 		t.Errorf("Len: expected 1, got %d", q.Len())
 	}
+
+	// Pop empty
+	q2 := NewFIFO[int](1)
+	if q2.Pop() != 0 {
+		t.Error("Pop: expected 0 for empty list")
+	}
 }
 
 func BenchmarkListLIFOPushBack(b *testing.B) {
-	q := NewLIFO(1024)
+	q := NewLIFO[int](1024)
 	for i := 0; b.Loop(); i++ {
 		q.PushFront(i)
 	}
 }
 
 func BenchmarkListLIFOPushFrontPop(b *testing.B) {
-	q := NewLIFO(1024)
+	q := NewLIFO[int](1024)
 
 	for b.Loop() {
 		q.PushFront(1)
