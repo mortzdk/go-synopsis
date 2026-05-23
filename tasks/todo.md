@@ -12,10 +12,10 @@ yet but are planned for future work.
 
 * [x] Rename "flat" to deterministic in heavy hitter package
 * [x] Add lossy conting algorithm to heavy hitter package
-* [ ] Fix HTML nesting bug at the end of Turn-stile Heavy Hitters view pane in `cmd/benchviz/main.go`
-* [ ] Rename "Comparable Heavy Hitters" to "Cash Register Heavy Hitters" across the visualizer (`cmd/benchviz/main.go` and dashboard)
-* [ ] Regenerate visualizer dashboard `benchmark_report.html`
-* [ ] Verify all views (Cash Register Heavy Hitters, Median Search, Collections, Bit Manipulation, Discrete Sampling) render correctly
+* [x] Fix HTML nesting bug at the end of Turn-stile Heavy Hitters view pane in `cmd/benchviz/main.go`
+* [x] Rename "Comparable Heavy Hitters" to "Cash Register Heavy Hitters" across the visualizer (`cmd/benchviz/main.go` and dashboard)
+* [x] Regenerate visualizer dashboard `benchmark_report.html`
+* [x] Verify all views (Cash Register Heavy Hitters, Median Search, Collections, Bit Manipulation, Discrete Sampling) render correctly
 
 ## Completed tasks 
 
