@@ -677,7 +677,7 @@
             </div>
             <div class="nav-item" onclick="switchView('heavyhitter', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                Heavy Hitters (heavyhitter)
+                Turn-stile Heavy Hitters (heavyhitter)
             </div>
             <div class="nav-item" onclick="switchView('comparablehh', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
@@ -710,7 +710,7 @@
         </nav>
         <div class="sidebar-footer">
             <div class="spec-label">Generated At</div>
-            <div class="spec-value" style="color: var(--accent-emerald);">2026-05-23 05:18:01</div>
+            <div class="spec-value" style="color: var(--accent-emerald);">2026-05-23 05:23:46</div>
         </div>
     </div>
 
@@ -1023,10 +1023,10 @@
             <div class="theory-box magenta animate-slide stagger-1">
                 <h4>
                     <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Hierarchical Heavy Hitters & Constant-Space HHH
+                    Turn-stile Heavy Hitters & Constant-Space HHH
                 </h4>
                 <p>
-                    Hierarchical Heavy Hitters (HHH) track nodes in a hierarchy that exceed a threshold frequency $\phi$. Synopsis implements standard <strong>Hierarchical HHH</strong> (which queries CM sketches at each tier) and a premium <strong>Hierarchical Constant HHH</strong> (Constant-Space HHH) that achieves faster throughput by avoiding tier query expansions and supporting multiple sketch backends (Count-Min and Count-Median). Select matching parameters to evaluate their scaling.
+                    Turn-stile Heavy Hitters (HHH) track nodes in a hierarchy that exceed a threshold frequency $\phi$. Synopsis implements standard <strong>Hierarchical HHH</strong> (which queries CM sketches at each tier) and a premium <strong>Hierarchical Constant HHH</strong> (Constant-Space HHH) that achieves faster throughput by avoiding tier query expansions and supporting multiple sketch backends (Count-Min and Count-Median). Select matching parameters to evaluate their scaling.
                 </p>
             </div>
 
@@ -2503,8 +2503,8 @@ ok  	github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving	0.012s
                 subEl.innerText = 'Side-by-side performance of Count-Min vs Count-Median sketches under identical bounds';
                 renderSketchView();
             } else if (viewName === 'heavyhitter') {
-                titleEl.innerText = 'Heavy Hitters';
-                subEl.innerText = 'Performance comparing Hierarchical Heavy Hitters vs constant-space optimization';
+                titleEl.innerText = 'Turn-stile Heavy Hitters';
+                subEl.innerText = 'Performance comparing Turn-stile Heavy Hitters vs constant-space optimization';
                 renderHeavyHitterView();
             } else if (viewName === 'comparablehh') {
                 titleEl.innerText = 'Comparable Heavy Hitters';
@@ -2760,7 +2760,7 @@ ok  	github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving	0.012s
             activeCharts.global = new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians', 'Bit Vectors'],
+                    labels: ['Hash Engines', 'Sketches', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Latency (ns/op)',
                         data: averages,
@@ -2782,7 +2782,7 @@ ok  	github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving	0.012s
             activeCharts.globalAlloc = new Chart(ctxAlloc, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Heavy Hitters', 'Medians', 'Bit Vectors'],
+                    labels: ['Hash Engines', 'Sketches', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Allocated Bytes/Op',
                         data: memAverages,
