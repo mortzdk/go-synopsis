@@ -433,9 +433,11 @@ var hhs = make(map[string]*Hierarchical)
 func benchmarkHierarchicalUpdate(b *testing.B, sk sketch.Factory, h uhash.Uhash, name string, phi, epsilon, delta, base float64, universe int64, granularity uint8) {
 	hh, _ := New(sk, h, queue.NewFIFO, phi, epsilon, delta, base, universe, granularity)
 
-	for i := 0; b.Loop(); i++ {
-		hh.Update(int64(i%1024), 1)
-	}
+	b.Run(fmt.Sprintf("space_%d", hh.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			hh.Update(int64(i%1024), 1)
+		}
+	})
 
 	hhs[name] = hh
 }

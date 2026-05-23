@@ -8,6 +8,7 @@
 package countmin
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"testing"
@@ -468,9 +469,11 @@ func benchmarkCountMinSketchUpdate(b *testing.B, h uhash.Uhash, base float64, ep
 
 	cms.Init(h, base, epsilon, delta)
 
-	for i := 0; b.Loop(); i++ {
-		cms.Update(int64(i), int64(i))
-	}
+	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			cms.Update(int64(i), int64(i))
+		}
+	})
 
 	sketches[name] = cms
 }
@@ -480,9 +483,11 @@ func benchmarkCountMinSketchUpdateFixed(b *testing.B, h uhash.Uhash, base float6
 
 	cms.InitFixed(h, base, width, depth)
 
-	for i := 0; b.Loop(); i++ {
-		cms.Update(int64(i), int64(i))
-	}
+	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			cms.Update(int64(i), int64(i))
+		}
+	})
 
 	sketches[name] = cms
 }

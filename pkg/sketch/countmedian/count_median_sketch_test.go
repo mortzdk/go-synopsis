@@ -8,6 +8,7 @@
 package countmedian
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"testing"
@@ -500,9 +501,11 @@ func benchmarkCountMedianSketchUpdate(b *testing.B, h uhash.Uhash, k float64, ep
 		return
 	}
 
-	for i := 0; b.Loop(); i++ {
-		cms.Update(int64(i), int64(i))
-	}
+	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			cms.Update(int64(i), int64(i))
+		}
+	})
 
 	sketches[name] = cms
 }
@@ -515,9 +518,11 @@ func benchmarkCountMedianSketchUpdateFixed(b *testing.B, h uhash.Uhash, k float6
 		return
 	}
 
-	for i := 0; b.Loop(); i++ {
-		cms.Update(int64(i), int64(i))
-	}
+	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
+		for i := 0; b.Loop(); i++ {
+			cms.Update(int64(i), int64(i))
+		}
+	})
 
 	sketches[name] = cms
 }
