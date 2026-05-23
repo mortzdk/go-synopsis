@@ -3139,6 +3139,7 @@ const htmlTemplate = `<!DOCTYPE html>
             const algorithmsList = [
                 { name: "Space Saving", key: "SpaceSaving" },
                 { name: "Misra-Gries", key: "MisraGries" },
+                { name: "Lossy Counting", key: "LossyCounting" },
                 { name: "Count-Min Heap", key: "CountMinHeap" },
                 { name: "Count-Median Heap", key: "CountMedianHeap" },
                 { name: "Hierarchical (Standard)", key: "HierarchicalStandard" },
@@ -3270,6 +3271,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 let algDisplayName = r.algorithm;
                 if (algDisplayName === "SpaceSaving") algDisplayName = "Space Saving";
                 else if (algDisplayName === "MisraGries") algDisplayName = "Misra-Gries";
+                else if (algDisplayName === "LossyCounting") algDisplayName = "Lossy Counting";
                 else if (algDisplayName === "CountMinHeap") algDisplayName = "Count-Min Heap";
                 else if (algDisplayName === "CountMedianHeap") algDisplayName = "Count-Median Heap";
                 else if (algDisplayName === "HierarchicalStandard") algDisplayName = "Hierarchical HHH (Standard)";

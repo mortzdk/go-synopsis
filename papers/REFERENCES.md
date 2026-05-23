@@ -19,6 +19,12 @@ This folder contains the original research papers for the algorithms implemented
 
 ## Heavy Hitters
 
+### Lossy Counting
+- **Paper**: [Approximate frequency counts over data streams](https://www.vldb.org/conf/2002/S10P03.pdf)
+- **Authors**: Gurmeet Singh Manku and Rajeev Motwani
+- **Year**: 2002
+- **Implementation**: `pkg/heavyhitter/lossycounting/lossycounting.go`
+
 ### Hierarchical Heavy Hitters
 - **Paper**: [Finding Hierarchical Heavy Hitters in Streaming Data](https://www.vldb.org/conf/2003/papers/S14P01.pdf)
 - **Authors**: Graham Cormode, Flip Korn, S. Muthukrishnan, and Divesh Srivastava

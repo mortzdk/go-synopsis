@@ -23,9 +23,9 @@ A critical theoretical distinction exists between the types of streams supported
 
 ### 1. The Cash Register Model
 In this model, the stream consists solely of positive increments ($c \ge 0$). Frequencies only grow over time.
-* **Supported By**: Flat trackers (**Space Saving**, **Misra-Gries**, and **Sketch Heaps** like Count-Min / Count-Median + Heap).
+* **Supported By**: Flat trackers (**Space Saving**, **Misra-Gries**, **Lossy Counting**, and **Sketch Heaps** like Count-Min / Count-Median + Heap).
 * **Limitation Rationale**: 
-  * Deterministic flat trackers (Space Saving and Misra-Gries) maintain a small, fixed set of active counters. Negative updates (deletions) when a key is not monitored are mathematically undefined and break frequency bounds.
+  * Deterministic flat trackers (Space Saving, Misra-Gries, and Lossy Counting) maintain a small, fixed set of active counters. Negative updates (deletions) when a key is not monitored are mathematically undefined and break frequency bounds.
   * Sketch Heaps use a min-heap to keep track of top-performing items in real-time. If an item's count is decremented (turnstile deletion), its true count might drop below other non-monitored items. Since a sub-linear heap structure cannot search all elements of a sketch in $O(1)$ time to find the next largest key, decrements are not supported.
 
 ### 2. The Turnstile Model
@@ -65,7 +65,7 @@ type HeavyHitter interface {
 ```
 
 ### 2. `HeavyHitterInteger`
-Tracks the most frequent elements in a stream of integers. This interface is implemented natively by **Hierarchical HHH** and **Hierarchical Constant HHH**, and is implemented via a high-performance adapter (`NewFlatHeavyHitterInteger`) for flat trackers.
+Tracks the most frequent elements in a stream of integers. This interface is implemented natively by **Hierarchical HHH** and **Hierarchical Constant HHH**, and is implemented via a high-performance adapter (`NewDeterministicHeavyHitterInteger`) for flat trackers.
 
 ```go
 type HeavyHitterInteger interface {
@@ -94,6 +94,7 @@ type HeavyHitterInteger interface {
 - **[Hierarchical Constant Heavy Hitters](hierarchical-constant/README.md)**: A variant adapted from Larsen et al. and Hovmand & Nygaard (2016) that replaces per-level full sketches with constant-sized sketch instances, reducing the $\log M$ space factor while maintaining rigorous error guarantees via subcritical branching analysis.
 - **[Space Saving](spacesaving/README.md)**: Deterministic Top-$K$ heavy hitter tracking using the StreamSummary structure to maintain exact counts with $O(1)$ worst-case update time.
 - **[Misra-Gries](misragries/README.md)**: Deterministic Top-$K$ tracker running Frequent algorithm with $O(1)$ average-case update time.
+- **[Lossy Counting](lossycounting/README.md)**: Approximate Top-$K$ tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
 - **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-$K$ tracking combining a min-heap with a Count-Min or Count-Median sketch backend.
 
 ---

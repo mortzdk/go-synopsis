@@ -17,6 +17,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
@@ -104,6 +105,17 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 			}
 		})
 
+		// Flat Lossy Counting (String)
+		lcString, err := lossycounting.New(1.0 / float64(setup.k))
+		if err == nil {
+			b.Run(fmt.Sprintf("Update_LossyCounting_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcString.Space()), func(b *testing.B) {
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					lcString.Update(zipfStrings[i%streamSize], 1)
+				}
+			})
+		}
+
 		// Flat Count-Min Heap (String)
 		// Flat CM sketch error parameters: eps = 1/k
 		cmhHash := multiplyshift.New2Uni(xorshift.New(42))
@@ -135,7 +147,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Adapted Space Saving (Integer)
 		ssIntTracker := spacesaving.New(setup.k)
-		ssInt := heavyhitter.NewFlatHeavyHitterInteger(ssIntTracker)
+		ssInt := heavyhitter.NewDeterministicHeavyHitterInteger(ssIntTracker)
 		b.Run(fmt.Sprintf("Update_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, ssInt.Space()), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -145,7 +157,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Adapted Misra-Gries (Integer)
 		mgIntTracker := misragries.New(setup.k)
-		mgInt := heavyhitter.NewFlatHeavyHitterInteger(mgIntTracker)
+		mgInt := heavyhitter.NewDeterministicHeavyHitterInteger(mgIntTracker)
 		b.Run(fmt.Sprintf("Update_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, mgInt.Space()), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -153,11 +165,23 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 			}
 		})
 
+		// Adapted Lossy Counting (Integer)
+		lcIntTracker, err := lossycounting.New(1.0 / float64(setup.k))
+		if err == nil {
+			lcInt := heavyhitter.NewDeterministicHeavyHitterInteger(lcIntTracker)
+			b.Run(fmt.Sprintf("Update_LossyCounting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcInt.Space()), func(b *testing.B) {
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					lcInt.Update(zipfInts[i%streamSize], 1)
+				}
+			})
+		}
+
 		// Adapted Count-Min Heap (Integer)
 		cmhIntHash := multiplyshift.New2Uni(xorshift.New(42))
 		cmhIntTracker, err := sketchtopk.NewCountMinHeap(setup.k, cmhIntHash, 2.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
-			cmhInt := heavyhitter.NewFlatHeavyHitterInteger(cmhIntTracker)
+			cmhInt := heavyhitter.NewDeterministicHeavyHitterInteger(cmhIntTracker)
 			b.Run(fmt.Sprintf("Update_CountMinHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhInt.Space()), func(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
@@ -170,7 +194,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cmdhIntHash := multiplyshift.New2Uni(xorshift.New(42))
 		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
-			cmdhInt := heavyhitter.NewFlatHeavyHitterInteger(cmdhIntTracker)
+			cmdhInt := heavyhitter.NewDeterministicHeavyHitterInteger(cmdhIntTracker)
 			b.Run(fmt.Sprintf("Update_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmdhInt.Space()), func(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {

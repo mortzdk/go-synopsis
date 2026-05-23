@@ -14,6 +14,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
@@ -30,7 +31,7 @@ var (
 	_ heavyhitter.HeavyHitterInteger = (*constant.HierarchicalConstant)(nil)
 )
 
-func TestFlatHeavyHitterIntegerBasic(t *testing.T) {
+func TestDeterministicHeavyHitterIntegerBasic(t *testing.T) {
 	// Initialize the flat HeavyHitter trackers
 	ss := spacesaving.New(5)
 	mg := misragries.New(5)
@@ -41,19 +42,25 @@ func TestFlatHeavyHitterIntegerBasic(t *testing.T) {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
 	}
 
+	lc, err := lossycounting.New(0.1)
+	if err != nil {
+		t.Fatalf("Failed to initialize LossyCounting: %v", err)
+	}
+
 	trackers := []struct {
 		name string
 		itk  heavyhitter.HeavyHitterInteger
 	}{
-		{"SpaceSavingInt", heavyhitter.NewFlatHeavyHitterInteger(ss)},
-		{"MisraGriesInt", heavyhitter.NewFlatHeavyHitterInteger(mg)},
-		{"SketchHeapInt", heavyhitter.NewFlatHeavyHitterInteger(sh)},
+		{"SpaceSavingInt", heavyhitter.NewDeterministicHeavyHitterInteger(ss)},
+		{"MisraGriesInt", heavyhitter.NewDeterministicHeavyHitterInteger(mg)},
+		{"SketchHeapInt", heavyhitter.NewDeterministicHeavyHitterInteger(sh)},
+		{"LossyCountingInt", heavyhitter.NewDeterministicHeavyHitterInteger(lc)},
 	}
 
 	for _, tc := range trackers {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.itk == nil {
-				t.Fatal("Expected NewFlatHeavyHitterInteger to return a non-nil adapter")
+				t.Fatal("Expected NewDeterministicHeavyHitterInteger to return a non-nil adapter")
 			}
 
 			// Update with integer items
@@ -173,8 +180,8 @@ func TestHierarchicalHeavyHitterIntegerNative(t *testing.T) {
 	}
 }
 
-func TestFlatHeavyHitterIntegerNilSafety(t *testing.T) {
-	if adapter := heavyhitter.NewFlatHeavyHitterInteger(nil); adapter != nil {
-		t.Error("Expected NewFlatHeavyHitterInteger(nil) to return nil")
+func TestDeterministicHeavyHitterIntegerNilSafety(t *testing.T) {
+	if adapter := heavyhitter.NewDeterministicHeavyHitterInteger(nil); adapter != nil {
+		t.Error("Expected NewDeterministicHeavyHitterInteger(nil) to return nil")
 	}
 }

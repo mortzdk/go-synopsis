@@ -10,7 +10,8 @@ yet but are planned for future work.
 
 ## To Do
 
-* [ ] Add lossy conting algorithm to heavy hitter package
+* [x] Rename "flat" to deterministic in heavy hitter package
+* [x] Add lossy conting algorithm to heavy hitter package
 
 
 ## Completed tasks 

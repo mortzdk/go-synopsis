@@ -38,6 +38,14 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Insight**: When multiple `sketch.Sketch` instances share the same `uhash.Uhash`, the hash's `Bins`/`M` must be consistent at call time. Sketches created with the same `epsilon` and `base` compute the same width, so `SetBins`/`SetM` are naturally consistent. No dynamic context switching is needed.
 - **Rule**: If sketches differ only in `delta` (not `epsilon`/`base`), they share the same width. The shared hash state is safe, and explicit `SetBins`/`SetM` calls in Update/Query can be eliminated.
 
+### 8b. Weighted Lossy Counting Adaptation
+- **Insight**: Standard Lossy Counting operates on unit-increment streams ($c = 1$). To seamlessly support Synopsis's weighted `Update(item string, count int64)` interface:
+  - Total stream weight $N$ is incremented by `count`.
+  - Eviction sweeps are triggered whenever the total elements $N$ crosses a bucket boundary: $\lfloor N / w \rfloor > \lfloor (N - count) / w \rfloor$, where $w = \lceil 1/\epsilon \rceil$.
+  - For new entries, `maxError` is set to the bucket index of the element's start point: $\lfloor (N - count) / w \rfloor$.
+  - Eviction check removes entries where `count + maxError <= currentBucket`.
+- **Lesson**: This preserves the Manku-Motwani mathematical error bounds ($\text{count}_x \le f_x + \epsilon N$) perfectly under arbitrary non-negative weights, preventing estimation drift in weighted data streams.
+
 ## Hierarchical Heavy Hitters & Benchmarking
 
 ### 9. Decoupling Logarithmic Base and Branching Factor in Tree-based Streaming
@@ -66,6 +74,10 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 14. Standardizing Constructor Naming
 - **Insight**: In a modular library where algorithms live in subpackages (e.g., `pkg/urand/xorshift`), naming the constructor `NewXorshift` is redundant.
 - **Lesson**: Use the standard `New` name for constructors when the package name already identifies the implementation (`xorshift.New`). This leads to a cleaner and more consistent API across the entire library.
+
+### 14b. Semantic Adapter Renaming
+- **Insight**: When wrapping multiple flat trackers (`SpaceSaving`, `MisraGries`, `SketchHeap`) to support different key types (like converting `int64` to `string`), naming the wrapper "flat" (e.g., `NewFlatHeavyHitterInteger`) can cause architectural confusion with "flat" algorithms vs "hierarchical" range trackers.
+- **Lesson**: Renaming the adapter to `NewDeterministicHeavyHitterInteger` highlights that the mapping conversion itself is fully deterministic (preserving key identity) without implying that the underlying tracker is necessarily non-sketch-based.
 
 ## Benchmark Visualization & Metadata Parsing
 

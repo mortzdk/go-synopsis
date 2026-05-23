@@ -76,27 +76,27 @@ type ApproximateHeavyHitter interface {
 // Factory defines a function that returns a HeavyHitter implementation.
 type Factory func() HeavyHitter
 
-type flatHeavyHitterInteger struct {
-	flat HeavyHitter
+type deterministicHeavyHitterInteger struct {
+	tracker HeavyHitter
 }
 
-// NewFlatIntTopK creates a new IntTopK adapter wrapping the given TopK instance.
-func NewFlatHeavyHitterInteger(flat HeavyHitter) HeavyHitterInteger {
-	if flat == nil {
+// NewDeterministicHeavyHitterInteger creates a new HeavyHitterInteger adapter wrapping the given flat HeavyHitter tracker.
+func NewDeterministicHeavyHitterInteger(tracker HeavyHitter) HeavyHitterInteger {
+	if tracker == nil {
 		return nil
 	}
-	return &flatHeavyHitterInteger{flat: flat}
+	return &deterministicHeavyHitterInteger{tracker: tracker}
 }
 
-// Update converts the int64 item to string and registers it in the TopK tracker.
-func (a *flatHeavyHitterInteger) Update(item int64, count int64) {
+// Update converts the int64 item to string and registers it in the HeavyHitter tracker.
+func (a *deterministicHeavyHitterInteger) Update(item int64, count int64) {
 	str := strconv.FormatInt(item, 10)
-	a.flat.Update(str, count)
+	a.tracker.Update(str, count)
 }
 
 // Query retrieves candidates and parses the string items back into int64.
-func (a *flatHeavyHitterInteger) Query() []int64 {
-	candidates := a.flat.Query()
+func (a *deterministicHeavyHitterInteger) Query() []int64 {
+	candidates := a.tracker.Query()
 	items := make([]int64, len(candidates))
 	for i, c := range candidates {
 		val, _ := strconv.ParseInt(c, 10, 64)
@@ -106,15 +106,15 @@ func (a *flatHeavyHitterInteger) Query() []int64 {
 }
 
 // Reset clears all tracking state in the underlying tracker.
-func (a *flatHeavyHitterInteger) Reset() {
-	a.flat.Reset()
+func (a *deterministicHeavyHitterInteger) Reset() {
+	a.tracker.Reset()
 }
 
 // Space returns the memory footprint of the adapter and the underlying tracker.
-func (a *flatHeavyHitterInteger) Space() uint64 {
-	return uint64(unsafe.Sizeof(*a)) + a.flat.Space()
+func (a *deterministicHeavyHitterInteger) Space() uint64 {
+	return uint64(unsafe.Sizeof(*a)) + a.tracker.Space()
 }
 
-func (a *flatHeavyHitterInteger) L1() uint64 {
-	return a.flat.L1()
+func (a *deterministicHeavyHitterInteger) L1() uint64 {
+	return a.tracker.L1()
 }
