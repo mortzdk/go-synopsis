@@ -1202,9 +1202,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                 Turn-stile Heavy Hitters (heavyhitter)
             </div>
-            <div class="nav-item" onclick="switchView('comparablehh', this)">
+            <div class="nav-item" onclick="switchView('cashregisterhh', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
-                Comparable Heavy Hitters
+                Cash Register Heavy Hitters
             </div>
             <div class="nav-item" onclick="switchView('median', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -1643,16 +1643,17 @@ const htmlTemplate = `<!DOCTYPE html>
                                 <!-- JS populated -->
                             </tbody>
                         </table>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- 4b. Comparable Heavy Hitters View Pane -->
-        <div id="view-comparablehh" class="view-pane">
+        <!-- 4b. Cash Register Heavy Hitters View Pane -->
+        <div id="view-cashregisterhh" class="view-pane">
             <div class="theory-box indigo animate-slide stagger-1">
                 <h4>
                     <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Comparable Heavy Hitters Benchmarks
+                    Cash Register Heavy Hitters Benchmarks
                 </h4>
                 <p>
                     This benchmark evaluates flat trackers (<strong>Space Saving</strong>, <strong>Misra-Gries</strong>, and <strong>Sketch Heaps</strong>) against hierarchical range trackers (<strong>Standard HHH</strong> and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
@@ -1671,11 +1672,11 @@ const htmlTemplate = `<!DOCTYPE html>
                     Setup Configuration & Scale
                 </div>
                 <div class="filter-inputs">
-                    <select id="comparablehh-setup-select" class="select-input" onchange="onComparableFilterChange()">
+                    <select id="cashregisterhh-setup-select" class="select-input" onchange="onCashRegisterFilterChange()">
                         <option value="100">Setup A (k=100)</option>
                         <option value="1000">Setup B (k=1000)</option>
                     </select>
-                    <select id="comparablehh-scale-select" class="select-input" onchange="onComparableFilterChange()">
+                    <select id="cashregisterhh-scale-select" class="select-input" onchange="onCashRegisterFilterChange()">
                         <option value="log">Logarithmic Scale (Space)</option>
                         <option value="linear">Linear Scale (Space)</option>
                     </select>
@@ -1683,7 +1684,7 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
 
             <!-- Analytics Visualizations -->
-            <div id="comparablehh-viz-area">
+            <div id="cashregisterhh-viz-area">
                 <div class="analytics-layout equal-split animate-slide stagger-3">
                     <div class="card chart-box">
                         <div class="chart-header">
@@ -1693,7 +1694,7 @@ const htmlTemplate = `<!DOCTYPE html>
                             </div>
                         </div>
                         <div class="chart-container">
-                            <canvas id="comparablehhThroughputChart"></canvas>
+                            <canvas id="cashregisterhhThroughputChart"></canvas>
                         </div>
                     </div>
                     
@@ -1705,7 +1706,7 @@ const htmlTemplate = `<!DOCTYPE html>
                             </div>
                         </div>
                         <div class="chart-container">
-                            <canvas id="comparablehhSpaceChart"></canvas>
+                            <canvas id="cashregisterhhSpaceChart"></canvas>
                         </div>
                     </div>
                 </div>
@@ -1713,7 +1714,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 <div class="card table-card animate-slide stagger-4">
                     <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
                         <div class="chart-title-area">
-                            <h3>Comparable Heavy Hitter Performance Details</h3>
+                            <h3>Cash Register Heavy Hitter Performance Details</h3>
                             <p>Detailed performance profile sorted by category and algorithm</p>
                         </div>
                     </div>
@@ -1730,7 +1731,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th class="text-right">Allocs/Op</th>
                                 </tr>
                             </thead>
-                            <tbody id="comparablehh-rows">
+                            <tbody id="cashregisterhh-rows">
                                 <!-- JS populated -->
                             </tbody>
                         </table>
@@ -2164,10 +2165,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Turn-stile Heavy Hitters';
                 subEl.innerText = 'Performance comparing Turn-stile Heavy Hitters vs constant-space optimization';
                 renderHeavyHitterView();
-            } else if (viewName === 'comparablehh') {
-                titleEl.innerText = 'Comparable Heavy Hitters';
+            } else if (viewName === 'cashregisterhh') {
+                titleEl.innerText = 'Cash Register Heavy Hitters';
                 subEl.innerText = 'Comparable benchmark evaluating flat general (string), adapted integer, and hierarchical range heavy hitter trackers';
-                renderComparableHHView();
+                renderCashRegisterHHView();
             } else if (viewName === 'median') {
                 titleEl.innerText = 'Median selection';
                 subEl.innerText = 'Linear-time selection algorithms compared across varying input array dimensions';
@@ -3120,16 +3121,16 @@ const htmlTemplate = `<!DOCTYPE html>
             });
         }
 
-        // Comparable Heavy Hitters Controller
-        function onComparableFilterChange() {
-            renderComparableHHView();
+        // Cash Register Heavy Hitters Controller
+        function onCashRegisterFilterChange() {
+            renderCashRegisterHHView();
         }
 
-        function renderComparableHHView() {
+        function renderCashRegisterHHView() {
             destroyAllCharts();
 
-            const setupK = document.getElementById('comparablehh-setup-select').value;
-            const scale = document.getElementById('comparablehh-scale-select').value;
+            const setupK = document.getElementById('cashregisterhh-setup-select').value;
+            const scale = document.getElementById('cashregisterhh-scale-select').value;
 
             // Filter BENCHMARK_DATA to only category === 'ComparableHH' and matching setupK
             const matching = BENCHMARK_DATA.filter(r => {
@@ -3173,8 +3174,8 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // 1. Throughput Chart
-            const ctxTh = document.getElementById('comparablehhThroughputChart').getContext('2d');
-            activeCharts.comparablehhTh = new Chart(ctxTh, {
+            const ctxTh = document.getElementById('cashregisterhhThroughputChart').getContext('2d');
+            activeCharts.cashregisterhhTh = new Chart(ctxTh, {
                 type: 'bar',
                 data: {
                     labels: labels,
@@ -3188,7 +3189,7 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // 2. Space Footprint Chart
-            const ctxSpace = document.getElementById('comparablehhSpaceChart').getContext('2d');
+            const ctxSpace = document.getElementById('cashregisterhhSpaceChart').getContext('2d');
             
             let spaceOptions = getStandardOptions('Memory footprint (Bytes - lower is better)');
             if (scale === 'log') {
@@ -3209,7 +3210,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 };
             }
 
-            activeCharts.comparablehhSpace = new Chart(ctxSpace, {
+            activeCharts.cashregisterhhSpace = new Chart(ctxSpace, {
                 type: 'bar',
                 data: {
                     labels: labels,
@@ -3223,7 +3224,7 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // 3. Render Details Table
-            const tbody = document.getElementById('comparablehh-rows');
+            const tbody = document.getElementById('cashregisterhh-rows');
             tbody.innerHTML = '';
 
             // Get all matching entries sorted by algorithm and key mode
