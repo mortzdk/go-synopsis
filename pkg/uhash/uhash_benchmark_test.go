@@ -22,45 +22,60 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
-func runBenchmarkGen(b *testing.B, h uhash.Uhash) {
-	h.SetBins(1024)
-	h.SetM(10)
+type benchConfig struct {
+	name string
+	bins int64
+}
+
+var benchConfigs = []benchConfig{
+	{"Bins100", 100},
+	{"Bins128", 128}, // Power of two
+	{"Bins1000", 1000},
+	{"Bins1024", 1024}, // Power of two
+	{"Bins1000000", 1000000},
+	{"Bins1048576", 1048576}, // Power of two
+}
+
+func runBenchmarkGen(b *testing.B, h uhash.Uhash, config benchConfig) {
+	h.SetBins(config.bins)
+	h.SetM(uhash.Uint64ToM(config.bins))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = h.Gen()
 	}
 }
 
-func runBenchmarkHash(b *testing.B, h uhash.Uhash) {
-	h.SetBins(1024)
-	h.SetM(10)
+func runBenchmarkHash(b *testing.B, h uhash.Uhash, config benchConfig) {
+	h.SetBins(config.bins)
+	h.SetM(uhash.Uint64ToM(config.bins))
 	data := h.Gen()
-	// Use a local RNG to avoid global lock contention in benchmarks
 	rng := rand.New(rand.NewSource(42))
-	inputs := make([]int64, 1024)
+	const streamSize = 1024
+	inputs := make([]int64, streamSize)
 	for i := range inputs {
 		inputs[i] = rng.Int63()
 	}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = h.Hash(data, inputs[i%1024])
+		_ = h.Hash(data, inputs[i%streamSize])
 	}
 }
 
-func runBenchmarkSign(b *testing.B, h uhash.Uhash) {
-	h.SetBins(1024)
-	h.SetM(10)
+func runBenchmarkSign(b *testing.B, h uhash.Uhash, config benchConfig) {
+	h.SetBins(config.bins)
+	h.SetM(uhash.Uint64ToM(config.bins))
 	data := h.Gen()
 	rng := rand.New(rand.NewSource(42))
-	inputs := make([]int64, 1024)
+	const streamSize = 1024
+	inputs := make([]int64, streamSize)
 	for i := range inputs {
 		inputs[i] = rng.Int63()
 	}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = h.Sign(data, inputs[i%1024])
+		_ = h.Sign(data, inputs[i%streamSize])
 	}
 }
 
@@ -82,9 +97,13 @@ func BenchmarkGen(b *testing.B) {
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
 	}
 
-	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
-			runBenchmarkGen(b, impl.factory())
+	for _, config := range benchConfigs {
+		b.Run(config.name, func(b *testing.B) {
+			for _, impl := range implementations {
+				b.Run(impl.name, func(b *testing.B) {
+					runBenchmarkGen(b, impl.factory(), config)
+				})
+			}
 		})
 	}
 }
@@ -107,9 +126,13 @@ func BenchmarkHash(b *testing.B) {
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
 	}
 
-	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
-			runBenchmarkHash(b, impl.factory())
+	for _, config := range benchConfigs {
+		b.Run(config.name, func(b *testing.B) {
+			for _, impl := range implementations {
+				b.Run(impl.name, func(b *testing.B) {
+					runBenchmarkHash(b, impl.factory(), config)
+				})
+			}
 		})
 	}
 }
@@ -132,9 +155,13 @@ func BenchmarkSign(b *testing.B) {
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
 	}
 
-	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
-			runBenchmarkSign(b, impl.factory())
+	for _, config := range benchConfigs {
+		b.Run(config.name, func(b *testing.B) {
+			for _, impl := range implementations {
+				b.Run(impl.name, func(b *testing.B) {
+					runBenchmarkSign(b, impl.factory(), config)
+				})
+			}
 		})
 	}
 }
