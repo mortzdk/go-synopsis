@@ -317,6 +317,7 @@ We have completed a project-wide optimization and verification phase, focusing o
 4. **Safe Bit-Shift Hashing**: Implemented an auto-detecting bit-shift architecture for universal hashing (`Carter-Wegman`, `Multiply-Shift`, `CLHASH`). This provides hardware-level speed for power-of-two widths while remaining 100% safe for arbitrary theoretical widths.
 5. **Reservoir Sampling Implementation**: Added a new `reservoir` package with Waterman's Algorithm R and Li's Algorithm L for efficient streaming sampling.
 6. **Full-Spectrum Performance Analysis**: Created comparative benchmarks for sketches across Uniform, Skewed, and Sparse distributions, providing definitive accuracy/speed trade-offs.
+7. **Automated Visualization**: Integrated `benchviz` into the `Makefile` via `make report`, enabling automated live benchmarking and interactive HTML dashboard generation with consistent `pkg/` scoping.
 
 ## Review (May 22, 2026)
 

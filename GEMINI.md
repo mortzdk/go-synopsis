@@ -42,8 +42,9 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - Every hash function must pass distribution tests (uniformity) for both `Hash` and `Sign` outputs.
 - Test with at least $10^7$ runs to ensure `EPSILON` bounds are met.
 
-### 2. Benchmark Integration
+### 3. Benchmark Integration
 - Every new feature must include benchmarks.
+- Use `make report` to generate the visual dashboard and verify performance improvements.
 - For sketches, add benchmarks for both `Update` and `Point` queries using various hash functions to the respective `_test.go` files.
 - Include "Fixed" size benchmarks to measure raw algorithm performance independent of initialization overhead.
 

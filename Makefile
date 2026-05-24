@@ -1,4 +1,4 @@
-.PHONY: version name package all dist clean cover vet fmt test
+.PHONY: version name package all dist clean cover vet fmt test report report-clean
 
 # Functions
 not-containing = $(foreach v,$(2),$(if $(findstring $(1),$(v)),,$(v)))
@@ -20,7 +20,7 @@ INTERNAL_DIR     := $(DIR)/internal
 TMP_DIR          := $(DIR)/tmp
 DIST_DIR         := $(DIR)/dist
 BIN_DIR          := $(DIR)/bin
-FILES            := `go list ./...`
+FILES            := `go list ./pkg/...`
 
 # Go setup
 GO           := go
@@ -79,6 +79,12 @@ test: vet fmt lint
 
 bench: vet fmt lint
 	$(TEST) -bench . $(FILES)
+
+report:
+	go run cmd/benchviz/main.go
+
+report-clean:
+	rm -f benchmark_report.html
 
 cover: test
 	@for d in $(FILES); do \

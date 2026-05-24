@@ -63,7 +63,7 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
-		fmt.Println("Running benchmark suite live using 'go test -benchmem -bench . ./...'...")
+		fmt.Println("Running benchmark suite live using 'go test -benchmem -bench . ./pkg/...'...")
 		rawLines, err = runLiveBenchmarks()
 		if err != nil {
 			fmt.Printf("Error running benchmarks: %v\n", err)
@@ -102,7 +102,7 @@ func readLinesFromFile(path string) ([]string, error) {
 }
 
 func runLiveBenchmarks() ([]string, error) {
-	cmd := exec.Command("go", "test", "-benchmem", "-run=^$", "-bench=.", "./...")
+	cmd := exec.Command("go", "test", "-benchmem", "-run=^$", "-bench=.", "./pkg/...")
 
 	// Create pipes to capture both stdout and stderr in real-time
 	stdout, err := cmd.StdoutPipe()

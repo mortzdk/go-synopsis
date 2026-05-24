@@ -75,6 +75,16 @@ func main() {
 }
 ```
 
+## Benchmarking and Visualization
+
+Synopsis includes a premium visual dashboard for performance analysis. To execute the benchmark suite and generate the interactive report, run:
+
+```bash
+make report
+```
+
+The report will be generated at `./benchmark_report.html`.
+
 ## License
 
 This project is distributed under the MIT license. See headers in source files for more information.
