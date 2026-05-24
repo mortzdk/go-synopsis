@@ -16,7 +16,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
@@ -82,7 +82,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMin_L1",
 			factory: countmin.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				_ = s.Init(h, math.E, eps, del)
 			},
 		},
@@ -90,7 +90,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMin_L1_P2",
 			factory: countmin.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
 				w := int64(math.Ceil((math.E * c) / eps))
 				m := uhash.Uint64ToM(w)
@@ -103,7 +103,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMedian_T10_L1",
 			factory: countmedian.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				// Theorem 10 automatic scaling inside Init handles this
 				_ = s.Init(h, 3.0, eps, del)
 			},
@@ -112,7 +112,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMedian_T10_L1_P2",
 			factory: countmedian.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
 				k := 3.0
 				// T10 scaled eps
@@ -128,7 +128,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMedian_L2",
 			factory: countmedian.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
 				k := 3.0
 				w := int64(math.Ceil(k*c) / (eps * eps))
@@ -141,7 +141,7 @@ func BenchmarkSketch(b *testing.B) {
 			name: "CountMedian_L2_P2",
 			factory: countmedian.New,
 			init: func(s sketch.Sketch, eps, del float64) {
-				h := multiplyshift.New2Uni(mwc.New(42))
+				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
 				k := 3.0
 				w := int64(math.Ceil(k*c) / (eps * eps))
