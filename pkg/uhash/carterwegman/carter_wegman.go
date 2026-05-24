@@ -164,7 +164,11 @@ func (v *cw1uni) Hash(data []byte, i int64) int64 {
 		lo += 50
 	}
 
-	return int64((lo % uint64(prime)) % uint64(v.bins))
+	val := lo % uint64(prime)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(val >> (64 - v.m))
+	}
+	return int64(val % uint64(v.bins))
 }
 
 func (v *cw2uni) Hash(data []byte, i int64) int64 {
@@ -183,7 +187,11 @@ func (v *cw2uni) Hash(data []byte, i int64) int64 {
 		lo += 50
 	}
 
-	return int64((lo % uint64(prime)) % uint64(v.bins))
+	val := lo % uint64(prime)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(val >> (64 - v.m))
+	}
+	return int64(val % uint64(v.bins))
 }
 
 func (v *cw1unip2) Hash(data []byte, i int64) int64 {
@@ -191,14 +199,22 @@ func (v *cw1unip2) Hash(data []byte, i int64) int64 {
 	b := binary.LittleEndian.Uint64(data[8:])
 	ui := uint64(i)
 
-	return int64(((a * ui) + b) & uint64(mersenne) & uint64(v.bins-1))
+	res := ((a * ui) + b) & uint64(mersenne)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(res & uint64(v.bins-1))
+	}
+	return int64(res % uint64(v.bins))
 }
 
 func (v *cw2unip2) Hash(data []byte, i int64) int64 {
 	a := binary.LittleEndian.Uint64(data)
 	ui := uint64(i)
 
-	return int64((a * ui) & uint64(mersenne) & uint64(v.bins-1))
+	res := (a * ui) & uint64(mersenne)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(res & uint64(v.bins-1))
+	}
+	return int64(res % uint64(v.bins))
 }
 
 func (v *cw1uni) Sign(data []byte, i int64) int8 {

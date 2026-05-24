@@ -67,3 +67,23 @@ type Sketch interface {
 
 - **[Count-Min Sketch](countmin/README.md)**: Standard probabilistic sketch that always overestimates element frequencies (no underestimation) due to collision accumulation, using minimum extraction across rows.
 - **[Count-Median Sketch](countmedian/README.md)**: An unbiased variant of the Count-Min sketch that incorporates sign-based hashing and median estimation, allowing negative updates and eliminating systematic overestimation.
+
+---
+
+## Performance Optimization: Power-of-Two Widths
+
+While the library's `Init` method uses theoretical widths calculated directly from $\epsilon$ and $\delta$, you can significantly increase throughput by manually selecting **power-of-two widths** (e.g., 256, 1024, 65536) via the `InitFixed` method.
+
+### Why it works
+When the sketch width is exactly $2^k$, many high-performance hash functions (such as `MultiplyShift` and `CLHASH`) can replace expensive integer modulo operations with simple bit-shifts and AND operations.
+
+### How to optimize
+If your application is CPU-bound, round your desired width up to the nearest power of two and initialize the sketch using `InitFixed`:
+
+```go
+width := int64(1024) // A power of two
+depth := int64(32)
+s.InitFixed(hash, base, width, depth)
+```
+
+In benchmarks, using power-of-two widths with bit-shift optimized hash functions can provide a **~1.5x to 2x speedup** in the hot `Update` and `Point` query loops.

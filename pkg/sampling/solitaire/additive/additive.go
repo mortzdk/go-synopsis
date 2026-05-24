@@ -26,10 +26,15 @@ func New(weights []uint64, epsilon float64, rng urand.Source) *Additive {
 		return nil
 	}
 
-	var sum float64
+	var sum uint64
 	for _, w := range weights {
-		sum += float64(w)
+		sum += w
 	}
+	if sum == 0 {
+		return nil
+	}
+
+	sumF := float64(sum)
 
 	totalA := int(math.Ceil(1.0 / epsilon))
 	a := make([]uint64, totalA)
@@ -39,7 +44,7 @@ func New(weights []uint64, epsilon float64, rng urand.Source) *Additive {
 	var currTotal float64
 	currIdx := 0
 	for i, w := range weights {
-		prob := float64(w) / sum
+		prob := float64(w) / sumF
 		currTotal += prob * float64(totalA)
 		targetCount := int(math.Round(currTotal))
 		for currIdx < targetCount && currIdx < totalA {

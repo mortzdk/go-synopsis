@@ -14,11 +14,14 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - Update `papers/REFERENCES.md` with every new addition, including the paper title, authors, year, and a brief note on its universality or error bounds.
 
 ### 2. Performance & Memory
+- **Fixed-Point Sampling**: Prefer fixed-point uint64 arithmetic over Float64 for high-frequency sampling (Alias methods).
+- **Safe Power-of-Two Path**: When optimizing hashing for power-of-two widths, always provide a standard modulo fallback for arbitrary theoretical widths to prevent panics.
 - **Allocation-Free Hot Paths**: Methods called in loops (e.g., `Update`, `Point`, `Hash`, `Sign`) should avoid allocations. Use pre-allocated buffers in structs where necessary.
 - **Hardware Acceleration**: Prefer assembly (`.s` files) for hardware-specific optimizations (like `PCLMULQDQ` for CLHASH) but always provide a `!nosasm` or generic Go fallback.
 - **Inline Optimization**: Keep small helper functions simple to encourage the Go compiler to inline them.
 
 ### 3. Interface Consistency
+- **Generic Foundation**: Use Go 1.25 generics to eliminate interface boxing in performance-critical collections.
 - All hash functions **must** implement the `uhash.Uhash` interface.
 - All sketches **must** implement the `sketch.Sketch` interface.
 - All samplers **must** implement the `solitaire.Sampler` interface.

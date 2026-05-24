@@ -26,15 +26,18 @@ func New(weights []uint64, rng urand.Source) *Naive {
 		return nil
 	}
 
-	var sum float64
+	var sum uint64
 	for _, w := range weights {
-		sum += float64(w)
+		sum += w
+	}
+	if sum == 0 {
+		return nil
 	}
 
 	probs := make([]float64, n)
 	cumulative := 0.0
 	for i, w := range weights {
-		cumulative += float64(w) / sum
+		cumulative += float64(w) / float64(sum)
 		probs[i] = cumulative
 	}
 

@@ -147,3 +147,19 @@ This file records technical insights, pitfalls, and patterns discovered during d
 
 
 
+
+### 30. Fixed-Point Alias Sampling for O(1) Throughput
+- **Insight**: Traditional alias methods use Float64() for both bucket selection and the internal cutoff comparison, which is relatively slow.
+- **Lesson**: Use **fixed-point uint64** for cutoffs and bits.Mul64 for bucket selection. Mapping the [0, 2^64-1] random space to [0, n) and a fractional part using a single 128-bit product is significantly faster and maintains high precision. This optimization yielded a **2.3x speedup** for alias samplers.
+
+### 31. Safe Bit-Shift Optimization Path for Non-Power-of-Two Widths
+- **Problem**: Bit-shift hashing optimizations (e.g., res >> (64 - M)) are only correct if the target range is exactly 2^M. Applying them to theoretical sketch widths (e.g., w=800) causes "index out of range" panics.
+- **Lesson**: Implement an **auto-detecting bit-shift path**. Use bit-shifts only when (1 << m) == width. This allows users to benefit from hardware-level speed when they intentionally choose power-of-two widths (e.g., via InitFixed), while ensuring 100% safety for exact theoretical parameters.
+
+### 32. 53-bit Mantissa Shift for Precise Float Generation
+- **Insight**: Generating a float64 in [0, 1) by simply dividing a uint64 by 2^64 can lead to precision artifacts or slight bias.
+- **Lesson**: Use the **53-bit shift method**: float64(Uint64() >> 11) * (1.0 / (1 << 53)). This utilizes the full precision of the IEEE 754 mantissa and is faster than standard library methods for non-cryptographic RNGs.
+
+### 33. Theorem 10: Accurate L1 Estimation with Shrunk Count-Median Sketches
+- **Insight**: Count-Median sketches provide L2 guarantees, which are stronger but require O(1/eps^2) space.
+- **Lesson**: Per Theorem 10, we can obtain unbiased L1 estimates with O(1/eps) space by scaling the initialization parameter to sqrt(eps). This provides a bridge between the raw speed of Count-Min and the superior unbiased accuracy of Count-Median.

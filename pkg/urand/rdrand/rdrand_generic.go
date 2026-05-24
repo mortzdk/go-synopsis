@@ -3,7 +3,6 @@
 package rdrand
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
@@ -31,5 +30,5 @@ func (h *Hardware) Uint64() uint64 {
 
 // Float64 returns a random float64 in the range [0, 1).
 func (h *Hardware) Float64() float64 {
-	return float64(h.Uint64()) * urand.MaxUint64Inv
+	return float64(h.Uint64()>>11) * (1.0 / (1 << 53))
 }

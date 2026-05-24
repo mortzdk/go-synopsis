@@ -42,20 +42,26 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 	wc := w - c
 	twoWc := uint64(1) << wc
 
-	var sum float64
+	var sum uint64
 	for _, weight := range weights {
-		sum += float64(weight)
+		sum += weight
+	}
+	if sum == 0 {
+		return nil
 	}
 
+	sumF := float64(sum)
+
 	// Large Sum condition (*) from paper
-	t := sum >= math.Pow(2, float64(w-c-1))*float64(n)
+	// t := sum >= 2^(w-c-1) * n
+	t := sumF >= float64(uint64(1)<<(wc-1))*float64(n)
 
 	ns := &Nonsystematic{
 		n:   n,
 		c:   c,
 		w:   w,
 		t:   t,
-		sum: sum,
+		sum: sumF,
 		rng: rng,
 	}
 
@@ -97,15 +103,17 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		ns.iBv = iBv
 		ns.iRank = rank9.New(iBv)
 
+		nOverSum := float64(n) / sumF
+
 		var totalB uint64
 		for _, weight := range weights {
-			totalB += uint64(math.Floor((float64(n)*float64(weight))/sum)) + 1
+			totalB += uint64(float64(weight)*nOverSum) + 1
 		}
 
 		bBv := wordvector.New(totalB + 1)
 		var offset uint64
 		for _, weight := range weights {
-			offset += uint64(math.Floor((float64(n)*float64(weight))/sum)) + 1
+			offset += uint64(float64(weight)*nOverSum) + 1
 			bBv.SetUint8(offset, 1, 1)
 		}
 		ns.bBv = bBv
@@ -118,13 +126,19 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 // Draw returns a sample from the distribution.
 func (ns *Nonsystematic) Draw() uint64 {
 	if ns.t {
-		twoW := math.Pow(2, float64(ns.w))
+		// twoW is 2^64 if w=64.
+		invTwoW := 1.0 / math.Max(1.0, math.Pow(2, float64(ns.w)))
+		if ns.w == 64 {
+			invTwoW = urand.MaxUint64Inv
+		}
+		nF := float64(ns.n)
+
 		for {
-			rU1 := ns.rng.Float64() * float64(ns.n)
+			rU1 := ns.rng.Float64() * nF
 			i := uint64(rU1)
 			p, _ := ns.weights.Uint64(i*uint64(ns.w), uint64(ns.w))
 
-			if rU1 < float64(i)+(1.0-float64(p)/twoW) {
+			if rU1 < float64(i)+(1.0-float64(p)*invTwoW) {
 				continue
 			}
 			return i
@@ -132,9 +146,11 @@ func (ns *Nonsystematic) Draw() uint64 {
 	} else {
 		wc := ns.w - ns.c
 		totalB := ns.bBv.Bits() - 1
+		totalBF := float64(totalB)
+		nOverSum := float64(ns.n) / ns.sum
 
 		for {
-			rU1 := ns.rng.Float64() * float64(totalB)
+			rU1 := ns.rng.Float64() * totalBF
 			k := uint64(rU1)
 
 			res := ns.bRank.Rank(k + 1)
@@ -152,8 +168,8 @@ func (ns *Nonsystematic) Draw() uint64 {
 					p, _ = ns.weights.Uint64(offset, uint64(wc))
 				}
 
-				val := float64(ns.n) * float64(p) / ns.sum
-				frac := val - math.Floor(val)
+				val := float64(p) * nOverSum
+				frac := val - float64(int(val))
 				if rU1 < float64(k)+1.0-frac {
 					continue
 				}

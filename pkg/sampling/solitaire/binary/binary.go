@@ -9,15 +9,15 @@ package binary
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math/bits"
 	"unsafe"
 )
 
 // Binary implementation of a balanced binary tree search method for sampling.
 type Binary struct {
-	n       int
-	weights []uint64
-	tree    []float64
-	rng     urand.Source
+	n    int
+	tree []uint64
+	rng  urand.Source
 }
 
 // New creates a new Binary sampler.
@@ -28,13 +28,18 @@ func New(weights []uint64, rng urand.Source) *Binary {
 	}
 
 	size := 1
-	for size < n {
-		size <<= 1
+	if n > 1 {
+		size = 1 << bits.Len64(uint64(n-1))
 	}
 
-	tree := make([]float64, 2*size)
+	tree := make([]uint64, 2*size)
+	var sum uint64
 	for i := 0; i < n; i++ {
-		tree[size+i] = float64(weights[i])
+		tree[size+i] = weights[i]
+		sum += weights[i]
+	}
+	if sum == 0 {
+		return nil
 	}
 
 	for i := size - 1; i > 0; i-- {
@@ -42,16 +47,19 @@ func New(weights []uint64, rng urand.Source) *Binary {
 	}
 
 	return &Binary{
-		n:       n,
-		weights: weights,
-		tree:    tree,
-		rng:     rng,
+		n:    n,
+		tree: tree,
+		rng:  rng,
 	}
 }
 
 // Draw returns a sample from the distribution.
 func (b *Binary) Draw() uint64 {
-	r := b.rng.Float64() * b.tree[1]
+	total := b.tree[1]
+	if total == 0 {
+		return 0
+	}
+	r, _ := bits.Mul64(b.rng.Uint64(), total)
 	idx := 1
 	size := len(b.tree) / 2
 

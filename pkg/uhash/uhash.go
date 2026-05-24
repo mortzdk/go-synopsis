@@ -13,7 +13,7 @@ package uhash
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
-	"math"
+	"math/bits"
 )
 
 // Uhash is the common interface implemented by all c-universal hash functions
@@ -56,5 +56,5 @@ func Uint64ToM(w int64) uint8 {
 	if w <= 0 {
 		return 1
 	}
-	return uint8(math.Floor(math.Log2(float64(w))))
+	return uint8(bits.Len64(uint64(w - 1)))
 }

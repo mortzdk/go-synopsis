@@ -43,6 +43,9 @@ func New(weights []uint64, rng urand.Source) *FiveTable {
 	for _, w := range weights {
 		totalWeight += w
 	}
+	if totalWeight == 0 {
+		return nil
+	}
 
 	// Probabilities as 30-bit integers summing to 2^30
 	p := make([]uint32, n)

@@ -9,15 +9,16 @@ package vose
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math/bits"
 	"unsafe"
 )
 
 // Vose implementation of Vose's alias method for sampling from a discrete distribution.
 type Vose struct {
-	n     int
-	alias []uint64
-	probs []float64
-	rng   urand.Source
+	n      int
+	alias  []uint64
+	cutoff []uint64
+	rng    urand.Source
 }
 
 // New creates a new Vose sampler.
@@ -92,23 +93,29 @@ func New(weights []uint64, rng urand.Source) *Vose {
 		probs[l] = 1.0
 	}
 
+	cutoff := make([]uint64, n)
 	for i := 0; i < n; i++ {
-		probs[i] += float64(i)
+		// Store probability cutoff as fixed-point uint64 [0, 2^64)
+		if probs[i] >= 1.0 {
+			cutoff[i] = ^uint64(0)
+		} else {
+			cutoff[i] = uint64(probs[i] * 18446744073709551616.0)
+		}
 	}
 
 	return &Vose{
-		n:     n,
-		alias: alias,
-		probs: probs,
-		rng:   rng,
+		n:      n,
+		alias:  alias,
+		cutoff: cutoff,
+		rng:    rng,
 	}
 }
 
 // Draw returns a sample from the distribution.
 func (v *Vose) Draw() uint64 {
-	rU := v.rng.Float64() * float64(v.n)
-	i := int(rU)
-	if rU < v.probs[i] {
+	hi, lo := bits.Mul64(v.rng.Uint64(), uint64(v.n))
+	i := int(hi)
+	if lo < v.cutoff[i] {
 		return uint64(i)
 	}
 	return v.alias[i]
@@ -116,5 +123,5 @@ func (v *Vose) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (v *Vose) Space() uint64 {
-	return uint64(unsafe.Sizeof(*v)) + uint64(len(v.alias))*8 + uint64(len(v.probs))*8
+	return uint64(unsafe.Sizeof(*v)) + uint64(len(v.alias))*8 + uint64(len(v.cutoff))*8
 }

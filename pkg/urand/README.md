@@ -15,9 +15,9 @@
 
 | Generator | `Uint64` | `Float64` |
 | :--- | :--- | :--- |
-| **Xorshift** | **~3.0 ns** | ~8.0 ns |
-| **MWC** | ~5.3 ns | **~3.1 ns** |
-| **GoRand** | ~6.2 ns | ~5.7 ns |
+| **Xorshift** | **~3.1 ns** | ~4.3 ns |
+| **MWC** | ~3.2 ns | **~3.4 ns** |
+| **GoRand** | ~7.8 ns | ~8.2 ns |
 | **Hardware** | ~2200 ns | ~2200 ns |
 
 ## RNG Utilities

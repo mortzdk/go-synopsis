@@ -36,6 +36,13 @@ func TestCountMinSketchErrors(t *testing.T) {
 	if err := cms.InitFixed(h, 2.0, 10, 0); err == nil {
 		t.Error("InitFixed: expected error for depth <= 0")
 	}
+
+	if err := cms.InitFixed(h, 2.0, 2, 1); err == nil {
+		t.Error("InitFixed: expected error for delta > 0.5")
+	}
+	if err := cms.InitFixed(h, 10.0, 4, 10); err == nil {
+		t.Error("InitFixed: expected error for epsilon > 0.5")
+	}
 	if err := cms.InitFixed(h, 1.5, 10, 10); err == nil {
 		t.Error("InitFixed: expected error for base < 2")
 	}

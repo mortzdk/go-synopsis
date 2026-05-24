@@ -144,7 +144,7 @@ func TestHierarchicalIntegerNative(t *testing.T) {
 			tc.itk.Update(300, 400) // 40% frequency (above threshold)
 
 			items := tc.itk.Query()
-			
+
 			// We expect the very heavy elements (100 and 300) to be returned
 			// Verify that the Query returned them
 			found100 := false

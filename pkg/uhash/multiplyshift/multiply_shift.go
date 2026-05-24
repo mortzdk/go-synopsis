@@ -84,7 +84,11 @@ func (v *ms1uni) Hash(data []byte, i int64) int64 {
 		a int64 = int64(binary.LittleEndian.Uint64(data[:8]))
 		b int64 = int64(binary.LittleEndian.Uint64(data[8:]))
 	)
-	return int64(uint64(a*i+b) >> (64 - v.m))
+	res := uint64(a*i+b)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(res >> (64 - v.m))
+	}
+	return int64(res % uint64(v.bins))
 }
 
 // Hash generates a hash.
@@ -92,7 +96,11 @@ func (v *ms2uni) Hash(data []byte, i int64) int64 {
 	var (
 		a int64 = int64(binary.LittleEndian.Uint64(data))
 	)
-	return int64(uint64(a*i) >> (64 - v.m))
+	res := uint64(a*i)
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(res >> (64 - v.m))
+	}
+	return int64(res % uint64(v.bins))
 }
 
 // Sign generates a sign.

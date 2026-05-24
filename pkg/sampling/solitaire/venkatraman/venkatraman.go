@@ -32,16 +32,19 @@ func New(weights []uint64, rng urand.Source) *Venkatraman {
 		return nil
 	}
 
-	var sum float64
+	var sum uint64
 	for _, w := range weights {
-		sum += float64(w)
+		sum += w
+	}
+	if sum == 0 {
+		return nil
 	}
 
 	items := make([]probItem, n)
 	for i, w := range weights {
 		items[i] = probItem{
 			id:   uint64(i),
-			prob: float64(w) / sum,
+			prob: float64(w) / float64(sum),
 		}
 	}
 

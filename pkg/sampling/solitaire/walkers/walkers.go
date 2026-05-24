@@ -9,15 +9,16 @@ package walkers
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math/bits"
 	"unsafe"
 )
 
 // Walkers implementation of Walker's alias method for sampling from a discrete distribution.
 type Walkers struct {
-	n     int
-	alias []uint64
-	probs []float64
-	rng   urand.Source
+	n      int
+	alias  []uint64
+	cutoff []uint64
+	rng    urand.Source
 }
 
 // New creates a new Walkers sampler.
@@ -30,6 +31,9 @@ func New(weights []uint64, rng urand.Source) *Walkers {
 	var sum uint64
 	for _, w := range weights {
 		sum += w
+	}
+	if sum == 0 {
+		return nil
 	}
 
 	x := make([]float64, n)
@@ -70,23 +74,29 @@ func New(weights []uint64, rng urand.Source) *Walkers {
 		}
 	}
 
+	cutoff := make([]uint64, n)
 	for i := 0; i < n; i++ {
-		probs[i] += float64(i)
+		// Store probability cutoff as fixed-point uint64 [0, 2^64)
+		if probs[i] >= 1.0 {
+			cutoff[i] = ^uint64(0)
+		} else {
+			cutoff[i] = uint64(probs[i] * 18446744073709551616.0)
+		}
 	}
 
 	return &Walkers{
-		n:     n,
-		alias: alias,
-		probs: probs,
-		rng:   rng,
+		n:      n,
+		alias:  alias,
+		cutoff: cutoff,
+		rng:    rng,
 	}
 }
 
 // Draw returns a sample from the distribution.
 func (w *Walkers) Draw() uint64 {
-	rU := w.rng.Float64() * float64(w.n)
-	i := int(rU)
-	if rU < w.probs[i] {
+	hi, lo := bits.Mul64(w.rng.Uint64(), uint64(w.n))
+	i := int(hi)
+	if lo < w.cutoff[i] {
 		return uint64(i)
 	}
 	return w.alias[i]
@@ -94,5 +104,5 @@ func (w *Walkers) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (w *Walkers) Space() uint64 {
-	return uint64(unsafe.Sizeof(*w)) + uint64(len(w.alias))*8 + uint64(len(w.probs))*8
+	return uint64(unsafe.Sizeof(*w)) + uint64(len(w.alias))*8 + uint64(len(w.cutoff))*8
 }

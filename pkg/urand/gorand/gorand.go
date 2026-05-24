@@ -33,5 +33,5 @@ func (g *GoRand) Uint64() uint64 {
 
 // Float64 returns a random float64 in the range [0, 1).
 func (g *GoRand) Float64() float64 {
-	return g.rng.Float64()
+	return float64(g.rng.Uint64()>>11) * (1.0 / (1 << 53))
 }

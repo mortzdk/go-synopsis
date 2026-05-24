@@ -15,9 +15,9 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"

@@ -140,10 +140,6 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, b float64, w int64, d int64) (err er
 	return
 }
 
-func idx(w int64, d int64, wi int64) int64 {
-	return (d * w) + wi
-}
-
 // Update updates the sketch for a given index with the given value
 func (cms *Sketch) Update(i int64, c int64) {
 	var (
@@ -156,11 +152,10 @@ func (cms *Sketch) Update(i int64, c int64) {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
-	hSize := cms.hSize
 
 	for di = 0; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(hSize):(di+1)*int64(hSize)], i)
-		matrix[idx(width, di, wi)] += uint64(c)
+		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
+		matrix[di*width+wi] += uint64(c)
 	}
 }
 
@@ -178,14 +173,13 @@ func (cms *Sketch) Point(i int64) int64 {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
-	hSize := cms.hSize
 
-	wi = hash.Hash(hData[:hSize], i)
+	wi = hash.Hash(hData[:cms.hSize], i)
 	estimate = matrix[wi]
 
 	for di = 1; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(hSize):(di+1)*int64(hSize)], i)
-		e := matrix[idx(width, di, wi)]
+		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
+		e := matrix[di*width+wi]
 		if e < estimate {
 			estimate = e
 		}
@@ -207,11 +201,10 @@ func (cms *Sketch) AboveThreshold(i int64, th uint64) bool {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
-	hSize := cms.hSize
 
 	for di = 0; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(hSize):(di+1)*int64(hSize)], i)
-		if matrix[idx(width, di, wi)] < th {
+		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
+		if matrix[di*width+wi] < th {
 			return false
 		}
 	}
@@ -246,7 +239,7 @@ func (cms *Sketch) Reset() {
 
 	for di = 0; di < depth; di++ {
 		for j = 0; j < width; j++ {
-			matrix[idx(width, di, j)] = 0
+			matrix[di*width+j] = 0
 		}
 	}
 

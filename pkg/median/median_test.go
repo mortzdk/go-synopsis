@@ -152,7 +152,7 @@ func TestQSMain(t *testing.T) {
 	}
 	src := xorshift.New(42)
 	urand.Shuffle(src, data)
-	
+
 	res := QS(data)
 	if res != 10 {
 		t.Errorf("QS(size 20): expected 10, got %d", res)
@@ -164,7 +164,7 @@ func benchmarkMedian(b *testing.B, m median, size uint64) {
 	for i := 0; i < len(data); i++ {
 		data[i] = int64(i)
 	}
-	
+
 	// Pre-shuffle once to create the input dataset
 	src := xorshift.New(1337)
 	baseData := make([]int64, size)

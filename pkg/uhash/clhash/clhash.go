@@ -58,7 +58,10 @@ func (v *clh) Hash(data []byte, i int64) int64 {
 	lo, hi := clmul(uint64(i), k1)
 	res := hi ^ lo ^ k2
 
-	return int64(res >> (64 - v.m))
+	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+		return int64(res >> (64 - v.m))
+	}
+	return int64(res % uint64(v.bins))
 }
 
 // Sign hashes a value to {1, -1}.

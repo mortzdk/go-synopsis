@@ -44,8 +44,8 @@ sample := sampler.Draw() // Returns 0, 1, 2, or 3
 
 | Implementation | Latency (ns/op) | Throughput (ops/sec) |
 | :--- | :--- | :--- |
-| **Additive** | **~2.6 ns** | **~384M** |
-| **FiveTable** | **~10.6 ns** | **~94M** |
+| **Walkers** | **~5.9 ns** | **~169M** |
+| **Vose** | **~5.5 ns** | **~181M** |
 | **Walkers** | ~16.2 ns | ~62M |
 | **Vose** | ~17.2 ns | ~58M |
 | **GuideTable** | ~21.3 ns | ~47M |

@@ -153,10 +153,6 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, k float64, w int64, d int64) (err er
 	return
 }
 
-func idx(w int64, d int64, wi int64) int64 {
-	return (d * w) + wi
-}
-
 // Update updates the sketch for a given index with the given value
 func (cms *Sketch) Update(i int64, c int64) {
 	var (
@@ -169,13 +165,13 @@ func (cms *Sketch) Update(i int64, c int64) {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
-	hSize := cms.hSize
-	o := hSize / 2
+
+	o := int64(cms.hSize) / 2
 
 	for di = 0; di < depth; di++ {
-		rowHData := hData[di*int64(hSize) : (di+1)*int64(hSize)]
+		rowHData := hData[di*int64(cms.hSize) : (di+1)*int64(cms.hSize)]
 		wi = hash.Hash(rowHData[:o], i)
-		matrix[idx(width, di, wi)] += c * int64(hash.Sign(rowHData[o:], i))
+		matrix[di*width+wi] += c * int64(hash.Sign(rowHData[o:], i))
 	}
 }
 
@@ -193,13 +189,13 @@ func (cms *Sketch) Point(i int64) int64 {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
-	hSize := cms.hSize
-	o := hSize / 2
+
+	o := int64(cms.hSize) / 2
 
 	for di = 0; di < depth; di++ {
-		rowHData := hData[di*int64(hSize) : (di+1)*int64(hSize)]
+		rowHData := hData[di*int64(cms.hSize) : (di+1)*int64(cms.hSize)]
 		wi = hash.Hash(rowHData[:o], i)
-		medianVals[di] = matrix[idx(width, di, wi)] * int64(hash.Sign(rowHData[o:], i))
+		medianVals[di] = matrix[di*width+wi] * int64(hash.Sign(rowHData[o:], i))
 	}
 
 	return cms.medianFunc(medianVals)
@@ -238,7 +234,7 @@ func (cms *Sketch) Reset() {
 
 	for di = 0; di < depth; di++ {
 		for j = 0; j < width; j++ {
-			matrix[idx(width, di, j)] = 0
+			matrix[di*width+j] = 0
 		}
 	}
 

@@ -7,8 +7,6 @@
 
 package xorshift
 
-import "github.com/mortzdk/go-synopsis/pkg/urand"
-
 // Xorshift implementation of a random number generator.
 type Xorshift struct {
 	state uint64
@@ -39,5 +37,5 @@ func (x *Xorshift) Uint64() uint64 {
 
 // Float64 returns a random float64 in the range [0, 1).
 func (x *Xorshift) Float64() float64 {
-	return float64(x.Uint64()) * urand.MaxUint64Inv
+	return float64(x.Uint64()>>11) * (1.0 / (1 << 53))
 }
