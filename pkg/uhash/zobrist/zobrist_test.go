@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 const (
@@ -92,16 +92,11 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 }
 
 func TestZobrist(t *testing.T) {
-	h := New(xorshift.New(42))
+	h := New(mwc.New(42))
 	testHash(t, h, 128, "Zobrist")
 	testSign(t, h, 128, "Zobrist")
 }
 
-}
-
-}
-
-}
 
 
 

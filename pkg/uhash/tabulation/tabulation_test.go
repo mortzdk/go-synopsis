@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 const (
@@ -93,14 +93,8 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
-}
-
-}
-
-}
-
 func TestTabulationUniversal(t *testing.T) {
-	h := New(xorshift.New(42))
+	h := New(mwc.New(42))
 
 	if h.Universal() != 1 {
 		t.Error(
@@ -116,11 +110,11 @@ func TestTabulationUniversal(t *testing.T) {
 }
 
 func TestTabulationHash(t *testing.T) {
-	testHash(t, New(xorshift.New(42)), 128, "Tabulation")
+	testHash(t, New(mwc.New(42)), 128, "Tabulation")
 }
 
 func TestTabulationSign(t *testing.T) {
-	testSign(t, New(xorshift.New(42)), 128, "Tabulation")
+	testSign(t, New(mwc.New(42)), 128, "Tabulation")
 }
 
 

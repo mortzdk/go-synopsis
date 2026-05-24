@@ -19,7 +19,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 type benchConfig struct {
@@ -84,17 +84,17 @@ func BenchmarkGen(b *testing.B) {
 		name    string
 		factory func() uhash.Uhash
 	}{
-		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(xorshift.New(42)) }},
-		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(xorshift.New(42)) }},
-		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
-		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(xorshift.New(42)) }},
-		{"CLHASH", func() uhash.Uhash { return clhash.New(xorshift.New(42)) }},
-		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(xorshift.New(42)) }},
-		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
-		{"PMPlus", func() uhash.Uhash { return pmplus.New(xorshift.New(42)) }},
-		{"Poly1305", func() uhash.Uhash { return poly1305.New(xorshift.New(42)) }},
-		{"Tabulation", func() uhash.Uhash { return tabulation.New(xorshift.New(42)) }},
-		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
+		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(mwc.New(42)) }},
+		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(mwc.New(42)) }},
+		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(mwc.New(42)) }},
+		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(mwc.New(42)) }},
+		{"CLHASH", func() uhash.Uhash { return clhash.New(mwc.New(42)) }},
+		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(mwc.New(42)) }},
+		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(mwc.New(42)) }},
+		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
+		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
+		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 
 	for _, config := range benchConfigs {
@@ -113,17 +113,17 @@ func BenchmarkHash(b *testing.B) {
 		name    string
 		factory func() uhash.Uhash
 	}{
-		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(xorshift.New(42)) }},
-		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(xorshift.New(42)) }},
-		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
-		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(xorshift.New(42)) }},
-		{"CLHASH", func() uhash.Uhash { return clhash.New(xorshift.New(42)) }},
-		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(xorshift.New(42)) }},
-		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
-		{"PMPlus", func() uhash.Uhash { return pmplus.New(xorshift.New(42)) }},
-		{"Poly1305", func() uhash.Uhash { return poly1305.New(xorshift.New(42)) }},
-		{"Tabulation", func() uhash.Uhash { return tabulation.New(xorshift.New(42)) }},
-		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
+		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(mwc.New(42)) }},
+		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(mwc.New(42)) }},
+		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(mwc.New(42)) }},
+		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(mwc.New(42)) }},
+		{"CLHASH", func() uhash.Uhash { return clhash.New(mwc.New(42)) }},
+		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(mwc.New(42)) }},
+		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(mwc.New(42)) }},
+		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
+		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
+		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 
 	for _, config := range benchConfigs {
@@ -142,17 +142,17 @@ func BenchmarkSign(b *testing.B) {
 		name    string
 		factory func() uhash.Uhash
 	}{
-		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(xorshift.New(42)) }},
-		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(xorshift.New(42)) }},
-		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
-		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(xorshift.New(42)) }},
-		{"CLHASH", func() uhash.Uhash { return clhash.New(xorshift.New(42)) }},
-		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(xorshift.New(42)) }},
-		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
-		{"PMPlus", func() uhash.Uhash { return pmplus.New(xorshift.New(42)) }},
-		{"Poly1305", func() uhash.Uhash { return poly1305.New(xorshift.New(42)) }},
-		{"Tabulation", func() uhash.Uhash { return tabulation.New(xorshift.New(42)) }},
-		{"Zobrist", func() uhash.Uhash { return zobrist.New(xorshift.New(42)) }},
+		{"CarterWegman1Uni", func() uhash.Uhash { return carterwegman.New1Uni(mwc.New(42)) }},
+		{"CarterWegman1UniP2", func() uhash.Uhash { return carterwegman.New1UniP2(mwc.New(42)) }},
+		{"CarterWegman2Uni", func() uhash.Uhash { return carterwegman.New2Uni(mwc.New(42)) }},
+		{"CarterWegman2UniP2", func() uhash.Uhash { return carterwegman.New2UniP2(mwc.New(42)) }},
+		{"CLHASH", func() uhash.Uhash { return clhash.New(mwc.New(42)) }},
+		{"MultiplyShift1Uni", func() uhash.Uhash { return multiplyshift.New1Uni(mwc.New(42)) }},
+		{"MultiplyShift2Uni", func() uhash.Uhash { return multiplyshift.New2Uni(mwc.New(42)) }},
+		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
+		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
+		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 
 	for _, config := range benchConfigs {

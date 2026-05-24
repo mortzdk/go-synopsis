@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 const (
@@ -150,15 +150,9 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
-}
-
-}
-
-}
-
 func TestMultiplyShiftUniversal(t *testing.T) {
-	h1 := New1Uni(xorshift.New(42))
-	h2 := New2Uni(xorshift.New(42))
+	h1 := New1Uni(mwc.New(42))
+	h2 := New2Uni(mwc.New(42))
 
 	if h1.Universal() != 1 {
 		t.Error(
@@ -186,23 +180,23 @@ func TestMultiplyShiftUniversal(t *testing.T) {
 }
 
 func TestMultiplyShiftGen(t *testing.T) {
-	testGen(t, New1Uni(xorshift.New(42)), 128, "1Uni")
-	testGen(t, New2Uni(xorshift.New(42)), 128, "2Uni")
+	testGen(t, New1Uni(mwc.New(42)), 128, "1Uni")
+	testGen(t, New2Uni(mwc.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftHash(t *testing.T) {
-	testHash(t, New1Uni(xorshift.New(42)), 128, "1Uni")
-	testHash(t, New2Uni(xorshift.New(42)), 128, "2Uni")
+	testHash(t, New1Uni(mwc.New(42)), 128, "1Uni")
+	testHash(t, New2Uni(mwc.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftSign(t *testing.T) {
-	testSign(t, New1Uni(xorshift.New(42)), 128, "1Uni")
-	testSign(t, New2Uni(xorshift.New(42)), 128, "2Uni")
+	testSign(t, New1Uni(mwc.New(42)), 128, "1Uni")
+	testSign(t, New2Uni(mwc.New(42)), 128, "2Uni")
 }
 
 func TestMultiplyShiftSeedAndReset(t *testing.T) {
-	h1 := New1Uni(xorshift.New(42))
-	h2 := New2Uni(xorshift.New(42))
+	h1 := New1Uni(mwc.New(42))
+	h2 := New2Uni(mwc.New(42))
 
 	h1.Seed(1337)
 	h2.Seed(1337)

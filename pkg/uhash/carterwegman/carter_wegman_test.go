@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 const (
@@ -160,17 +160,11 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
-}
-
-}
-
-}
-
 func TestCarterWegmanUniversal(t *testing.T) {
-	h1 := New1Uni(xorshift.New(42))
-	h2 := New1UniP2(xorshift.New(42))
-	h3 := New2Uni(xorshift.New(42))
-	h4 := New2UniP2(xorshift.New(42))
+	h1 := New1Uni(mwc.New(42))
+	h2 := New1UniP2(mwc.New(42))
+	h3 := New2Uni(mwc.New(42))
+	h4 := New2UniP2(mwc.New(42))
 
 	if h1.Universal() != 1 {
 		t.Error(
@@ -222,31 +216,31 @@ func TestCarterWegmanUniversal(t *testing.T) {
 }
 
 func TestCarterWegmanGen(t *testing.T) {
-	testGen(t, New1Uni(xorshift.New(42)), 100, "1Uni")
-	testGen(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
-	testGen(t, New2Uni(xorshift.New(42)), 100, "2Uni")
-	testGen(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
+	testGen(t, New1Uni(mwc.New(42)), 100, "1Uni")
+	testGen(t, New1UniP2(mwc.New(42)), 128, "1UniP2")
+	testGen(t, New2Uni(mwc.New(42)), 100, "2Uni")
+	testGen(t, New2UniP2(mwc.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanHash(t *testing.T) {
-	testHash(t, New1Uni(xorshift.New(42)), 100, "1Uni")
-	testHash(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
-	testHash(t, New2Uni(xorshift.New(42)), 100, "2Uni")
-	testHash(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
+	testHash(t, New1Uni(mwc.New(42)), 100, "1Uni")
+	testHash(t, New1UniP2(mwc.New(42)), 128, "1UniP2")
+	testHash(t, New2Uni(mwc.New(42)), 100, "2Uni")
+	testHash(t, New2UniP2(mwc.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanSign(t *testing.T) {
-	testSign(t, New1Uni(xorshift.New(42)), 100, "1Uni")
-	testSign(t, New1UniP2(xorshift.New(42)), 128, "1UniP2")
-	testSign(t, New2Uni(xorshift.New(42)), 100, "2Uni")
-	testSign(t, New2UniP2(xorshift.New(42)), 128, "2UniP2")
+	testSign(t, New1Uni(mwc.New(42)), 100, "1Uni")
+	testSign(t, New1UniP2(mwc.New(42)), 128, "1UniP2")
+	testSign(t, New2Uni(mwc.New(42)), 100, "2Uni")
+	testSign(t, New2UniP2(mwc.New(42)), 128, "2UniP2")
 }
 
 func TestCarterWegmanSeedAndReset(t *testing.T) {
-	h1 := New1Uni(xorshift.New(42))
-	h2 := New1UniP2(xorshift.New(42))
-	h3 := New2Uni(xorshift.New(42))
-	h4 := New2UniP2(xorshift.New(42))
+	h1 := New1Uni(mwc.New(42))
+	h2 := New1UniP2(mwc.New(42))
+	h3 := New2Uni(mwc.New(42))
+	h4 := New2UniP2(mwc.New(42))
 
 	h1.Seed(1337)
 	h2.Seed(1337)
