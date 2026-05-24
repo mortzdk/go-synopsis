@@ -17,11 +17,11 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func TestUhash(t *testing.T) {
-	rng := xorshift.New(42)
+	rng := mwc.New(42)
 	hashes := []struct {
 		name string
 		h    interface{}

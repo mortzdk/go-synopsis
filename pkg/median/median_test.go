@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/urand"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 type median func([]int64) int64
@@ -31,7 +31,7 @@ func TestMedians(t *testing.T) {
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
 	expected := sorted[len(sorted)/2]
 
-	src := xorshift.New(1337)
+	src := mwc.New(1337)
 	for _, m := range ms {
 		data := make([]int64, len(A))
 		copy(data, A)
@@ -89,7 +89,7 @@ func TestFloydRivestLarge(t *testing.T) {
 	for i := 0; i < size; i++ {
 		data[i] = int64(i)
 	}
-	src := xorshift.New(42)
+	src := mwc.New(42)
 	urand.Shuffle(src, data)
 
 	med := FloydRivest(data)
@@ -100,7 +100,7 @@ func TestFloydRivestLarge(t *testing.T) {
 
 func TestMediansGenerics(t *testing.T) {
 	sData := []string{"apple", "banana", "cherry", "date", "eggplant"}
-	src := xorshift.New(42)
+	src := mwc.New(42)
 
 	data := make([]string, len(sData))
 	copy(data, sData)
@@ -123,7 +123,7 @@ func TestMediansGenerics(t *testing.T) {
 
 func TestRandomizedQSWithSource(t *testing.T) {
 	data := []int64{5, 2, 9, 1, 7}
-	src := xorshift.New(42)
+	src := mwc.New(42)
 	med := RandomizedQSWithSource(data, src)
 	if med != 5 {
 		t.Errorf("RandomizedQSWithSource: expected 5, got %d", med)
@@ -150,32 +150,11 @@ func TestQSMain(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		data[i] = int64(i)
 	}
-	src := xorshift.New(42)
+	src := mwc.New(42)
 	urand.Shuffle(src, data)
 
 	res := QS(data)
 	if res != 10 {
 		t.Errorf("QS(size 20): expected 10, got %d", res)
-	}
-}
-
-func benchmarkMedian(b *testing.B, m median, size uint64) {
-	data := make([]int64, size)
-	for i := 0; i < len(data); i++ {
-		data[i] = int64(i)
-	}
-
-	// Pre-shuffle once to create the input dataset
-	src := xorshift.New(1337)
-	baseData := make([]int64, size)
-	copy(baseData, data)
-	urand.Shuffle(src, baseData)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		// algorithms are in-place, so we MUST copy the randomized data every time.
-		// copy() is much faster than Shuffle().
-		copy(data, baseData)
-		m(data)
 	}
 }

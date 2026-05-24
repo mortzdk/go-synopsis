@@ -9,7 +9,31 @@ package median
 
 import (
 	"testing"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
+
+func benchmarkMedian(b *testing.B, m median, size uint64) {
+	data := make([]int64, size)
+	for i := 0; i < len(data); i++ {
+		data[i] = int64(i)
+	}
+
+	// Pre-shuffle once to create the input dataset
+	src := mwc.New(1337)
+	baseData := make([]int64, size)
+	copy(baseData, data)
+	urand.Shuffle(src, baseData)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		// algorithms are in-place, so we MUST copy the randomized data every time.
+		// copy() is much faster than Shuffle().
+		copy(data, baseData)
+		m(data)
+	}
+}
 
 func BenchmarkMedian_size_1024(b *testing.B) {
 	benchmarkMedian(b, Median[int64], 1024)
