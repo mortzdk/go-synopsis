@@ -71,13 +71,13 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func main() {
 	// Configure universal hashing and entropy source
-	hash := multiplyshift.New2Uni(xorshift.New(42))
+	hash := carterwegman.New2UniP2(mwc.New(42))
 
 	// Create Count-Min Sketch + Min-Heap Top-K heavy hitter tracker
 	// Parameters: k = 5, hash, base = 2.0, epsilon = 0.01, delta = 0.05

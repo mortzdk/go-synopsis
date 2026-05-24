@@ -13,8 +13,8 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func BenchmarkTurnstileHH(b *testing.B) {
@@ -57,7 +57,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					// ----------------------------------------
 					// 1. Standard HHH (Update & Query)
 					// ----------------------------------------
-					hashStd := multiplyshift.New2Uni(xorshift.New(42))
+					hashStd := carterwegman.New2UniP2(mwc.New(42))
 					stdHHH, err := hierarchical.New(sk.factory, hashStd, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 					if err == nil {
 						space := stdHHH.Space()
@@ -71,7 +71,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 
 						b.Run(fmt.Sprintf("HierarchicalQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate stdHHH for Query inside b.Run
-							stdHHHPop, _ := hierarchical.New(sk.factory, multiplyshift.New2Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
+							stdHHHPop, _ := hierarchical.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
 								stdHHHPop.Update(zipfInts[i]%universe, 1)
 							}
@@ -85,7 +85,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					// ----------------------------------------
 					// 2. Constant HHH (Update & Query)
 					// ----------------------------------------
-					hashConst := multiplyshift.New2Uni(xorshift.New(42))
+					hashConst := carterwegman.New2UniP2(mwc.New(42))
 					constHHH, err := constant.New(sk.factory, hashConst, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 					if err == nil {
 						space := constHHH.Space()
@@ -99,7 +99,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 
 						b.Run(fmt.Sprintf("HierarchicalConstantQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate constHHH for Query inside b.Run
-							constHHHPop, _ := constant.New(sk.factory, multiplyshift.New2Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
+							constHHHPop, _ := constant.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
 								constHHHPop.Update(zipfInts[i]%universe, 1)
 							}
@@ -113,7 +113,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					// ----------------------------------------
 					// 3. Group Testing (Update & Query)
 					// ----------------------------------------
-					hashGT := multiplyshift.New2Uni(xorshift.New(42))
+					hashGT := carterwegman.New2UniP2(mwc.New(42))
 					gt, err := grouptesting.New(hashGT, setup.phi, setup.eps, setup.del)
 					if err == nil {
 						space := gt.Space()
@@ -127,7 +127,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 
 						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate gt for Query inside b.Run
-							gtPop, _ := grouptesting.New(multiplyshift.New2Uni(xorshift.New(42)), setup.phi, setup.eps, setup.del)
+							gtPop, _ := grouptesting.New(carterwegman.New2UniP2(mwc.New(42)), setup.phi, setup.eps, setup.del)
 							for i := 0; i < streamSize; i++ {
 								gtPop.Update(zipfInts[i]%universe, 1)
 							}

@@ -14,18 +14,18 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func TestSketchHeapBasic(t *testing.T) {
-	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	hCM := carterwegman.New2UniP2(mwc.New(42))
 	shCM, err := sketchtopk.NewCountMinHeap(3, hCM, 2.0, 0.005, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
 	}
 
-	hMed := multiplyshift.New2Uni(xorshift.New(42))
+	hMed := carterwegman.New2UniP2(mwc.New(42))
 	shMed, err := sketchtopk.NewCountMedianHeap(3, hMed, 3.0, 0.05, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)
@@ -83,7 +83,7 @@ func TestSketchHeapBasic(t *testing.T) {
 }
 
 func TestSketchHeapReplacement(t *testing.T) {
-	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	hCM := carterwegman.New2UniP2(mwc.New(42))
 	sh, err := sketchtopk.NewCountMinHeap(3, hCM, 2.0, 0.01, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
@@ -127,7 +127,7 @@ func TestSketchHeapReplacement(t *testing.T) {
 }
 
 func TestSketchHeapReset(t *testing.T) {
-	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	hCM := carterwegman.New2UniP2(mwc.New(42))
 	sh, err := sketchtopk.NewCountMinHeap(3, hCM, 2.0, 0.01, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
@@ -145,7 +145,7 @@ func TestSketchHeapReset(t *testing.T) {
 }
 
 func TestSketchHeapCoverage(t *testing.T) {
-	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	hCM := carterwegman.New2UniP2(mwc.New(42))
 	sh, err := sketchtopk.NewCountMinHeap(3, hCM, 2.0, 0.01, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize: %v", err)
@@ -185,13 +185,13 @@ func TestSketchHeapZipf(t *testing.T) {
 	r := rand.New(rand.NewSource(42))
 	zipf := rand.NewZipf(r, 1.2, 2.0, 100)
 
-	hCM := multiplyshift.New2Uni(xorshift.New(42))
+	hCM := carterwegman.New2UniP2(mwc.New(42))
 	shCM, err := sketchtopk.NewCountMinHeap(5, hCM, 2.0, 0.001, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
 	}
 
-	hMed := multiplyshift.New2Uni(xorshift.New(42))
+	hMed := carterwegman.New2UniP2(mwc.New(42))
 	shMed, err := sketchtopk.NewCountMedianHeap(5, hMed, 3.0, 0.01, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)

@@ -20,8 +20,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 // Compile-time checks to verify that both Hierarchical and HierarchicalConstant
@@ -36,7 +35,7 @@ func TestDeterministicIntegerBasic(t *testing.T) {
 	ss := spacesaving.New(5)
 	mg := misragries.New(5)
 
-	hash := multiplyshift.New2Uni(xorshift.New(42))
+	hash := carterwegman.New2UniP2(mwc.New(42))
 	sh, err := sketchtopk.NewCountMinHeap(5, hash, 2.0, 0.005, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
@@ -116,12 +115,12 @@ func TestHierarchicalIntegerNative(t *testing.T) {
 	granularity := uint8(2)
 
 	// Initialize hierarchical heavy hitters directly in constructor
-	hhStandard, err := hierarchical.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, base, universe, granularity)
+	hhStandard, err := hierarchical.New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("Failed to initialize standard HHH: %v", err)
 	}
 
-	hhConstant, err := constant.New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, base, universe, granularity)
+	hhConstant, err := constant.New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("Failed to initialize constant HHH: %v", err)
 	}

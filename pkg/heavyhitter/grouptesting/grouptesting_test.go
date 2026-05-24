@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 // MockUhash is a universal hash that allows custom universality value
@@ -26,7 +26,7 @@ func (m *MockUhash) Universal() float64 {
 }
 
 func TestGroupTestingInternalCoverage(t *testing.T) {
-	h := multiplyshift.New2Uni(xorshift.New(42))
+	h := carterwegman.New2UniP2(mwc.New(42))
 
 	// 1. Test c < 1.0 (universality must be >= 1)
 	mockH := &MockUhash{Uhash: h, univ: 0.5}
@@ -76,7 +76,7 @@ func TestGroupTestingInternalCoverage(t *testing.T) {
 }
 
 func TestGroupTestingInvalidParams(t *testing.T) {
-	hash := multiplyshift.New2Uni(xorshift.New(42))
+	hash := carterwegman.New2UniP2(mwc.New(42))
 
 	if _, err := New(nil, 0.05, 0.01, 0.05); err == nil {
 		t.Error("Expected error for nil hash")
@@ -108,7 +108,7 @@ func TestGroupTestingInvalidParams(t *testing.T) {
 }
 
 func TestGroupTestingBasicCorrectness(t *testing.T) {
-	hash := multiplyshift.New2Uni(xorshift.New(1337))
+	hash := carterwegman.New2UniP2(mwc.New(1337))
 
 	// Track heavy hitters with phi=0.1 (10%), epsilon=0.02, delta=0.01
 	gt, err := New(hash, 0.1, 0.02, 0.01)
@@ -176,7 +176,7 @@ func TestGroupTestingBasicCorrectness(t *testing.T) {
 }
 
 func TestGroupTestingTurnstileDeletions(t *testing.T) {
-	hash := multiplyshift.New2Uni(xorshift.New(999))
+	hash := carterwegman.New2UniP2(mwc.New(999))
 
 	// Track heavy hitters with phi=0.2 (20%), epsilon=0.04, delta=0.01
 	gt, err := New(hash, 0.2, 0.04, 0.01)
@@ -229,7 +229,7 @@ func TestGroupTestingTurnstileDeletions(t *testing.T) {
 }
 
 func TestGroupTestingResetAndSpace(t *testing.T) {
-	hash := multiplyshift.New2Uni(xorshift.New(888))
+	hash := carterwegman.New2UniP2(mwc.New(888))
 
 	gt, _ := New(hash, 0.1, 0.02, 0.05)
 	gt.Update(12345, 100)

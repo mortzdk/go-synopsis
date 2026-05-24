@@ -12,8 +12,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 // MockInitErrSketch is a count-min sketch whose Init always fails
@@ -28,7 +27,7 @@ func (m *MockInitErrSketch) Init(h uhash.Uhash, b float64, epsilon float64, delt
 func TestHierarchicalConstantExtraCoverage(t *testing.T) {
 	fifoFactInt := queue.NewFIFO[int64]
 	fifoFactQuery := queue.NewFIFO[*Query]
-	hash := carterwegman.New1Uni(xorshift.New(42))
+	hash := carterwegman.New2UniP2(mwc.New(42))
 
 	// 1. Validation: delta < 0
 	if _, err := New(countmin.New, hash, fifoFactInt, fifoFactQuery, 0.05, 0.01, -0.1, 4.0, 512, 1); err == nil {
@@ -118,7 +117,7 @@ func TestHierarchicalConstantGranularityError(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(0) // invalid granularity (must be >= 1)
 
-	_, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error for granularity = 0, but got nil")
 	}
@@ -132,7 +131,7 @@ func TestHierarchicalConstantLargeGranularity(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(4) // k = 16
 
-	_, err := New(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
+	_, err := New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
 	if err == nil {
 		t.Error("expected error, got nil")
 	}
@@ -146,7 +145,7 @@ func TestHierarchicalConstantParameters(t *testing.T) {
 	universe := int64(1 << 9)
 	granularity := uint8(1)
 
-	hh, err := New(countmin.New, carterwegman.New1Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -176,7 +175,7 @@ func TestHierarchicalConstantUpdateAndQuery(t *testing.T) {
 	universe := int64(1024)
 	granularity := uint8(1)
 
-	hh, err := New(countmin.New, carterwegman.New2Uni(xorshift.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
+	hh, err := New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
 	if err != nil {
 		t.Fatalf("unexpected initialization error: %v", err)
 	}
@@ -210,8 +209,8 @@ func TestHierarchicalConstantThesisMetrics(t *testing.T) {
 		name string
 		gen  func() uhash.Uhash
 	}{
-		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2Uni(xorshift.New(42)) }},
-		{"MultiplyShift", func() uhash.Uhash { return multiplyshift.New2Uni(xorshift.New(42)) }},
+		{"CarterWegman", func() uhash.Uhash { return carterwegman.New2UniP2(mwc.New(42)) }},
+		{"MultiplyShift", func() uhash.Uhash { return carterwegman.New2UniP2(mwc.New(42)) }},
 	}
 
 	granularities := []uint8{1, 2}

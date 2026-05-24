@@ -21,8 +21,8 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 // getUnexportedField retrieves the value of an unexported field on a reflect.Value
@@ -134,13 +134,13 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 			mg := misragries.New(k)
 			lc, _ := lossycounting.New(epsilon)
 
-			hashCM := multiplyshift.New2Uni(xorshift.New(42))
+			hashCM := carterwegman.New2UniP2(mwc.New(42))
 			cmh, _ := sketchtopk.NewCountMinHeap(k, hashCM, 2.0, epsilon, delta)
 
-			hashCMD := multiplyshift.New2Uni(xorshift.New(42))
+			hashCMD := carterwegman.New2UniP2(mwc.New(42))
 			cmdh, _ := sketchtopk.NewCountMedianHeap(k, hashCMD, 3.0, epsilon, delta)
 
-			hashGT := multiplyshift.New2Uni(xorshift.New(1337))
+			hashGT := carterwegman.New2UniP2(mwc.New(1337))
 			gt, _ := grouptesting.New(hashGT, phi, epsilon, delta)
 
 			trackers := []struct {

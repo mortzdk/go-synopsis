@@ -52,13 +52,13 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
-	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func main() {
 	// Configure hashing and sketches
-	hash := multiplyshift.New2Uni(xorshift.New(42))
+	hash := carterwegman.New2UniP2(mwc.New(42))
 	sketchFactory := countmin.New
 	fifoFactory := queue.NewFIFO
 
