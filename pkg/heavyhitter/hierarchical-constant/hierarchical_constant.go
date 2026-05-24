@@ -7,6 +7,7 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -95,9 +96,24 @@ func New(
 		threshold:   phi - epsilon,
 	}
 
+	// Theorem 10 (Hovmand & Nygaard, 2016):
+	// Detect if we are using a Count-Median sketch and scale epsilon to sqrt(eps)
+	// to achieve an L1 guarantee with O(1/eps) width.
+	initEps := epsilon
+	s0 := sketchFactory()
+	if _, ok := s0.(*countmedian.Sketch); ok {
+		initEps = math.Sqrt(epsilon)
+	}
+
 	for i := uint8(0); i < logm-levels; i++ {
-		s := sketchFactory()
-		if err := s.Init(hash, base, epsilon, delta); err != nil {
+		var s sketch.Sketch
+		if i == 0 {
+			s = s0
+		} else {
+			s = sketchFactory()
+		}
+
+		if err := s.Init(hash, base, initEps, delta); err != nil {
 			return nil, err
 		}
 		h.tree[i] = s
@@ -106,7 +122,7 @@ func New(
 	// Pilot sketch initialization for error bounds
 	s := sketchFactory()
 	deltaVerification := (delta * delta * phi) / (4.0 * float64(branching*branching))
-	if err := s.Init(hash, base, epsilon, deltaVerification); err != nil {
+	if err := s.Init(hash, base, initEps, deltaVerification); err != nil {
 		return nil, err
 	}
 
