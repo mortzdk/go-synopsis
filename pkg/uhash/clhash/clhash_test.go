@@ -93,50 +93,10 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
-func benchmarkGen(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		m uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	for b.Loop() {
-		hash.Gen()
-	}
 }
 
-func benchmarkHash(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		data []byte
-		m    uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data = hash.Gen()
-	for b.Loop() {
-		hash.Hash(data, rand.Int63())
-	}
 }
 
-func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		data []byte
-		m    uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data = hash.Gen()
-	for b.Loop() {
-		hash.Sign(data, rand.Int63())
-	}
 }
 
 func TestCLHASHUniversal(t *testing.T) {
@@ -163,14 +123,5 @@ func TestCLHASHSign(t *testing.T) {
 	testSign(t, New(xorshift.New(42)), 128, "CLHASH")
 }
 
-func BenchmarkCLHASHGen(b *testing.B) {
-	benchmarkGen(b, New(xorshift.New(42)), 128)
-}
 
-func BenchmarkCLHASHHash(b *testing.B) {
-	benchmarkHash(b, New(xorshift.New(42)), 128)
-}
 
-func BenchmarkCLHASHSign(b *testing.B) {
-	benchmarkSign(b, New(xorshift.New(42)), 128)
-}

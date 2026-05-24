@@ -14,6 +14,7 @@ yet but are planned for future work.
 * [ ] In the "Cash Register Heavy Hitter Performance Details" we should have a column stating whether the algorithm is a cash register model algorithm or turnstile model algorithm.
 * [x] Implement comprehensive theoretical bound verification suite for sketches ($L_1$, $L_2$, Theorem 10)
 * [x] Optimize solitaire sampling package (up to 2.4x throughput gain)
+* [x] Consolidate and unify universal hash benchmarks
 * [x] Implement 64-bit MWC and optimized float generation in `urand`
 
 * [/] Consolidate all Heavy Hitter Benchmarks into main package with Query Benchmarks
@@ -315,6 +316,7 @@ We have completed a project-wide optimization and verification phase, focusing o
 2. **Industrial-Grade RNGs**: Refactored MWC to a 64-bit implementation and standardized float generation using 53-bit mantissa shifts. Verified all RNGs for statistical quality with 100% test coverage.
 3. **Theoretical Sketch Verification**: Implemented a comprehensive verification suite for `Count-Min` and `Count-Median` sketches. Formally verified $L_1$ and $L_2$ error guarantees, including Theorem 10 scaling for unbiased $L_1$ estimation.
 4. **Safe Bit-Shift Hashing**: Implemented an auto-detecting bit-shift architecture for universal hashing (`Carter-Wegman`, `Multiply-Shift`, `CLHASH`). This provides hardware-level speed for power-of-two widths while remaining 100% safe for arbitrary theoretical widths.
+5. **Unified Hashing Benchmarks**: Consolidated all universal hash benchmarks into a single comparative suite in `pkg/uhash/uhash_benchmark_test.go`, ensuring fair side-by-side performance analysis.
 5. **Reservoir Sampling Implementation**: Added a new `reservoir` package with Waterman's Algorithm R and Li's Algorithm L for efficient streaming sampling.
 6. **Full-Spectrum Performance Analysis**: Created comparative benchmarks for sketches across Uniform, Skewed, and Sparse distributions, providing definitive accuracy/speed trade-offs.
 7. **Automated Visualization**: Integrated `benchviz` into the `Makefile` via `make report`, enabling automated live benchmarking and interactive HTML dashboard generation with consistent `pkg/` scoping.

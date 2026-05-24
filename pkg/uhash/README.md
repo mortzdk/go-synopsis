@@ -63,3 +63,18 @@ Synopsis features 7 distinct universal hashing engines. All constructors follow 
 5. **[Poly1305](poly1305/README.md)**: Universal hash adapted from Bernstein's MAC.
 6. **[Tabulation Hashing](tabulation/README.md)**: 3-independent lookup-table hashing.
 7. **[Zobrist Hashing](zobrist/README.md)**: Cache-friendly lookup-table hashing.
+
+## Benchmarking & Comparison
+
+The `uhash` package includes a unified benchmarking suite that allows for direct comparison across all universal hash implementations. This suite measures performance for three primary operations:
+- **`Gen`**: Time to generate new random parameters (seed/data) for the hash function.
+- **`Hash`**: Throughput of the mapping from universe $[2^{63}]$ to $[0, bins)$.
+- **`Sign`**: Throughput of the mapping from universe $[2^{63}]$ to $\{-1, 1\}$.
+
+To run the comparative benchmarks:
+```bash
+go test -bench . ./pkg/uhash/...
+```
+
+The unified suite ensures that all implementations are tested under identical conditions (1024 bins, identical input sequences) to provide definitive performance metrics for selecting the optimal hash function for your specific streaming data structure.
+

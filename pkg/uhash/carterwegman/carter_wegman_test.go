@@ -160,50 +160,10 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
-func benchmarkGen(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		m uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	for b.Loop() {
-		hash.Gen()
-	}
 }
 
-func benchmarkHash(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		data []byte
-		m    uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data = hash.Gen()
-	for b.Loop() {
-		hash.Hash(data, rand.Int63())
-	}
 }
 
-func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		data []byte
-		m    uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data = hash.Gen()
-	for b.Loop() {
-		hash.Sign(data, rand.Int63())
-	}
 }
 
 func TestCarterWegmanUniversal(t *testing.T) {
@@ -299,50 +259,14 @@ func TestCarterWegmanSeedAndReset(t *testing.T) {
 	h4.Reset()
 }
 
-func BenchmarkCarterWegman1UniGen(b *testing.B) {
-	benchmarkGen(b, New1Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman1UniP2Gen(b *testing.B) {
-	benchmarkGen(b, New1UniP2(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniGen(b *testing.B) {
-	benchmarkGen(b, New2Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniP2Gen(b *testing.B) {
-	benchmarkGen(b, New2UniP2(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman1UniHash(b *testing.B) {
-	benchmarkHash(b, New1Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman1UniP2Hash(b *testing.B) {
-	benchmarkHash(b, New1UniP2(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniHash(b *testing.B) {
-	benchmarkHash(b, New2Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniP2Hash(b *testing.B) {
-	benchmarkHash(b, New2UniP2(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman1UniSign(b *testing.B) {
-	benchmarkSign(b, New1Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman1UniP2Sign(b *testing.B) {
-	benchmarkSign(b, New1UniP2(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniSign(b *testing.B) {
-	benchmarkSign(b, New2Uni(xorshift.New(42)), 128)
-}
 
-func BenchmarkCarterWegman2UniP2Sign(b *testing.B) {
-	benchmarkSign(b, New2UniP2(xorshift.New(42)), 128)
-}

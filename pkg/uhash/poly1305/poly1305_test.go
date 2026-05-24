@@ -97,58 +97,11 @@ func TestPoly1305(t *testing.T) {
 	testSign(t, h, 128, "Poly1305")
 }
 
-func benchmarkGen(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		m uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	for b.Loop() {
-		hash.Gen()
-	}
 }
 
-func benchmarkHash(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		m uint8 = uhash.Uint64ToM(w)
-	)
-
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data := hash.Gen()
-	for b.Loop() {
-		hash.Hash(data, rand.Int63())
-	}
 }
 
-func benchmarkSign(b *testing.B, hash uhash.Uhash, w int64) {
-	var (
-		data []byte
-		m    uint8 = uhash.Uint64ToM(w)
-	)
-
-	// Config hash function
-	hash.SetBins(w)
-	hash.SetM(m)
-
-	data = hash.Gen()
-	for b.Loop() {
-		hash.Sign(data, rand.Int63())
-	}
 }
 
-func BenchmarkPoly1305Gen(b *testing.B) {
-	benchmarkGen(b, New(xorshift.New(42)), 128)
-}
 
-func BenchmarkPoly1305Hash(b *testing.B) {
-	benchmarkHash(b, New(xorshift.New(42)), 128)
-}
 
-func BenchmarkPoly1305Sign(b *testing.B) {
-	benchmarkSign(b, New(xorshift.New(42)), 128)
-}
