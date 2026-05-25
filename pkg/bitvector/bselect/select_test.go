@@ -9,6 +9,7 @@ package bselect_test
 
 import (
 	"math/rand"
+	"strconv"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect"
@@ -99,7 +100,8 @@ func BenchmarkSelectImplementations(b *testing.B) {
 	}
 
 	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
+		space := impl.s.Space()
+		b.Run(impl.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				target := uint64(i%len(ones)) + 1

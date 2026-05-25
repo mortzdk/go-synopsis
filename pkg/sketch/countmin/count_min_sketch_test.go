@@ -8,12 +8,10 @@
 package countmin
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
@@ -457,42 +455,7 @@ func testCountMinSketchError(t *testing.T, h uhash.Uhash, b float64, epsilon flo
 	}
 }
 
-var sketches map[string]sketch.Sketch = make(map[string]sketch.Sketch)
 
-func benchmarkCountMinSketchUpdate(b *testing.B, h uhash.Uhash, base float64, epsilon float64, delta float64, name string) {
-	cms := New()
-
-	cms.Init(h, base, epsilon, delta)
-
-	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			cms.Update(int64(i), int64(i))
-		}
-	})
-
-	sketches[name] = cms
-}
-
-func benchmarkCountMinSketchUpdateFixed(b *testing.B, h uhash.Uhash, base float64, width int64, depth int64, name string) {
-	cms := New()
-
-	cms.InitFixed(h, base, width, depth)
-
-	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			cms.Update(int64(i), int64(i))
-		}
-	})
-
-	sketches[name] = cms
-}
-
-func benchmarkCountMinSketchQuery(b *testing.B, name string) {
-	var val int64
-	for i := 0; b.Loop(); i++ {
-		val += sketches[name].Point(int64(i))
-	}
-}
 
 func TestCountMinSketchDepth(t *testing.T) {
 	cms := New()

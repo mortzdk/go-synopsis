@@ -15,6 +15,7 @@ package carterwegman
 import (
 	"encoding/binary"
 	"math/bits"
+	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -347,4 +348,20 @@ func (v *cw1unip2) SetM(m uint8) {
 
 func (v *cw2unip2) SetM(m uint8) {
 	v.m = m
+}
+
+func (v *cw1uni) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
+}
+
+func (v *cw2unip2) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
+}
+
+func (v *cw1unip2) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
+}
+
+func (v *cw2uni) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
 }

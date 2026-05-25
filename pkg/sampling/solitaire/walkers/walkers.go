@@ -104,5 +104,5 @@ func (w *Walkers) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (w *Walkers) Space() uint64 {
-	return uint64(unsafe.Sizeof(*w)) + uint64(len(w.alias))*8 + uint64(len(w.cutoff))*8
+	return uint64(unsafe.Sizeof(*w)) + uint64(cap(w.alias))*8 + uint64(cap(w.cutoff))*8
 }

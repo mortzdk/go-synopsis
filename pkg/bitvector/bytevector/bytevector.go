@@ -424,5 +424,5 @@ func (b *Bytevector) Reset() {
 
 // Space returns the memory usage of the data structure in bytes.
 func (b *Bytevector) Space() uint64 {
-	return uint64(unsafe.Sizeof(*b)) + uint64(len(b.data))
+	return uint64(unsafe.Sizeof(*b)) + uint64(cap(b.data))
 }

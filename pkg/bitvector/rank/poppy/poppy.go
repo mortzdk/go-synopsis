@@ -10,6 +10,8 @@ package poppy
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+
+	"unsafe"
 )
 
 const (
@@ -81,5 +83,5 @@ func (p *Poppy) Rank(i uint64) uint64 {
 
 // Space returns the memory usage of the structure in bytes.
 func (p *Poppy) Space() uint64 {
-	return uint64(len(p.data)) * 8
+	return uint64(cap(p.data))*8 + uint64(unsafe.Sizeof(*p))
 }

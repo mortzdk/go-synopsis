@@ -9,6 +9,7 @@ package rank_test
 
 import (
 	"math/rand"
+	"strconv"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
@@ -93,7 +94,8 @@ func BenchmarkRank(b *testing.B) {
 	}
 
 	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
+		space := impl.r.Space()
+		b.Run(impl.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				// Random query

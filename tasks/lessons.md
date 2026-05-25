@@ -163,3 +163,26 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 33. Theorem 10: Accurate L1 Estimation with Shrunk Count-Median Sketches
 - **Insight**: Count-Median sketches provide L2 guarantees, which are stronger but require O(1/eps^2) space.
 - **Lesson**: Per Theorem 10, we can obtain unbiased L1 estimates with O(1/eps) space by scaling the initialization parameter to sqrt(eps). This provides a bridge between the raw speed of Count-Min and the superior unbiased accuracy of Count-Median.
+
+### 34. Comprehensive Benchmark Log Auditing under Sweep Updates
+- **Insight**: When updating visualizer dashboards or reporting tools after new benchmark suites are added, never assume changes are restricted to a single class (like heavy hitters). A broader sweep often introduces parallel changes across multiple packages.
+- **Rule**: Always perform a complete, systematic audit of the raw benchmark logs (`benchmarks_raw.log` or similar) to verify every unique test prefix/scope against the parsing rules. In this instance, new solitaire sampling workload distribution sweeps (`LargeDistributions`) were also introduced, which would have been silently ignored and categorized as "Other" had we not audited all log prefixes.
+
+### 35. Semantic Distinction between Deterministic and Approximate Trackers
+- **Insight**: Classifying all non-hierarchical/flat trackers under a single "Deterministic Tracker" banner creates confusion when sketch-based structures (like Count-Min Heap and Count-Median Heap) are introduced. These structures are flat in their update interface but rely on probabilistic sketches with non-zero error bounds ($\epsilon$, $\delta$), making them conceptually "Approximate" rather than "Deterministic".
+- **Lesson**: Rename generalized groups to "Approximate Range Trackers" to cover both hierarchical range trees (Standard HHH, Constant-Space HHH) and flat sketch-based heaps. Reserve the "Deterministic Tracker" label strictly for exact tracking structures (Space Saving, Misra-Gries). This aligns the dashboard labels with their true mathematical characteristics.
+
+### 36. Multi-Axis Performance Visualization Symmetry
+- **Insight**: In high-performance algorithm libraries, focusing visualizations solely on running time (latency) or throughput ignores the critical trade-offs analyzed in academic literature. To bridge empirical results with theoretical complexity, every section must compare:
+  1. **Amount of CPU operations** (represented by QPS/Throughput as an operational rate).
+  2. **Running times** (represented by latency in ns/op).
+  3. **Memory usage** (represented by data structure Space footprint or heap allocations in Bytes/op).
+- **Lesson**: Standardize all visual dashboard sections on a responsive `three-split` layout (Three-axis columns) showing throughput, latency, and memory footprint side-by-side. For probabilistic data structures like sketches, compute their exact mathematical space footprint (e.g. $w \times d \times 8$ bytes) directly in JavaScript when raw logs only report operation-level allocations, keeping the empirical analysis fully aligned with theoretical expectations.
+
+### Lesson 37: Rebuilding Visual Dashboard Output After Template Edits
+- **Context**: When updating generator-based visualization templates (like the HTML/JS embedded in `cmd/benchviz/main.go`), the user's generated output (`benchmark_report.html`) becomes stale and out-of-sync with the visualizer source unless regenerated.
+- **Lesson**: Always execute the rebuild/generation command (e.g. `go run cmd/benchviz/main.go -file benchmarks_raw.log -out benchmark_report.html` or the equivalent target in `Makefile`) immediately after modifying templates. Verify that the generated output contains all new DOM elements and script integrations by checking grep results or inspect tools before considering the task done.
+
+
+
+

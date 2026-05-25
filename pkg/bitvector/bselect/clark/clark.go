@@ -165,7 +165,7 @@ func (c *Clark) Select(j uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the select structure.
 func (c *Clark) Space() uint64 {
-	return uint64(len(c.l1))*8 + c.isSparse.Space() + uint64(len(c.sparse))*8 +
-		uint64(len(c.dense))*2 + uint64(len(c.sparseIdx))*4 + uint64(len(c.denseIdx))*4 +
+	return uint64(cap(c.l1))*8 + c.isSparse.Space() + uint64(cap(c.sparse))*8 +
+		uint64(cap(c.dense))*2 + uint64(cap(c.sparseIdx))*4 + uint64(cap(c.denseIdx))*4 +
 		uint64(unsafe.Sizeof(*c))
 }

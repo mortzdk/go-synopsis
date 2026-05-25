@@ -83,5 +83,5 @@ func (v *Venkatraman) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (v *Venkatraman) Space() uint64 {
-	return uint64(len(v.perm))*8 + uint64(len(v.probs))*8
+	return uint64(cap(v.perm))*8 + uint64(cap(v.probs))*8
 }

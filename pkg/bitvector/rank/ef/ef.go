@@ -14,6 +14,8 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/clark"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
+
+	"unsafe"
 )
 
 // EF (Elias-Fano) is a succinct data structure for representing monotone sequences.
@@ -164,5 +166,9 @@ func (e *EF) Space() uint64 {
 	if e.m == 0 {
 		return 0
 	}
-	return e.upper.Space() + e.lower.Space() + e.upperSelect.Space()
+	return uint64(unsafe.Sizeof(*e)) +
+		e.upper.Space() +
+		e.lower.Space() +
+		e.upperSelect.Space() +
+		e.upperZeroSelect.Space()
 }

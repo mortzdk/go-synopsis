@@ -151,7 +151,8 @@ func (r *RRR) Rank(i uint64) uint64 {
 // Space returns the memory usage of the RRR index in bytes.
 func (r *RRR) Space() uint64 {
 	return uint64(unsafe.Sizeof(*r)) +
-		uint64(len(r.classes)) +
-		uint64(len(r.offsets))*2 +
-		uint64(len(r.sb))*8
+		uint64(cap(r.classes)) +
+		uint64(cap(r.offsets))*2 +
+		uint64(cap(r.sb))*8 +
+		uint64(16*16)*8 //binom
 }

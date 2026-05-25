@@ -8,6 +8,7 @@
 package solitaire_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire"
@@ -51,7 +52,8 @@ func BenchmarkLargeDistributions(b *testing.B) {
 
 		for _, s := range samplers {
 			sampler := s.factory()
-			b.Run(dist+"/"+s.name, func(b *testing.B) {
+			space := sampler.Space()
+			b.Run(dist+"/"+s.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					_ = sampler.Draw()
@@ -87,7 +89,8 @@ func BenchmarkSamplers(b *testing.B) {
 
 	for _, s := range samplers {
 		sampler := s.factory()
-		b.Run(s.name, func(b *testing.B) {
+		space := sampler.Space()
+		b.Run(s.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				_ = sampler.Draw()

@@ -88,5 +88,5 @@ func (s *Systematic) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *Systematic) Space() uint64 {
-	return uint64(len(s.a)) * 8
+	return uint64(cap(s.a)) * 8
 }

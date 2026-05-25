@@ -82,5 +82,5 @@ func (b *Binary) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (b *Binary) Space() uint64 {
-	return uint64(unsafe.Sizeof(*b)) + uint64(len(b.tree))*8
+	return uint64(unsafe.Sizeof(*b)) + uint64(cap(b.tree))*8
 }

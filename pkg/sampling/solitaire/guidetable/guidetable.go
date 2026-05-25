@@ -87,5 +87,5 @@ func (g *GuideTable) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (g *GuideTable) Space() uint64 {
-	return uint64(unsafe.Sizeof(*g)) + uint64(len(g.cdf))*8 + uint64(len(g.guide))*8
+	return uint64(unsafe.Sizeof(*g)) + uint64(cap(g.cdf))*8 + uint64(cap(g.guide))*8
 }

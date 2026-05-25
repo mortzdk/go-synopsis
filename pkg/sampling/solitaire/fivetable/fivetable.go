@@ -140,5 +140,5 @@ func (ft *FiveTable) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (ft *FiveTable) Space() uint64 {
-	return uint64(unsafe.Sizeof(*ft)) + uint64(len(ft.aa)+len(ft.bb)+len(ft.cc)+len(ft.dd)+len(ft.ee))*8
+	return uint64(unsafe.Sizeof(*ft)) + uint64(cap(ft.aa)+cap(ft.bb)+cap(ft.cc)+cap(ft.dd)+cap(ft.ee))*8
 }

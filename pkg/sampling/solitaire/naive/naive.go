@@ -61,5 +61,5 @@ func (n *Naive) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (n *Naive) Space() uint64 {
-	return uint64(unsafe.Sizeof(*n)) + uint64(len(n.probs))*8
+	return uint64(unsafe.Sizeof(*n)) + uint64(cap(n.probs))*8
 }

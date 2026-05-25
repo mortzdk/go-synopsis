@@ -12,8 +12,9 @@
 package uhash
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"math/bits"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
 // Uhash is the common interface implemented by all c-universal hash functions
@@ -48,6 +49,9 @@ type Uhash interface {
 	// Sets the value M which is the number of bits used to represent the
 	// number of bins
 	SetM(uint8)
+
+	// The space used by the hash function
+	Space() uint64
 }
 
 // Uint64ToM extracts the amount of bits needed to represent the w. This is

@@ -147,5 +147,8 @@ func (c *Classic) Rank(i uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the rank structure.
 func (c *Classic) Space() uint64 {
-	return uint64(unsafe.Sizeof(*c)) + uint64(len(c.rs))*8 + uint64(len(c.rb))*2 + uint64(len(c.rp))
+	return uint64(unsafe.Sizeof(*c)) +
+		uint64(cap(c.rs))*8 +
+		uint64(cap(c.rb))*2 +
+		uint64(cap(c.rp))
 }

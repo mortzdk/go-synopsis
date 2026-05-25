@@ -8,12 +8,10 @@
 package countmedian
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/clhash"
@@ -492,48 +490,7 @@ func testCountMedianSketchError(t *testing.T, h uhash.Uhash, k float64, epsilon 
 	}
 }
 
-var sketches map[string]sketch.Sketch = make(map[string]sketch.Sketch)
 
-func benchmarkCountMedianSketchUpdate(b *testing.B, h uhash.Uhash, k float64, epsilon float64, delta float64, name string) {
-	cms := New()
-
-	err := cms.Init(h, k, epsilon, delta)
-	if err != nil {
-		return
-	}
-
-	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			cms.Update(int64(i), int64(i))
-		}
-	})
-
-	sketches[name] = cms
-}
-
-func benchmarkCountMedianSketchUpdateFixed(b *testing.B, h uhash.Uhash, k float64, width int64, depth int64, name string) {
-	cms := New()
-
-	err := cms.InitFixed(h, k, width, depth)
-	if err != nil {
-		return
-	}
-
-	b.Run(fmt.Sprintf("space_%d", cms.Space()), func(b *testing.B) {
-		for i := 0; b.Loop(); i++ {
-			cms.Update(int64(i), int64(i))
-		}
-	})
-
-	sketches[name] = cms
-}
-
-func benchmarkCountMedianSketchQuery(b *testing.B, name string) {
-	var val int64
-	for i := 0; i < b.N; i++ {
-		val += sketches[name].Point(int64(i))
-	}
-}
 
 func TestCountMedianSketchDepth(t *testing.T) {
 	cms := New()
@@ -831,3 +788,4 @@ func (m *MockUhash) Seed(uint64)              {}
 func (m *MockUhash) Hash([]byte, int64) int64 { return 0 }
 func (m *MockUhash) Sign([]byte, int64) int8  { return 1 }
 func (m *MockUhash) Reset()                   {}
+func (m *MockUhash) Space() uint64            { return 0 }

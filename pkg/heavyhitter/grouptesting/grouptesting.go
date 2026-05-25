@@ -233,6 +233,9 @@ func (gt *GroupTesting) Space() uint64 {
 	// HashData configuration slice
 	space += uint64(cap(gt.hashData))
 
+	// Size of hash function internal allocations
+	space += gt.hash.Space()
+
 	return space
 }
 

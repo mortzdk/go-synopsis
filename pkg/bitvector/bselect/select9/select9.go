@@ -137,5 +137,5 @@ func (s *Select9) Select(j uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the select structure.
 func (s *Select9) Space() uint64 {
-	return uint64(unsafe.Sizeof(*s)) + uint64(len(s.pos))*8
+	return uint64(unsafe.Sizeof(*s)) + uint64(cap(s.pos))*8
 }

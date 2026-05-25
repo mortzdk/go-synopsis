@@ -282,5 +282,8 @@ func (cms *Sketch) Space() uint64 {
 	// Size of hash data
 	space += uint64(cap(cms.hashData))
 
+	// Size of hash function internal allocations
+	space += cms.hash.Space()
+
 	return space
 }

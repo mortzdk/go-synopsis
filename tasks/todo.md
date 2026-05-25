@@ -10,18 +10,42 @@ yet but are planned for future work.
 
 ## To Do
 
-* [ ] Rename "Hierarchical Range Tracker" to "Approximate Range Tracker". Count-Min Heap and Count-Median Heap should probably be considered as "Approximate Range Trackers".
-* [ ] In the "Cash Register Heavy Hitter Performance Details" we should have a column stating whether the algorithm is a cash register model algorithm or turnstile model algorithm.
+* [x] Measure and Visualize Generalized Data Structure Memory Footprints (Space())
+  - [x] Create implementation plan and obtain approval
+  - [x] Update `solitaire_benchmark_test.go` to append `/space_` containing exact `Space()` value to solitaire sub-benchmarks
+  - [x] Update `rank_test.go` and `select_test.go` to append `/space_` containing exact `Space()` value to bitvector sub-benchmarks
+  - [x] Parse `space` parameter in metadata parsing for `Samplers`, `LargeDistributions`, and `Bitvector` in `cmd/benchviz/main.go`
+  - [x] Update `renderSamplingView` JS in `cmd/benchviz/main.go` to parse and render persistent `space` footprint instead of heap `bytes_op`
+  - [x] Update `renderBitvectorView` JS in `cmd/benchviz/main.go` to parse and render persistent `space` footprint instead of heap `bytes_op`
+  - [x] Run new solitaire and bitvector benchmarks and update `benchmarks_raw.log`
+  - [x] Regenerate visualizer dashboard and verify correct rendering of three-split memory footprint comparisons
+* [x] Rename "Hierarchical Range Tracker" to "Approximate Range Tracker". Count-Min Heap and Count-Median Heap should probably be considered as "Approximate Range Trackers".
+* [x] In the "Cash Register Heavy Hitter Performance Details" we should have a column stating whether the algorithm is a cash register model algorithm or turnstile model algorithm.
 * [x] Implement comprehensive theoretical bound verification suite for sketches ($L_1$, $L_2$, Theorem 10)
 * [x] Optimize solitaire sampling package (up to 2.4x throughput gain)
 * [x] Consolidate and unify universal hash benchmarks
 * [x] Implement 64-bit MWC and optimized float generation in `urand`
 
-* [/] Consolidate all Heavy Hitter Benchmarks into main package with Query Benchmarks
-  - [/] Implement `BenchmarkComparableHH_Query` for all 13 implementations reporting Space()
-  - [/] Implement `BenchmarkTurnstileHH` programmatic sweeps using settled Multiply-Shift 2-Universal hashing, comparing Standard HHH, Constant HHH, and Group Testing
-  - [ ] Delete all redundant benchmarks from subpackages (`sketchtopk`, `grouptesting`, `hierarchical`, `hierarchical-constant`)
-  - [ ] Validate compilation and benchmark execution
+* [x] Consolidate all Heavy Hitter Benchmarks into main package with Query Benchmarks
+  - [x] Implement `BenchmarkComparableHH_Query` for all 13 implementations reporting Space()
+  - [x] Implement `BenchmarkTurnstileHH` programmatic sweeps using settled Multiply-Shift 2-Universal hashing, comparing Standard HHH, Constant HHH, and Group Testing
+  - [x] Delete all redundant benchmarks from subpackages (`sketchtopk`, `grouptesting`, `hierarchical`, `hierarchical-constant`)
+  - [x] Validate compilation and benchmark execution
+
+* [x] Adjust `benchviz` to support all newly added benchmarks
+  - [x] Create implementation plan and obtain approval
+  - [x] Parse `LargeDistributions` solitaire sampling benchmarks and default standard samplers distribution
+  - [x] Add target workload distribution selector dropdown in Discrete Distribution Sampling tab
+  - [x] Filter and dynamically redraw solitaire draw throughput, latency charts, and tables based on selected distribution
+  - [x] Add `GroupTesting` and split CM/CD Standard & Constant HHH to algorithmsList in `cmd/benchviz/main.go`
+  - [x] Support adapted flat integer trackers (three datasets in charts: String, Flat Integer, Turnstile/Hierarchical Integer)
+  - [x] Add Stream Model column (Cash Register vs Turnstile) to Cash Register Heavy Hitter Details table
+  - [x] List all Update and Query combinations separately in the details table
+  - [x] Configure logarithmic scale and power-of-10 formatting for memory footprint chart
+  - [x] Integrate comprehensive three-axis visual comparisons (Throughput, Latency, and Memory Footprint) across all 7 functional dashboard views
+  - [x] Implement mathematical dynamic sketch space calculations in JavaScript for Count-Min and Count-Median sketches
+  - [x] Resolve naming and label inconsistencies in Collections and Bitvector throughput/latency charts
+  - [x] Run `benchviz` on the benchmark logs and verify the generated dashboard
 
 
 ## Completed tasks 
@@ -332,6 +356,18 @@ We successfully refactored the randomness and sampling layer of the Synopsis lib
 4. **Large-Scale Sampling Verification**: Verified the correctness of all nine discrete sampling algorithms against 1M-iteration test runs with 10,000 weights across diverse distribution shapes (Uniform, Zipf, Skewed, Sparse).
 5. **API Standardization**: Cleaned up the public API by removing redundant implementation names from constructors (e.g., `xorshift.New` instead of `xorshift.NewXorshift`), aligning with Go's idiomatic package-based naming.
 6. **Performance maintained**: Confirmed that `FiveTable` and `Walkers` remain the fastest exact samplers, while `Xorshift` provides a ~2x speedup over `math/rand` for bitwise operations.
+
+## Review (May 24, 2026 - benchviz Visualizer Adjustments)
+
+We successfully updated the `benchviz` visualizer dashboard to completely support and present all newly added benchmarks, ensuring full-spectrum correctness and professional, high-fidelity visual representations.
+
+### Key Outcomes
+1. **Solitaire Sampling Distribution sweeps**: Added full metadata parsing for `LargeDistributions` solitaire samplers (under various large-scale workloads like `uniform`, `skewed`, `zipf`, and `sparse` distributions). Enabled a premium selector dropdown on the Discrete Distribution Sampling tab to dynamically filter and redraw all solitaire throughput, latency charts, and registries.
+2. **Comparable Heavy Hitter Integration**: Fully integrated the `GroupTesting` turnstile tracker and split `CM`/`CD` (Count-Min/Count-Median) Standard and Constant HHH range trackers.
+3. **Three-Axis Datasets in Comparable charts**: Upgraded the throughput (Update and Query) and memory footprint charts in the Heavy Hitters comparison dashboard to render three datasets simultaneously, cleanly contrasting standard string trackers, adapted flat integer trackers, and native turnstile/hierarchical integer trackers.
+4. **Stream Model Characterization**: Added a dedicated `Stream Model` column to the Cash Register Heavy Hitter Details table, using harmoniously colored badges (`pill-cyan` and `pill-indigo`) to distinguish **Cash Register** (additions-only) and **Turnstile** (additions and deletions) streaming models.
+5. **Logarithmic Space Scaling**: Configured the Memory Footprint chart to utilize a logarithmic y-axis with custom power-of-10 formatting. This preserves high-fidelity readable comparisons and prevents the extremely compact flat trackers (~24 B to ~15 KB) from disappearing next to the highly scaled hierarchical range trackers (up to ~2.5 GB).
+6. **Clean Test Compilation**: Cleaned up legacy unused benchmark helper declarations inside `pkg/sketch/countmin/count_min_sketch_test.go` and `pkg/sketch/countmedian/count_median_sketch_test.go` that triggered `staticcheck` unused variable/function failures.
 
 ## Review (May 21, 2026)
 ...

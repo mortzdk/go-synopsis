@@ -14,6 +14,7 @@ package clhash
 
 import (
 	"encoding/binary"
+	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -97,4 +98,8 @@ func (v *clh) SetBins(w int64) {
 
 func (v *clh) SetM(m uint8) {
 	v.m = m
+}
+
+func (v *clh) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
 }

@@ -108,5 +108,5 @@ func (p *Popcount) Rank(i uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the rank structure.
 func (p *Popcount) Space() uint64 {
-	return uint64(unsafe.Sizeof(*p)) + uint64(len(p.rs))*8 + uint64(len(p.rb))*2
+	return uint64(unsafe.Sizeof(*p)) + uint64(cap(p.rs))*8 + uint64(cap(p.rb))*2
 }

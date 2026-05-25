@@ -10,6 +10,8 @@ package naivepopcount
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+
+	"unsafe"
 )
 
 // NaivePopcount is a sequential scan implementation of Select.
@@ -59,5 +61,5 @@ func (np *NaivePopcount) Select(j uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the select structure.
 func (np *NaivePopcount) Space() uint64 {
-	return 0
+	return uint64(unsafe.Sizeof(*np))
 }

@@ -11,6 +11,8 @@ package binarysearch
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
+
+	"unsafe"
 )
 
 // BinarySearch is an O(log N) select implementation that uses a rank data structure.
@@ -73,5 +75,5 @@ func (bs *BinarySearch) Select(j uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the select structure (excluding the rank structure).
 func (bs *BinarySearch) Space() uint64 {
-	return 0
+	return uint64(unsafe.Sizeof(*bs))
 }

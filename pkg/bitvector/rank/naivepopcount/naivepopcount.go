@@ -10,6 +10,8 @@ package naivepopcount
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
+
+	"unsafe"
 )
 
 // NaivePopcount is a word-by-word sequential scan implementation of Rank.
@@ -33,5 +35,5 @@ func (np *NaivePopcount) Rank(i uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the rank structure.
 func (np *NaivePopcount) Space() uint64 {
-	return 0
+	return uint64(unsafe.Sizeof(*np))
 }

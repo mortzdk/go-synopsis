@@ -103,5 +103,5 @@ func (il *Interleaved) Rank(i uint64) uint64 {
 
 // Space returns the extra memory in bytes allocated by the rank structure.
 func (il *Interleaved) Space() uint64 {
-	return uint64(len(il.data))*8 + uint64(unsafe.Sizeof(*il))
+	return uint64(cap(il.data))*8 + uint64(unsafe.Sizeof(*il))
 }

@@ -14,6 +14,7 @@ package poly1305
 import (
 	"encoding/binary"
 	"math/bits"
+	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -107,4 +108,8 @@ func (v *poly) SetBins(w int64) {
 
 func (v *poly) SetM(m uint8) {
 	v.m = m
+}
+
+func (v *poly) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
 }

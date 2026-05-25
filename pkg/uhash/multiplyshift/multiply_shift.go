@@ -11,6 +11,7 @@ package multiplyshift
 
 import (
 	"encoding/binary"
+	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -179,4 +180,12 @@ func (v *ms1uni) SetM(m uint8) {
 // SetM sets the value M.
 func (v *ms2uni) SetM(m uint8) {
 	v.m = m
+}
+
+func (v *ms1uni) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
+}
+
+func (v *ms2uni) Space() uint64 {
+	return uint64(unsafe.Sizeof(*v))
 }
