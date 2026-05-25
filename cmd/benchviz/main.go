@@ -1373,21 +1373,20 @@ const htmlTemplate = `<!DOCTYPE html>
             <div class="card table-card animate-slide stagger-3">
                 <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
                     <div class="chart-title-area">
-                        <h3>Performance Leaderboard</h3>
-                        <p>Fastest universal algorithms ranked by throughput operations/sec</p>
+                        <h3>Best-in-Class by Package</h3>
+                        <p>Fastest algorithms per category alongside their memory footprint</p>
                     </div>
                 </div>
                 <div class="table-scroll">
                     <table>
                         <thead>
                             <tr>
-                                <th class="sort-active">Rank</th>
-                                <th>Benchmark Function</th>
                                 <th>Category</th>
-                                <th>Algorithm</th>
+                                <th>Benchmark Function</th>
+                                <th>Fastest Algorithm</th>
                                 <th class="text-right">Speed (ns/op)</th>
                                 <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th class="text-right">Space Footprint</th>
                             </tr>
                         </thead>
                         <tbody id="leaderboard-rows">
@@ -2649,22 +2648,50 @@ const htmlTemplate = `<!DOCTYPE html>
             const leaderboardBody = document.getElementById('leaderboard-rows');
             leaderboardBody.innerHTML = '';
             
-            // Sort all by QPS descending
-            const ranked = [...BENCHMARK_DATA].sort((a, b) => b.qps - a.qps).slice(0, 5);
-            ranked.forEach((r, idx) => {
+            // Best-in-Class by Package
+            const allCategories = ['Hash', 'Sketch', 'HeavyHitter', 'Median', 'Bitvector', 'Sampling', 'Randomness'];
+            const bestPerCat = [];
+            
+            allCategories.forEach(cat => {
+                const list = BENCHMARK_DATA.filter(r => r.category === cat);
+                if (list.length > 0) {
+                    const fastest = list.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, list[0]);
+                    bestPerCat.push(fastest);
+                }
+            });
+
+            bestPerCat.forEach((r) => {
                 const tr = document.createElement('tr');
                 const formattedQPS = r.qps >= 1e6 
                     ? (r.qps / 1e6).toFixed(2) + 'M' 
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
+                let spaceBytes = 0;
+                if (r.params && r.params.space) {
+                    spaceBytes = parseInt(r.params.space, 10);
+                } else if (r.bytes_op > 0) {
+                    spaceBytes = r.bytes_op;
+                }
+                
+                let formattedSpace = spaceBytes === 0 ? "0 B" : spaceBytes + " B";
+                if (spaceBytes >= 1024 * 1024 * 1024) {
+                    formattedSpace = (spaceBytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+                } else if (spaceBytes >= 1024 * 1024) {
+                    formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
+                } else if (spaceBytes >= 1024) {
+                    formattedSpace = (spaceBytes / 1024).toFixed(1) + " KB";
+                }
+
+                let displayCat = r.category;
+                if (r.category === 'Bitvector') displayCat = r.type;
+
                 tr.innerHTML = 
-                    '<td style="font-weight: bold; color: var(--accent-amber);">#' + (idx + 1) + '</td>' +
-                    '<td class="td-name">' + r.name + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + (r.category === 'Bitvector' ? r.type : r.category) + '</span></td>' +
-                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + displayCat + '</span></td>' +
+                    '<td class="td-name" style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="' + r.name + '">' + r.name + '</td>' +
+                    '<td class="td-mono" style="font-weight: bold; color: var(--accent-amber);">' + r.algorithm + '</td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>';
                 leaderboardBody.appendChild(tr);
             });
         }
