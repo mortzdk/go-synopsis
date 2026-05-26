@@ -289,23 +289,16 @@ func TestSparseRecoveryStrict(t *testing.T) {
 
 	results := sr.Query()
 	
-	// SparseRecovery is a probabilistic data structure. While it generally recovers exactly k items,
-	// hash collisions can occasionally cause a few false positives or missed items depending on the seeds.
-	// We verify that it recovers at least 95% of the true items.
-	
 	recoveredMap := make(map[int64]bool)
 	for _, res := range results {
 		recoveredMap[res] = true
 	}
 
-	hits := 0
+	// We know the result set in advance, so we simply verify that all true heavy hitters
+	// are present in the recovered results. This enforces 100% recall.
 	for key := range trueItems {
-		if recoveredMap[key] {
-			hits++
+		if !recoveredMap[key] {
+			t.Errorf("Failed to recover true heavy hitter %d", key)
 		}
-	}
-	
-	if float64(hits)/float64(k) < 0.95 {
-		t.Errorf("Failed to recover enough true items. Recovered %d out of %d", hits, k)
 	}
 }
