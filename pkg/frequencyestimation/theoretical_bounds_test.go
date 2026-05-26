@@ -1,20 +1,23 @@
-package sketch_test
+package frequencyestimation_test
 
 import (
 	"math"
 	"math/rand"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/sbf"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/wavingsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
 // Theorem 10 from Hovmand & Nygaard (2016):
-// Count-Median Sketch can provide L1 guarantees with a smaller size.
+// Count-Sketch can provide L1 guarantees with a smaller size.
 // To achieve |estimate - true| <= eps * L1, we scale parameters.
 
 func TestL1TheoreticalGuarantees(t *testing.T) {
@@ -27,37 +30,53 @@ func TestL1TheoreticalGuarantees(t *testing.T) {
 		runs     = 50
 	)
 
-	sketches := []struct {
+	estimators := []struct {
 		name    string
-		factory sketch.Factory
-		init    func(s sketch.Sketch, h uhash.Uhash)
+		factory func(h uhash.Uhash) frequencyestimation.Query
 	}{
 		{
-			name:    "CountMin",
-			factory: countmin.New,
-			init: func(s sketch.Sketch, h uhash.Uhash) {
-				s.Init(h, math.E, eps, delta)
+			name: "CountMin",
+			factory: func(h uhash.Uhash) frequencyestimation.Query {
+				s := countmin.New()
+				_ = s.Init(h, math.E, eps, delta)
+				return s
 			},
 		},
 		{
-			name:    "CountMedian (Theorem 10 L1)",
-			factory: countmedian.New,
-			init: func(s sketch.Sketch, h uhash.Uhash) {
-				// Per Theorem 10: Width = 1/eps (approx)
-				// The implementation uses w = 1/eps_param^2.
-				// To get w = 1/eps, we use eps_param = sqrt(eps).
-				s.Init(h, 3.0, math.Sqrt(eps), delta)
+			name: "CountSketch (Theorem 10 L1)",
+			factory: func(h uhash.Uhash) frequencyestimation.Query {
+				s := countsketch.New()
+				_ = s.Init(h, 3.0, math.Sqrt(eps), delta)
+				return s
+			},
+		},
+		{
+			name: "CountMedian (L1)",
+			factory: func(h uhash.Uhash) frequencyestimation.Query {
+				s := countmedian.New()
+				_ = s.Init(h, 2.0, eps, delta)
+				return s
+			},
+		},
+		{
+			name: "SBF (L1)",
+			factory: func(h uhash.Uhash) frequencyestimation.Query {
+				// Optimal SBF base-e Bloom Filter mapping
+				n := 1.0 / eps
+				m := int64(math.Ceil(-n * math.Log(delta)))
+				k := int64(math.Ceil(-math.Log(delta)))
+				s, _ := sbf.New(h, m, k)
+				return s
 			},
 		},
 	}
 
-	for _, tc := range sketches {
+	for _, tc := range estimators {
 		t.Run(tc.name, func(t *testing.T) {
 			failureCount := 0
 			for r := 0; r < runs; r++ {
 				h := carterwegman.New2Uni(xorshift.New(uint64(r)))
-				s := tc.factory()
-				tc.init(s, h)
+				s := tc.factory(h)
 
 				// Generate Zipfian stream
 				rng := rand.New(rand.NewSource(int64(r)))
@@ -108,12 +127,12 @@ func TestL2TheoreticalGuarantees(t *testing.T) {
 		runs     = 30
 	)
 
-	t.Run("CountMedian L2", func(t *testing.T) {
+	t.Run("CountSketch L2", func(t *testing.T) {
 		failureCount := 0
 		for r := 0; r < runs; r++ {
 			h := carterwegman.New2Uni(xorshift.New(uint64(r)))
-			s := countmedian.New()
-			s.Init(h, 3.0, eps, delta)
+			s := countsketch.New()
+			_ = s.Init(h, 3.0, eps, delta)
 
 			rng := rand.New(rand.NewSource(int64(r)))
 			trueFreqs := make([]int64, universe)
@@ -153,5 +172,53 @@ func TestL2TheoreticalGuarantees(t *testing.T) {
 			t.Errorf("L2 bound failure rate too high: %f", empiricalDelta)
 		}
 	})
-}
 
+	t.Run("WavingSketch L2", func(t *testing.T) {
+		failureCount := 0
+		for r := 0; r < runs; r++ {
+			h := carterwegman.New2Uni(xorshift.New(uint64(r)))
+
+			// WavingSketch L2 bounds: w = 3 / eps^2, d = 18 * ln(1/delta)
+			w := int64(math.Ceil(3.0*h.Universal()) / (eps * eps))
+			d := int64(math.Ceil(math.Log(1.0/delta) / ((1.0 / 6.0) - (1.0 / 9.0))))
+			s, _ := wavingsketch.New(h, w, d)
+
+			rng := rand.New(rand.NewSource(int64(r)))
+			trueFreqs := make([]int64, universe)
+			var l2Sq float64
+			for i := 0; i < stream; i++ {
+				// Use skewed but wider distribution to make L2 significantly different from L1
+				item := int64(rng.Intn(universe))
+				if rng.Float64() < 0.2 { // 20% are very heavy
+					item = int64(rng.Intn(10))
+				}
+				s.Update(item, 1)
+				trueFreqs[item]++
+			}
+
+			for _, f := range trueFreqs {
+				l2Sq += float64(f * f)
+			}
+			l2 := math.Sqrt(l2Sq)
+
+			bound := eps * l2
+			violations := 0
+			for i := int64(0); i < universe; i++ {
+				estimate := s.Point(i)
+				diff := math.Abs(float64(estimate - trueFreqs[i]))
+				if diff > bound {
+					violations++
+				}
+			}
+
+			if float64(violations)/float64(universe) > delta {
+				failureCount++
+			}
+		}
+
+		empiricalDelta := float64(failureCount) / float64(runs)
+		if empiricalDelta > 0.15 {
+			t.Errorf("L2 bound failure rate too high for WavingSketch: %f", empiricalDelta)
+		}
+	})
+}

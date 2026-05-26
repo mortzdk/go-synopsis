@@ -13,9 +13,10 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -30,14 +31,14 @@ type HeapNode struct {
 // SketchHeap implements the heavyhitter.HeavyHitter interface.
 type SketchHeap struct {
 	k       int
-	sketch  sketch.Sketch
+	sketch  frequencyestimation.Sketch
 	itemMap map[string]*HeapNode
 	heap    []*HeapNode
 	n       int64 // Sum of all stream update counts
 }
 
 // New creates a generic SketchHeap Top-K tracker with a pre-initialized Sketch.
-func New(k int, sk sketch.Sketch) *SketchHeap {
+func New(k int, sk frequencyestimation.Sketch) *SketchHeap {
 	if k <= 0 || sk == nil {
 		return nil
 	}
@@ -58,13 +59,24 @@ func NewCountMinHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta 
 	return New(k, cms), nil
 }
 
-// NewCountMedianHeap creates a new Count-Median Sketch + Heap Top-K heavy hitter tracker.
+// NewCountSketchHeap creates a new Count-Sketch + Heap Top-K heavy hitter tracker.
 // Per Theorem 10 (Hovmand & Nygaard, 2016), epsilon is internally scaled to sqrt(epsilon)
-// so that the Count-Median width matches Count-Min's O(1/ε) sizing, providing an
+// so that the Count-Sketch width matches Count-Min's O(1/ε) sizing, providing an
 // L1-norm guarantee at equivalent space.
-func NewCountMedianHeap(k int, h uhash.Uhash, factor float64, epsilon float64, delta float64) (*SketchHeap, error) {
-	cms := countmedian.New()
+func NewCountSketchHeap(k int, h uhash.Uhash, factor float64, epsilon float64, delta float64) (*SketchHeap, error) {
+	cms := countsketch.New()
 	if err := cms.Init(h, factor, math.Sqrt(epsilon), delta); err != nil {
+		return nil, err
+	}
+	return New(k, cms), nil
+}
+
+// NewCountMedianHeap creates a new Count-Median Sketch + Heap Top-K heavy hitter tracker.
+// Since Count-Median inherits from Count-Min, its width is natively O(1/ε), so it does
+// not need parameter scaling to achieve L1-norm guarantees at equivalent space.
+func NewCountMedianHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta float64) (*SketchHeap, error) {
+	cms := countmedian.New()
+	if err := cms.Init(h, base, epsilon, delta); err != nil {
 		return nil, err
 	}
 	return New(k, cms), nil

@@ -7,15 +7,15 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -44,7 +44,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 
 	sketches := []struct {
 		name    string
-		factory sketch.Factory
+		factory frequencyestimation.SketchFactory
 	}{
 		{"sketch_countmin", countmin.New},
 		{"sketch_countsketch", countsketch.New},
@@ -124,7 +124,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := gt.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							b.ResetTimer()
 							for i := 0; i < b.N; i++ {
 								gt.Update(zipfInts[i%streamSize]%universe, 1)
@@ -132,7 +132,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 							reportAccuracyTurnstile(b, gt, zipfInts, streamSize, setup.phi)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate gt for Query inside b.Run
 							gtPop, _ := grouptesting.New(carterwegman.New2UniP2(mwc.New(42)), setup.phi, setup.eps, setup.del)
 							for i := 0; i < streamSize; i++ {
@@ -155,7 +155,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := sr.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							b.ResetTimer()
 							for i := 0; i < b.N; i++ {
 								sr.Update(zipfInts[i%streamSize]%universe, 1)
@@ -163,7 +163,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 							reportAccuracyTurnstile(b, sr, zipfInts, streamSize, setup.phi)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate sr for Query inside b.Run
 							srPop, _ := sparserecovery.New(carterwegman.New2UniP2(mwc.New(42)), carterwegman.New2UniP2(mwc.New(1337)), k)
 							for i := 0; i < streamSize; i++ {

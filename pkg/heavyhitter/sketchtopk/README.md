@@ -37,10 +37,15 @@ Uses a Count-Min Sketch as the frequency estimator, providing native $L_1$-norm 
   with probability at least $1 - \delta$, where $N$ is the stream size.
 - **Recall**: Guarantees **100% recall** (no false negatives). Any item whose true frequency exceeds $(\phi + \epsilon) N$ will be tracked.
 
-### 2. Count-Median Sketch Heap (`NewCountMedianHeap`)
-Uses a Count-Median Sketch as the frequency estimator, which natively provides $L_2$-norm guarantees.
-- **Theorem 10 Scaling**: By setting the internal sketch approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$, the Count-Median sketch provides the same $L_1$-norm error guarantee as Count-Min while maintaining identical space bounds.
-- **Unbiased Estimation**: Unlike Count-Min (which only overestimates), Count-Median is unbiased, leading to higher precision (fewer false positives) in highly skewed or noisy streams.
+### 2. Count-Sketch Heap (`NewCountSketchHeap`)
+Uses a Count-Sketch as the frequency estimator, which natively provides $L_2$-norm guarantees.
+- **Theorem 10 Scaling**: By setting the internal sketch approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$, the Count-Sketch provides the same $L_1$-norm error guarantee as Count-Min while maintaining identical space bounds.
+- **Unbiased Estimation**: Unlike Count-Min (which only overestimates), Count-Sketch is unbiased, leading to higher precision (fewer false positives) in highly skewed or noisy streams.
+
+### 3. Count-Median Sketch Heap (`NewCountMedianHeap`)
+Uses a true Count-Median Sketch as the frequency estimator.
+- **Median Query Mechanics**: Shares the positive-only update structure of Count-Min but queries via median reduction.
+- **$L_1$ Guarantees**: Natively achieves the same $L_1$ error bounds as Count-Min at a width of $O(1/\epsilon)$, but offers superior robustness under noisy updates.
 
 ---
 

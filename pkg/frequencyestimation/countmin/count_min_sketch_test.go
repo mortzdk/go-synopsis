@@ -14,7 +14,6 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
-	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
 
@@ -563,71 +562,36 @@ func TestCountMinSketchEpsilonAndDelta(t *testing.T) {
 }
 
 func TestCountMinSketchReset(t *testing.T) {
-	testCountMinSketchReset(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchReset(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchReset(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchReset(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchReset(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchReset(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchVerySimple(t *testing.T) {
-	testCountMinSketchVerySimple(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchVerySimple(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchVerySimple(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchVerySimple(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchVerySimple(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchVerySimple(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchPoint(t *testing.T) {
-	testCountMinSketchPoint(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchPoint(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchPoint(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchPoint(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchPoint(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchPoint(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchAboveThreshold(t *testing.T) {
-	testCountMinSketchAboveThreshold(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchAboveThreshold(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchAboveThreshold(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchAboveThreshold(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchAboveThreshold(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchAboveThreshold(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchRangeSum(t *testing.T) {
-	testCountMinSketchRangeSum(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchRangeSum(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchRangeSum(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchRangeSum(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchRangeSum(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchRangeSum(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchPrecision(t *testing.T) {
-	testCountMinSketchPrecision(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchPrecision(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchPrecision(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchPrecision(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchPrecision(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchPrecision(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchError(t *testing.T) {
-	testCountMinSketchError(t, carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW1Uni")
-	testCountMinSketchError(t, carterwegman.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "CW2Uni")
-	testCountMinSketchError(t, carterwegman.New1UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW1UniP2")
 	testCountMinSketchError(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
-	testCountMinSketchError(t, multiplyshift.New1Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS1Uni")
-	testCountMinSketchError(t, multiplyshift.New2Uni(xorshift.New(42)), 2, 0.25, 0.2, "MS2Uni")
 }
 
 func TestCountMinSketchErrors(t *testing.T) {
 	cms := New().(*Sketch)
-	h := multiplyshift.New1Uni(xorshift.New(0))
+	h := carterwegman.New2UniP2(xorshift.New(0))
 
 	// Init errors
 	if err := cms.Init(h, 1.5, 0.1, 0.1); err == nil {
@@ -661,7 +625,7 @@ func TestCountMinSketchErrors(t *testing.T) {
 
 func TestCountMinSketchMethods(t *testing.T) {
 	cms := New().(*Sketch)
-	h := multiplyshift.New1Uni(xorshift.New(0))
+	h := carterwegman.New2UniP2(xorshift.New(0))
 	cms.Init(h, 2.0, 0.1, 0.1)
 
 	if cms.Depth() <= 0 {

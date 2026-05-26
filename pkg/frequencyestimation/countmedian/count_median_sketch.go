@@ -1,44 +1,47 @@
 //
-// count_min_sketch.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// count_median_sketch.go
+// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
-// A Count-Min Sketch implementation
+// A Count-Median Sketch implementation
 //
 // Distributed under terms of the MIT license.
 //
 
-package countmin
+package countmedian
 
 import (
 	"errors"
 	"math"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
+	"github.com/mortzdk/go-synopsis/pkg/median"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// Sketch datastructure holds data used to facilitate the CountMinSketch
+// Sketch datastructure holds data used to facilitate the CountMedianSketch
 // algorithm
 type Sketch struct {
-	width    int64       // The width of the sketch
-	depth    int64       // The depth of the sketch
-	matrix   []uint64    // The matrix defined by the width and depth
-	epsilon  float64     // The approximation value
-	delta    float64     // The accepted error rate
-	hash     uhash.Uhash // The hash function
-	base     float64     // The base of the logarithm to use
-	m        uint8       // The bits used to represent the width of the sketch
-	hashData []byte      // Pre-serialized hash data for each row
-	hSize    int         // Size of hash data per row
+	width      int64       // The width of the sketch
+	depth      int64       // The depth of the sketch
+	matrix     []uint64    // The matrix defined by the width and depth
+	median     []uint64    // Holds the values for which the median should be found
+	epsilon    float64     // The approximation value
+	delta      float64     // The accepted error rate
+	hash       uhash.Uhash // The hash function
+	base       float64     // The base of the logarithm to use
+	m          uint8       // The bits used to represent the width of the sketch
+	medianFunc median.Func[uint64]
+	hashData   []byte      // Pre-serialized hash data for each row
+	hSize      int         // Size of hash data per row
 }
 
-// New creates a new CountMinSketch instance
-func New() sketch.Sketch {
+// New creates a new CountMedianSketch instance
+func New() frequencyestimation.Sketch {
 	return &Sketch{}
 }
 
-// Init initializes the CountMinSketch according to error guaranteeing parameters
+// Init initializes the CountMedianSketch according to error guaranteeing parameters
 func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64) (err error) {
 	var (
 		data []byte
@@ -83,10 +86,17 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 	cms.epsilon = epsilon
 	cms.delta = delta
 	cms.matrix = make([]uint64, d*w)
+	cms.median = make([]uint64, d)
 	cms.hash = h
 	cms.m = m
 	cms.hSize = int(o)
 	cms.hashData = make([]byte, d*o)
+
+	if d <= 600 {
+		cms.SetMedianFunc(median.QS[uint64])
+	} else {
+		cms.SetMedianFunc(median.FloydRivest[uint64])
+	}
 
 	for i = 0; i < d; i++ {
 		copy(cms.hashData[i*o:(i+1)*o], h.Gen())
@@ -95,7 +105,7 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 	return
 }
 
-// InitFixed initializes the CountMinSketch according a width and depth of the sketch
+// InitFixed initializes the CountMedianSketch according a width and depth of the sketch
 func (cms *Sketch) InitFixed(h uhash.Uhash, b float64, w int64, d int64) (err error) {
 	var (
 		epsilon float64
@@ -163,40 +173,12 @@ func (cms *Sketch) Update(i int64, c int64) {
 // approximation of the value assigned to a given index
 func (cms *Sketch) Point(i int64) int64 {
 	var (
-		wi       int64
-		estimate uint64
-		di       int64
-	)
-
-	matrix := cms.matrix
-	width := cms.width
-	hash := cms.hash
-	depth := cms.depth
-	hData := cms.hashData
-
-	wi = hash.Hash(hData[:cms.hSize], i)
-	estimate = matrix[wi]
-
-	for di = 1; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
-		e := matrix[di*width+wi]
-		if e < estimate {
-			estimate = e
-		}
-	}
-
-	return int64(estimate)
-}
-
-// AboveThreshold checks that all estimates of the element i is above a certain
-// threshold
-func (cms *Sketch) AboveThreshold(i int64, th uint64) bool {
-	var (
 		wi int64
 		di int64
 	)
 
 	matrix := cms.matrix
+	medianVals := cms.median
 	width := cms.width
 	hash := cms.hash
 	depth := cms.depth
@@ -204,12 +186,10 @@ func (cms *Sketch) AboveThreshold(i int64, th uint64) bool {
 
 	for di = 0; di < depth; di++ {
 		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
-		if matrix[di*width+wi] < th {
-			return false
-		}
+		medianVals[di] = matrix[di*width+wi]
 	}
 
-	return true
+	return int64(cms.medianFunc(medianVals))
 }
 
 // RangeSum performs a naive range sum query on the sketch and returns
@@ -225,6 +205,12 @@ func (cms *Sketch) RangeSum(l int64, r int64) int64 {
 	}
 
 	return sum
+}
+
+// SetMedianFunc sets the median function used in the sketch.
+func (cms *Sketch) SetMedianFunc(fun median.Func[uint64]) *Sketch {
+	cms.medianFunc = fun
+	return cms
 }
 
 // Reset resets the sketch to its original state
@@ -278,6 +264,9 @@ func (cms *Sketch) Space() uint64 {
 
 	// Size of matrix
 	space += uint64(cap(cms.matrix)) * 8
+
+	// Size of median
+	space += uint64(cap(cms.median)) * 8
 
 	// Size of hash data
 	space += uint64(cap(cms.hashData))

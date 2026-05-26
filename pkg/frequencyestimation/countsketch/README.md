@@ -1,10 +1,10 @@
-# countmedian
+# countsketch
 
-`countmedian` implements the **Count-Median Sketch** (often referred to in academic literature as the **Count-Sketch** by Charikar, Chen, and Farach-Colton). It is a probabilistic, unbiased frequency estimation sketch designed to track item occurrences in highly active data streams.
+`countsketch` implements the **Count-Sketch** (often referred to in academic literature as the **Count-Sketch** by Charikar, Chen, and Farach-Colton). It is a probabilistic, unbiased frequency estimation sketch designed to track item occurrences in highly active data streams.
 
 ## Mathematical Background
 
-Unlike the Count-Min Sketch, which only allows positive updates and systematically overestimates frequencies due to hash collisions, the Count-Median Sketch leverages **sign-based hashing** to achieve an unbiased estimator ($E[\hat{a}_i] = a_i$) that supports both additions and subtractions (increments and decrements).
+Unlike the Count-Min Sketch, which only allows positive updates and systematically overestimates frequencies due to hash collisions, the Count-Sketch leverages **sign-based hashing** to achieve an unbiased estimator ($E[\hat{a}_i] = a_i$) that supports both additions and subtractions (increments and decrements).
 
 ### Algorithmic Mechanics
 
@@ -72,13 +72,13 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/median"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
 )
 
 func main() {
 	// Create sketch instance
-	s := countmedian.New()
+	s := countsketch.New()
 
 	// Initialize with universal hash function, k parameter, epsilon, and delta
 	// k = 3, epsilon = 0.05, delta = 0.01
@@ -89,7 +89,7 @@ func main() {
 	}
 
 	// Optional: Override selection algorithm to Wirth or Quickselect if desired
-	s.(*countmedian.Sketch).SetMedianFunc(median.Wirth)
+	s.(*countsketch.Sketch).SetMedianFunc(median.Wirth)
 
 	// Stream updates (supports positive and negative counts)
 	s.Update(42, 500)

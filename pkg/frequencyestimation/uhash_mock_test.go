@@ -1,4 +1,4 @@
-package sketch
+package frequencyestimation
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash"

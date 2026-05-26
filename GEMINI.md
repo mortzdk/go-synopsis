@@ -23,12 +23,13 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 ### 3. Interface Consistency
 - **Generic Foundation**: Use Go 1.25 generics to eliminate interface boxing in performance-critical collections.
 - All hash functions **must** implement the `uhash.Uhash` interface.
-- All sketches **must** implement the `sketch.Sketch` interface.
+- All frequency estimation algorithms **must** implement the `frequencyestimation.Query` interface. Sketch-based algorithms that support error-bound initialization additionally implement `frequencyestimation.Sketch` (which embeds `Query`).
 - All samplers **must** implement the `solitaire.Sampler` interface.
+- **Interface Layering**: Separate execution contracts from configuration contracts. `Query` covers the hot-path methods (`Update`, `Point`, `RangeSum`, `Reset`, `Space`). `Sketch` extends it with initialization and dimension accessors (`Init`, `InitFixed`, `Depth`, `Width`, `Epsilon`, `Delta`, `Base`). Paper-native structures like Spectral Bloom Filters and WavingSketch implement `Query` directly without mimicking sketch initialization APIs.
 - **Generics for Performance**: Use Go generics (`[T any]`, `[T cmp.Ordered]`) for high-performance collections and selection algorithms to eliminate `interface{}` boxing and runtime type assertion overhead. This is the primary mechanism for achieving high throughput in reusable structures.
 - **Randomness Decoupling**: Components that require randomness should not instantiate their own RNG. Instead, they **must** take a `urand.Source` interface in their `New()` constructor. This allows for high-performance bitwise generators (Xorshift), hardware acceleration (RDRAND), or predictable seed injection for testing.
 - **Single-Phase Constructors**: Prefer single-phase, robust constructors `New(...)` that completely initialize structures, handle dependency injections, perform thorough validation of constraints, and return an initialized pointer and error. Avoid two-step `New() + Init(...)` patterns to prevent partially-initialized unsafe states.
-- **Stream Model Declarations**: Explicitly document and differentiate between stream models. Hierarchical Heavy Hitter structures support the **Turnstile Model** due to the linearity of query sketches during top-down trie traversal, while flat trackers (like `SpaceSaving`, `MisraGries`, `LossyCounting`, and `SketchHeap`) strictly support the **Cash Register Model** due to sublinear heap tracking or positive-only decrements.
+- **Stream Model Declarations**: Explicitly document and differentiate between stream models. Hierarchical Heavy Hitter structures and SparseRecovery support the **Turnstile Model** (additions and deletions). Flat trackers (`SpaceSaving`, `MisraGries`, `LossyCounting`, `SketchHeap`) support the **Cash Register Model** (non-negative updates only). Frequency estimation sketches and filters vary: Count-Sketch and SBF support decrements; Count-Min and Count-Median do not.
 
 ### 4. Universality & Error Bounds
 - The `Universal()` method must return the constant $c$ such that collision probability $P \le c/m$.
@@ -45,7 +46,9 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 ### 3. Benchmark Integration
 - Every new feature must include benchmarks.
 - Use `make report` to generate the visual dashboard and verify performance improvements.
-- For sketches, add benchmarks for both `Update` and `Point` queries using various hash functions to the respective `_test.go` files.
+- For frequency estimation algorithms, add benchmarks for both `Update` and `Point` queries using the **single best hash engine** (`carterwegman.New2UniP2(mwc.New(seed))`). Do not sweep all hash families in frequency estimation benchmarks.
+- Point query benchmarks must fully load the structure (e.g., 100K updates) before timing, and report **AAE** (Average Absolute Error) and **ARE** (Average Relative Error) via `b.ReportMetric`.
+- For heavy hitter benchmarks, report **Recall**, **FP Rate**, and **Actual Errors** (items below the `(φ−ε)N` threshold) via `b.ReportMetric`.
 - Include "Fixed" size benchmarks to measure raw algorithm performance independent of initialization overhead.
 
 ### 3. Proof of Correctness

@@ -23,9 +23,9 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )

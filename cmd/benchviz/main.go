@@ -25,6 +25,8 @@ type BenchmarkResult struct {
 	Recall     float64 `json:"recall"`
 	FalsePos   int     `json:"false_pos"`
 	ActualErr  int     `json:"actual_err"`
+	AAE        float64 `json:"aae"`
+	ARE        float64 `json:"are"`
 
 	// Parsed fields for filtering and graphing
 	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
@@ -195,6 +197,8 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 			recall := -1.0
 			falsePos := -1
 			actualErr := -1
+			aae := -1.0
+			are := -1.0
 			parts := strings.Fields(line)
 			for i, p := range parts {
 				if p == "Recall_%" && i > 0 {
@@ -205,6 +209,12 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				} else if p == "ActualErr" && i > 0 {
 					ae, _ := strconv.ParseFloat(parts[i-1], 64)
 					actualErr = int(ae)
+				} else if p == "AAE" && i > 0 {
+					val, _ := strconv.ParseFloat(parts[i-1], 64)
+					aae = val
+				} else if p == "ARE" && i > 0 {
+					val, _ := strconv.ParseFloat(parts[i-1], 64)
+					are = val
 				}
 			}
 
@@ -218,6 +228,8 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				Recall:     recall,
 				FalsePos:   falsePos,
 				ActualErr:  actualErr,
+				AAE:        aae,
+				ARE:        are,
 			}
 
 			// Parse metadata from benchmark name
@@ -229,6 +241,64 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 }
 
 func parseBenchmarkMetadata(res *BenchmarkResult) {
+	res.Params = make(map[string]string)
+
+	if strings.HasPrefix(res.Name, "BenchmarkSketch/") {
+		res.Category = "Sketch"
+		slashParts := strings.Split(res.Name, "/")
+		if len(slashParts) >= 4 {
+			epsRegex := regexp.MustCompile(`eps([0-9.]+)`)
+			delRegex := regexp.MustCompile(`del([0-9.]+)`)
+			if matches := epsRegex.FindStringSubmatch(slashParts[1]); len(matches) > 1 {
+				res.Params["eps"] = matches[1]
+			}
+			if matches := delRegex.FindStringSubmatch(slashParts[1]); len(matches) > 1 {
+				res.Params["delta"] = matches[1]
+			}
+
+			res.Params["dist"] = slashParts[2]
+
+			opPart := slashParts[3]
+			if idx := strings.Index(opPart, "-"); idx != -1 {
+				opPart = opPart[:idx]
+			}
+
+			if strings.HasSuffix(opPart, "_Update") {
+				res.Operation = "Update"
+				opPart = strings.TrimSuffix(opPart, "_Update")
+			} else if strings.HasSuffix(opPart, "_Point") {
+				res.Operation = "Query"
+				opPart = strings.TrimSuffix(opPart, "_Point")
+			}
+
+			if strings.HasSuffix(opPart, "_P2") {
+				res.Mode = "Fixed"
+				opPart = strings.TrimSuffix(opPart, "_P2")
+			} else {
+				res.Mode = "Dynamic"
+			}
+
+			if strings.HasPrefix(opPart, "CountMin") {
+				res.Type = "CountMin"
+				res.Params["base"] = "e"
+			} else if strings.HasPrefix(opPart, "CountSketch") {
+				res.Type = "CountSketch"
+				res.Params["base"] = "3"
+			} else if strings.HasPrefix(opPart, "CountMedian") {
+				res.Type = "CountMedian"
+				res.Params["base"] = "2"
+			} else if strings.HasPrefix(opPart, "SBF") {
+				res.Type = "SBF"
+				res.Params["base"] = "e"
+			} else if strings.HasPrefix(opPart, "WavingSketch") {
+				res.Type = "WavingSketch"
+				res.Params["base"] = "3"
+			}
+			res.Algorithm = res.Type
+		}
+		return
+	}
+
 	cleanName := res.Name
 	// Strip "Benchmark" prefix
 	cleanName = strings.TrimPrefix(cleanName, "Benchmark")
@@ -1327,7 +1397,7 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
             <div class="nav-item" onclick="switchView('sketch', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                Sketches (sketch)
+                Frequency Estimation (frequencyestimation)
             </div>
             <div class="nav-item" onclick="switchView('heavyhitter', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
@@ -1411,7 +1481,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 
                 <div class="card card-emerald animate-slide stagger-2">
                     <div class="card-title">
-                        <span>Peak Sketch Update</span>
+                        <span>Peak Freq. Estimation Update</span>
                         <span class="pill-tag pill-emerald">hot path</span>
                     </div>
                     <div class="card-metric" id="fastest-sketch-val">-</div>
@@ -1622,10 +1692,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 <div class="theory-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
                     <h4>
                         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        Frequency Sketches under Equal Parameters
+                        Frequency Estimation under Equal Parameters
                     </h4>
                     <p>
-                        A rigorous comparison between <strong>Count-Min Sketch</strong> (provides one-sided error $a_i \le \hat{a}_i \le a_i + \epsilon N$ with probability $1 - \delta$) and <strong>Count-Median Sketch</strong> (provides two-sided error with tighter bounds but higher latency). Filter by mathematical parameters below to compare their exact performance apple-to-apple under identical target bounds.
+                        A rigorous comparison between <strong>Count-Min</strong>, <strong>Count-Sketch</strong>, <strong>Count-Median</strong>, <strong>Spectral Bloom Filter (SBF)</strong>, and <strong>WavingSketch</strong> (Point Query Mode). Filter by mathematical parameters below to compare their exact performance apple-to-apple under identical target bounds.
                     </p>
                 </div>
                 <div class="bounds-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
@@ -1655,7 +1725,7 @@ const htmlTemplate = `<!DOCTYPE html>
                             <tr>
                                 <td><strong>Time (Update/Query)</strong></td>
                                 <td><span class="bounds-tag">Ω(1)</span> operations</td>
-                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(log(1/δ))</span> time (both sketches)</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(log(1/δ))</span> time (sketch-based algorithms)</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1669,7 +1739,7 @@ const htmlTemplate = `<!DOCTYPE html>
             <div class="filter-panel animate-slide stagger-2">
                 <div class="filter-title">
                     <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
-                    Sketch Configuration Filters
+                    Configuration Filters
                 </div>
                 <div class="filter-inputs">
                     <select id="sketch-mode-select" class="select-input" onchange="onSketchFilterChange(this)">
@@ -1677,10 +1747,12 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="Fixed">Fixed Size Mode (width/depth based)</option>
                     </select>
                     <select id="sketch-type-select" class="select-input" onchange="onSketchFilterChange(this)">
-                        <option value="All">All Sketches (Comparison)</option>
+                        <option value="All">All Algorithms (Comparison)</option>
                         <option value="CountMin">Count-Min Sketch</option>
                         <option value="CountSketch">Count-Sketch</option>
                         <option value="CountMedian">Count-Median Sketch</option>
+                        <option value="SBF">Spectral Bloom Filter</option>
+                        <option value="WavingSketch">WavingSketch</option>
                     </select>
                     
                     <!-- Dynamic mode filters -->
@@ -1758,23 +1830,51 @@ const htmlTemplate = `<!DOCTYPE html>
                     </div>
                 </div>
 
+                <div class="analytics-layout equal-split animate-slide stagger-3" style="margin-top: 2rem;">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Point Query Precision: AAE</h3>
+                                <p>Average Absolute Error (lower is better) on 100K loaded items</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="sketchAaeChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Point Query Precision: ARE</h3>
+                                <p>Average Relative Error (lower is better) on 100K loaded items</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="sketchAreChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="card table-card animate-slide stagger-4">
                     <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
                         <div class="chart-title-area">
-                            <h3>Matching Sketch Benchmarks</h3>
-                            <p>Raw performance metrics of matching sketches</p>
+                            <h3>Matching Algorithm Benchmarks</h3>
+                            <p>Raw performance metrics of matching frequency estimation algorithms</p>
                         </div>
                     </div>
                     <div class="table-scroll">
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Sketch Type</th>
+                                    <th>Algorithm Type</th>
                                     <th>Algorithm</th>
                                     <th>Operation</th>
                                     <th>Parameters</th>
                                     <th class="text-right">Speed (ns/op)</th>
                                     <th class="text-right">Throughput (ops/sec)</th>
+                                    <th class="text-right">AAE</th>
+                                    <th class="text-right">ARE</th>
                                     <th class="text-right">Allocs/Op</th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -2771,8 +2871,8 @@ const htmlTemplate = `<!DOCTYPE html>
                 subEl.innerText = 'Throughput metrics comparing hash operations across universal hashing packages';
                 renderHashView();
             } else if (viewName === 'sketch') {
-                titleEl.innerText = 'Sketches';
-                subEl.innerText = 'Side-by-side performance of Count-Min vs Count-Median sketches under identical bounds';
+                titleEl.innerText = 'Frequency Estimation';
+                subEl.innerText = 'Comparative performance of frequency estimation algorithms under identical bounds';
                 renderSketchView();
             } else if (viewName === 'heavyhitter') {
                 titleEl.innerText = 'Turn-stile Heavy Hitters';
@@ -3038,7 +3138,7 @@ const htmlTemplate = `<!DOCTYPE html>
             activeCharts.global = new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
+                    labels: ['Hash Engines', 'Frequency Estimation', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Latency (ns/op)',
                         data: averages,
@@ -3060,7 +3160,7 @@ const htmlTemplate = `<!DOCTYPE html>
             activeCharts.globalAlloc = new Chart(ctxAlloc, {
                 type: 'bar',
                 data: {
-                    labels: ['Hash Engines', 'Sketches', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
+                    labels: ['Hash Engines', 'Frequency Estimation', 'Turn-stile Heavy Hitters', 'Medians', 'Bit Vectors'],
                     datasets: [{
                         label: 'Average Allocated Bytes/Op',
                         data: memAverages,
@@ -3138,7 +3238,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         succinctFilter: r => r.algorithm !== 'Zobrist' && r.algorithm !== 'Tabulation'
                     },
                     {
-                        name: 'Frequency Sketches (sketch)',
+                        name: 'Frequency Estimation (frequencyestimation)',
                         category: 'Sketch',
                         color: 'emerald',
                         bestFilter: r => r.type === 'CountMin',
@@ -3904,6 +4004,10 @@ const htmlTemplate = `<!DOCTYPE html>
             const csQuery = [];
             const cmdUpdate = [];
             const cmdQuery = [];
+            const sbfUpdate = [];
+            const sbfQuery = [];
+            const wsUpdate = [];
+            const wsQuery = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
@@ -3912,6 +4016,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
                 const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+                const sbfu = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Update');
+                const sbfq = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Query');
+                const wsu = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg && r.operation === 'Update');
+                const wsq = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg && r.operation === 'Query');
 
                 cmUpdate.push(cmu ? cmu.qps / 1e6 : 0);
                 cmQuery.push(cmq ? cmq.qps / 1e6 : 0);
@@ -3919,6 +4027,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 csQuery.push(csq ? csq.qps / 1e6 : 0);
                 cmdUpdate.push(cmdu ? cmdu.qps / 1e6 : 0);
                 cmdQuery.push(cmdq ? cmdq.qps / 1e6 : 0);
+                sbfUpdate.push(sbfu ? sbfu.qps / 1e6 : 0);
+                sbfQuery.push(sbfq ? sbfq.qps / 1e6 : 0);
+                wsUpdate.push(wsu ? wsu.qps / 1e6 : 0);
+                wsQuery.push(wsq ? wsq.qps / 1e6 : 0);
             });
 
             // Draw Throughput Comparison
@@ -3934,6 +4046,14 @@ const htmlTemplate = `<!DOCTYPE html>
             if (selectedType === 'All' || selectedType === 'CountMedian') {
                 datasetsTh.push({ label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.amber, borderRadius: 4 });
                 datasetsTh.push({ label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 170, 0, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'SBF') {
+                datasetsTh.push({ label: 'SBF Update', data: sbfUpdate, backgroundColor: chartColors.emerald, borderRadius: 4 });
+                datasetsTh.push({ label: 'SBF Query', data: sbfQuery, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'WavingSketch') {
+                datasetsTh.push({ label: 'WavingSketch Update', data: wsUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 });
+                datasetsTh.push({ label: 'WavingSketch Query', data: wsQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 });
             }
 
             const ctxTh = document.getElementById('sketchThroughputChart').getContext('2d');
@@ -3953,6 +4073,10 @@ const htmlTemplate = `<!DOCTYPE html>
             const csQueryLat = [];
             const cmdUpdateLat = [];
             const cmdQueryLat = [];
+            const sbfUpdateLat = [];
+            const sbfQueryLat = [];
+            const wsUpdateLat = [];
+            const wsQueryLat = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
@@ -3961,6 +4085,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
                 const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+                const sbfu = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Update');
+                const sbfq = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Query');
+                const wsu = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg && r.operation === 'Update');
+                const wsq = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg && r.operation === 'Query');
 
                 cmUpdateLat.push(cmu ? cmu.ns_op : 0);
                 cmQueryLat.push(cmq ? cmq.ns_op : 0);
@@ -3968,6 +4096,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 csQueryLat.push(csq ? csq.ns_op : 0);
                 cmdUpdateLat.push(cmdu ? cmdu.ns_op : 0);
                 cmdQueryLat.push(cmdq ? cmdq.ns_op : 0);
+                sbfUpdateLat.push(sbfu ? sbfu.ns_op : 0);
+                sbfQueryLat.push(sbfq ? sbfq.ns_op : 0);
+                wsUpdateLat.push(wsu ? wsu.ns_op : 0);
+                wsQueryLat.push(wsq ? wsq.ns_op : 0);
             });
 
             const datasetsLat = [];
@@ -3983,6 +4115,14 @@ const htmlTemplate = `<!DOCTYPE html>
                 datasetsLat.push({ label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.amber, borderRadius: 4 });
                 datasetsLat.push({ label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 170, 0, 0.4)', borderRadius: 4 });
             }
+            if (selectedType === 'All' || selectedType === 'SBF') {
+                datasetsLat.push({ label: 'SBF Update', data: sbfUpdateLat, backgroundColor: chartColors.emerald, borderRadius: 4 });
+                datasetsLat.push({ label: 'SBF Query', data: sbfQueryLat, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'WavingSketch') {
+                datasetsLat.push({ label: 'WavingSketch Update', data: wsUpdateLat, backgroundColor: chartColors.indigo, borderRadius: 4 });
+                datasetsLat.push({ label: 'WavingSketch Query', data: wsQueryLat, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 });
+            }
 
             const ctxLat = document.getElementById('sketchLatencyChart').getContext('2d');
             activeCharts.sketchLat = new Chart(ctxLat, {
@@ -3997,6 +4137,33 @@ const htmlTemplate = `<!DOCTYPE html>
             // helper to calculate sketch space footprint
             function calculateSketchSpace(r) {
                 if (!r || !r.params) return 0;
+                if (r.type === 'SBF') {
+                    const eps = parseFloat(r.params.eps) || 0.1;
+                    const delta = parseFloat(r.params.delta) || 0.05;
+                    const b = parseFloat(r.params.base) || 2.718281828459;
+                    const c = 1.0;
+                    let w = Math.ceil((b * c) / eps);
+                    let d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
+                    if (r.name.includes('P2')) {
+                        const m = Math.ceil(Math.log2(w));
+                        w = Math.pow(2, m);
+                    }
+                    return w * d * 8;
+                }
+                if (r.type === 'WavingSketch') {
+                    const eps = parseFloat(r.params.eps) || 0.1;
+                    const delta = parseFloat(r.params.delta) || 0.05;
+                    const b = parseFloat(r.params.base) || 3.0;
+                    const c = 1.0;
+                    let w = Math.ceil((b * c) / (eps * eps));
+                    let d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * b))));
+                    if (r.name.includes('P2')) {
+                        const m = Math.ceil(Math.log2(w));
+                        w = Math.pow(2, m);
+                    }
+                    return w * d * 24; // 24 bytes per bucket (Item, Count, Noise)
+                }
+
                 if (r.mode === 'Fixed') {
                     const w = parseInt(r.params.width) || 0;
                     const d = parseInt(r.params.depth) || 0;
@@ -4044,15 +4211,21 @@ const htmlTemplate = `<!DOCTYPE html>
             const cmSpace = [];
             const csSpace = [];
             const cmdSpace = [];
+            const sbfSpace = [];
+            const wsSpace = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg);
                 const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg);
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg);
+                const sbfu = matching.find(r => r.type === 'SBF' && r.algorithm === alg);
+                const wsu = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg);
 
                 cmSpace.push(cmu ? calculateSketchSpace(cmu) : 0);
                 csSpace.push(csu ? calculateSketchSpace(csu) : 0);
                 cmdSpace.push(cmdu ? calculateSketchSpace(cmdu) : 0);
+                sbfSpace.push(sbfu ? calculateSketchSpace(sbfu) : 0);
+                wsSpace.push(wsu ? calculateSketchSpace(wsu) : 0);
             });
 
             const datasetsSp = [];
@@ -4064,6 +4237,12 @@ const htmlTemplate = `<!DOCTYPE html>
             }
             if (selectedType === 'All' || selectedType === 'CountMedian') {
                 datasetsSp.push({ label: 'Count-Median Space', data: cmdSpace, backgroundColor: chartColors.amber, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'SBF') {
+                datasetsSp.push({ label: 'SBF Space', data: sbfSpace, backgroundColor: chartColors.emerald, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'WavingSketch') {
+                datasetsSp.push({ label: 'WavingSketch Space', data: wsSpace, backgroundColor: chartColors.indigo, borderRadius: 4 });
             }
 
             const ctxSp = document.getElementById('sketchSpaceChart').getContext('2d');
@@ -4099,6 +4278,93 @@ const htmlTemplate = `<!DOCTYPE html>
                 }
             });
 
+            // Collect AAE and ARE data for Query operations
+            const cmAae = [];
+            const cmAre = [];
+            const csAae = [];
+            const csAre = [];
+            const cmdAae = [];
+            const cmdAre = [];
+            const sbfAae = [];
+            const sbfAre = [];
+            const wsAae = [];
+            const wsAre = [];
+
+            algorithms.forEach(alg => {
+                const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
+                const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
+                const sbfq = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Query');
+                const wsq = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg && r.operation === 'Query');
+
+                cmAae.push(cmq && cmq.aae >= 0 ? cmq.aae : 0);
+                cmAre.push(cmq && cmq.are >= 0 ? cmq.are : 0);
+                csAae.push(csq && csq.aae >= 0 ? csq.aae : 0);
+                csAre.push(csq && csq.are >= 0 ? csq.are : 0);
+                cmdAae.push(cmdq && cmdq.aae >= 0 ? cmdq.aae : 0);
+                cmdAre.push(cmdq && cmdq.are >= 0 ? cmdq.are : 0);
+                sbfAae.push(sbfq && sbfq.aae >= 0 ? sbfq.aae : 0);
+                sbfAre.push(sbfq && sbfq.are >= 0 ? sbfq.are : 0);
+                wsAae.push(wsq && wsq.aae >= 0 ? wsq.aae : 0);
+                wsAre.push(wsq && wsq.are >= 0 ? wsq.are : 0);
+            });
+
+            // Draw AAE Chart
+            const datasetsAae = [];
+            if (selectedType === 'All' || selectedType === 'CountMin') {
+                datasetsAae.push({ label: 'Count-Min AAE', data: cmAae, backgroundColor: chartColors.cyan, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountSketch') {
+                datasetsAae.push({ label: 'Count-Sketch AAE', data: csAae, backgroundColor: chartColors.magenta, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMedian') {
+                datasetsAae.push({ label: 'Count-Median AAE', data: cmdAae, backgroundColor: chartColors.amber, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'SBF') {
+                datasetsAae.push({ label: 'SBF AAE', data: sbfAae, backgroundColor: chartColors.emerald, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'WavingSketch') {
+                datasetsAae.push({ label: 'WavingSketch AAE', data: wsAae, backgroundColor: chartColors.indigo, borderRadius: 4 });
+            }
+
+            const ctxAae = document.getElementById('sketchAaeChart').getContext('2d');
+            activeCharts.sketchAae = new Chart(ctxAae, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: datasetsAae
+                },
+                options: getStandardOptions('Average Absolute Error (AAE - lower is better)')
+            });
+
+            // Draw ARE Chart
+            const datasetsAre = [];
+            if (selectedType === 'All' || selectedType === 'CountMin') {
+                datasetsAre.push({ label: 'Count-Min ARE', data: cmAre, backgroundColor: chartColors.cyan, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountSketch') {
+                datasetsAre.push({ label: 'Count-Sketch ARE', data: csAre, backgroundColor: chartColors.magenta, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMedian') {
+                datasetsAre.push({ label: 'Count-Median ARE', data: cmdAre, backgroundColor: chartColors.amber, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'SBF') {
+                datasetsAre.push({ label: 'SBF ARE', data: sbfAre, backgroundColor: chartColors.emerald, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'WavingSketch') {
+                datasetsAre.push({ label: 'WavingSketch ARE', data: wsAre, backgroundColor: chartColors.indigo, borderRadius: 4 });
+            }
+
+            const ctxAre = document.getElementById('sketchAreChart').getContext('2d');
+            activeCharts.sketchAre = new Chart(ctxAre, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: datasetsAre
+                },
+                options: getStandardOptions('Average Relative Error (ARE - lower is better)')
+            });
+
             // Render Table
             const tbody = document.getElementById('sketch-rows');
             tbody.innerHTML = '';
@@ -4115,14 +4381,19 @@ const htmlTemplate = `<!DOCTYPE html>
                     paramString = 'eps=' + r.params.eps + ', dlt=' + r.params.delta + ', b=' + (r.params.base || r.params.k);
                 }
 
+                const formattedAAE = r.aae >= 0 ? r.aae.toFixed(2) : '-';
+                const formattedARE = r.are >= 0 ? r.are.toFixed(4) : '-';
+
                 const bounds = getComplexityBounds('Sketch', r.type, r.algorithm, r.operation);
                 tr.innerHTML = 
-                    '<td class="td-name">' + r.type + ' Sketch</td>' +
+                    '<td class="td-name">' + ({CountMin:'Count-Min',CountSketch:'Count-Sketch',CountMedian:'Count-Median',SBF:'Spectral Bloom Filter',WavingSketch:'WavingSketch'}[r.type] || r.type) + '</td>' +
                     '<td class="td-mono">' + r.algorithm + '</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
                     '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedAAE + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + formattedARE + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';

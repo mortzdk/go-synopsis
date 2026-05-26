@@ -1,11 +1,11 @@
 //
-// count_min_sketch.go
+// count_sketch.go
 // Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // Distributed under terms of the MIT license.
 //
 
-package countmedian
+package countsketch
 
 import (
 	"errors"
@@ -13,11 +13,11 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/median"
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// Sketch datastructure holds data used to facilitate the CountMedianSketch
+// Sketch datastructure holds data used to facilitate the CountSketch
 // algorithm
 type Sketch struct {
 	width      int64       // The width of the sketch
@@ -34,12 +34,12 @@ type Sketch struct {
 	hSize      int    // Size of hash data per row (total for hash and sign)
 }
 
-// New creates a new CountMedianSketch instance
-func New() sketch.Sketch {
+// New creates a new CountSketch instance
+func New() frequencyestimation.Sketch {
 	return &Sketch{}
 }
 
-// Init initializes the CountMedianSketch according to error guaranteeing parameters
+// Init initializes the CountSketch according to error guaranteeing parameters
 func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64) (err error) {
 	var (
 		data []byte
@@ -108,7 +108,7 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 	return
 }
 
-// InitFixed initializes the CountMedianSketch with a fixed width, depth and base of the logarithm
+// InitFixed initializes the CountSketch with a fixed width, depth and base of the logarithm
 func (cms *Sketch) InitFixed(h uhash.Uhash, k float64, w int64, d int64) (err error) {
 	var (
 		epsilon float64

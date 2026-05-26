@@ -8,7 +8,64 @@ progess. The "Completed Tasks" section is tasks that have been completed.
 Finally the "Future Tasks" section is tasks that are not ready to be tackled 
 yet but are planned for future work.
 
-## To Do
+* [x] Documentation update: READMEs, GEMINI.md, todo.md, lessons.md
+  - [x] Rewrite `pkg/frequencyestimation/README.md` to cover Query/Sketch interfaces, all 5 algorithms, paper-native constructors, and precision metrics
+  - [x] Create `pkg/frequencyestimation/sbf/README.md`
+  - [x] Create `pkg/frequencyestimation/wavingsketch/README.md`
+  - [x] Create `pkg/heavyhitter/sparserecovery/README.md`
+  - [x] Rewrite `cmd/benchviz/README.md` to cover all 8 views, precision/correctness metrics, and usage
+  - [x] Update `GEMINI.md`: interface layering rule, stream model rule, benchmark integration rule
+  - [x] Update `tasks/lessons.md` with new lessons
+
+* [x] Frequency Estimation Interface Restructuring, Paper Specifications & Naming Realignment
+  - [x] Define `Query` and `Sketch` interfaces inside `pkg/frequencyestimation/frequencyestimation.go`
+  - [x] Add `Factory`/`SketchFactory` type aliases for backward compatibility with HHH consumers
+  - [x] Refactor SBF to paper-native specification (`New(h, m, k)`) and update tests
+  - [x] Refactor WavingSketch to paper-native specification (`New(h, w, d)`) and update tests
+  - [x] Update bounds verification in `pkg/frequencyestimation/theoretical_bounds_test.go`
+  - [x] Update benchmarks in `pkg/frequencyestimation/sketch_benchmark_test.go` using only Carter-Wegman 2-Universal + MWC
+  - [x] Globally rename "Sketches" to "Frequency Estimation" inside the `benchviz` visualizer dashboard
+  - [x] Fix table cell labels: use display-name map instead of appending " Sketch" unconditionally
+  - [x] Regenerate report (`benchmark_report.html`) and verify AAE and ARE comparisons
+
+* [x] Add empirical correctness metrics to heavy hitter benchmarks
+  - [x] Add `Recall` metric to comparable and turnstile HH benchmarks via `b.ReportMetric`
+  - [x] Add `FP` (False Positive Rate) metric to comparable and turnstile HH benchmarks
+  - [x] Add `ActualErr` metric (items below `(φ−ε)N` threshold) to benchmarks
+  - [x] Update benchviz parser to capture `ActualErr`, `Recall`, `FP` tokens from logs
+  - [x] Add dedicated columns to HHH and Cash Register HH detail tables in dashboard
+
+* [x] Implement k-Sparse Recovery turn-stile heavy hitter tracker
+  - [x] Implement `pkg/heavyhitter/sparserecovery/sparserecovery.go` with IBLT and hypergraph peeling
+  - [x] Write correctness test suite in `sparserecovery_test.go` requiring strict 100% recall
+  - [x] Integrate SparseRecovery into `pkg/heavyhitter/correctness_test.go`
+  - [x] Integrate SparseRecovery into turn-stile benchmarks
+
+* [x] Update Benchviz Overview to highlight fastest algorithms by package and show space usage
+  - [x] Parse and expose `Space` token from benchmark sub-names across all views
+  - [x] Add fastest-per-package scorecard cards to the Global Overview
+  - [x] Implement multi-axis three-split charts (throughput, latency, memory) across all views
+
+
+
+
+
+* [x] Rename Count-Median to Count-Sketch & Implement True Count-Median
+  - [x] Rename `pkg/sketch/countmedian` directory and files to `countsketch`
+  - [x] Implement new true `countmedian` package mirroring `countmin` with median queries
+  - [x] Update heavy hitter (HHH and sketchtopk) packages with new types and imports
+  - [x] Update linter imports and Theorem 10 checks in hierarchical HHH
+  - [x] Update benchmark suites and theoretical bounds tests
+  - [x] Overhaul visualizer `cmd/benchviz/main.go` to support three sketches (CM, CS, CD)
+  - [x] Run full test suite (`go test ./...`) and lint checks (`staticcheck ./...`)
+  - [x] Run all benchmarks and regenerate report (`benchmark_report.html`)
+
+* [x] Overhaul Turn-stile HHH charts in `cmd/benchviz/main.go` to use 5 primary algorithmic configurations on the x-axis, filtering for the single best universal hash.
+* [x] Hide `#hh-sketch-select` from the turnstile filter panel in HTML and update JS to bypass sketch-based filtering.
+* [x] Inject MathJax CDN and configuration script into the HTML head template in `cmd/benchviz/main.go` to fix sketches LaTeX math rendering.
+* [x] Highlight Hierarchical Constant HHH as "Best succinct alternative" for both Turn-stile and Cash Register heavy hitters in the summaries grid.
+* [x] Implement a premium three-segment summary card for Bit Manipulation & Indexing showing Best raw vector, Best Rank, and Best Select.
+* [x] Run static linter checks and regenerate report to verify.
 
 * [x] Measure and Visualize Generalized Data Structure Memory Footprints (Space())
   - [x] Create implementation plan and obtain approval

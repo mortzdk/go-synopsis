@@ -1,28 +1,87 @@
 # benchviz
 
-`benchviz` is a high-performance benchmarking runner and visual dashboard generator for the Synopsis library. It runs the Synopsis benchmark suites, parses the raw benchmark output, and compiles a comprehensive, premium-aesthetic HTML dashboard report.
+`benchviz` is a benchmark log parser and interactive visual dashboard generator for the Synopsis library. It parses raw Go benchmark output and compiles a comprehensive, premium-aesthetic HTML report for side-by-side algorithm comparison.
 
 ## Features
 
-- **Automated Execution**: Automatically runs `go test -bench` with precise memory allocation profiling across the entire Synopsis library.
-- **Microsecond Resolution Parsing**: Parses standard Go benchmark output, extracting exact operations per second (`ops/sec`), speed in nanoseconds per operation (`ns/op`), memory consumption in bytes (`B/op`), and allocations (`allocs/op`).
-- **Harmonious Visual Dashboard**: Generates a self-contained, fully responsive HTML dashboard (`benchmark_report.html`) containing:
-  - Harmonious TailwindCSS styling and smooth CSS transitions.
-  - Interactive Chart.js charts comparing throughput, latency, and memory footprints between different universal hashing engines and sketches.
-  - Fully filterable and searchable tabular benchmark data.
-  - Device-agnostic design (perfectly responsive on mobile, tablet, and desktop).
+- **Log-Based Parsing**: Reads raw `go test -bench` output from a log file (no live test execution). Supports all Synopsis benchmark categories.
+- **Microsecond Resolution**: Extracts `ns/op`, `ops/sec`, `B/op`, `allocs/op`, and custom reported metrics (AAE, ARE, Space, Recall, FP Rate, Actual Errors).
+- **Interactive HTML Dashboard** (`benchmark_report.html`): A fully self-contained, single-file report with:
+  - Premium dark-mode design with Chart.js visualizations
+  - MathJax-rendered LaTeX for theoretical bounds
+  - Tabbed navigation across 8 functional views
+  - Live parameter filtering (ε, δ, base, distribution, algorithm type)
+  - Responsive layout (mobile, tablet, desktop)
+
+## Dashboard Views
+
+| View | Package | Description |
+|------|---------|-------------|
+| **Global Overview** | all | Fastest algorithm scorecard per package, latency and allocation bar charts |
+| **Hash Engines** | `uhash` | Throughput and latency comparison across all universal hash families |
+| **Frequency Estimation** | `frequencyestimation` | Count-Min, Count-Sketch, Count-Median, SBF, and WavingSketch — throughput, latency, space, AAE, and ARE |
+| **Turn-stile Heavy Hitters** | `heavyhitter` | Standard HHH, Constant HHH, Group Testing, Sparse Recovery — Update/Query throughput, latency, space, recall, FP rate, actual errors |
+| **Cash Register Heavy Hitters** | `heavyhitter` | Space Saving, Misra-Gries, Lossy Counting, SketchHeap — comparable benchmarks |
+| **Median Search** | `median` | Selection algorithm comparison (QuickSelect, Floyd-Rivest, Wirth) |
+| **Collections** | `collection` | Queue and list throughput |
+| **Bit Manipulation** | `bitvector` | Rank, Select, bitvector throughput, latency, space |
+| **Discrete Sampling** | `sampling` | Solitaire sampling algorithms (Alias, GuideTable, etc.) across distributions |
+
+## Precision Metrics
+
+The Frequency Estimation view includes two dedicated precision charts derived from `_Point` benchmarks loaded with 100,000 items:
+
+- **AAE (Average Absolute Error)**: mean `|estimate - trueFreq|` across all unique items
+- **ARE (Average Relative Error)**: mean `|estimate - trueFreq| / trueFreq` across all unique items
+
+These are reported via `testing.B.ReportMetric` in benchmark output and parsed as `AAE`/`ARE` tokens.
+
+## Empirical Correctness Metrics
+
+Heavy hitter benchmarks report three empirical metrics via `testing.B.ReportMetric`:
+
+- **Recall**: fraction of true heavy hitters (frequency ≥ φN) returned by Query
+- **FP (False Positive Rate)**: fraction of returned items that are not true heavy hitters
+- **ActualErr**: number of returned items whose true frequency is strictly below the theoretical `(φ − ε)N` threshold
+
+These columns appear in the Turn-stile Heavy Hitters and Cash Register Heavy Hitters detail tables.
 
 ## Usage
 
-To execute the benchmarking suite and regenerate the visual report, run the following from the root directory:
+### Parse a log file and generate the report
 
 ```bash
-go run cmd/benchviz/main.go
+./bin/benchviz -file benchmarks_raw.log -out benchmark_report.html
 ```
 
-The resulting interactive report will be saved at:
-```
-./benchmark_report.html
+Or via the Makefile:
+
+```bash
+make report
 ```
 
-You can open this file directly in any modern web browser to view the benchmark comparison charts.
+### Run benchmarks and generate the report in one step
+
+```bash
+go test -bench=. -benchmem ./pkg/... > benchmarks_raw.log
+./bin/benchviz -file benchmarks_raw.log
+```
+
+## Supported Benchmark Prefixes
+
+| Prefix | View |
+|--------|------|
+| `BenchmarkSketch/` | Frequency Estimation |
+| `BenchmarkTurnstileHH/` | Turn-stile Heavy Hitters |
+| `BenchmarkComparableHH_*/` | Cash Register Heavy Hitters |
+| `BenchmarkHash*/` | Hash Engines |
+| `BenchmarkMedian*/` | Median Search |
+| `BenchmarkRank*/`, `BenchmarkSelect*/` | Bit Manipulation |
+| `BenchmarkSolitaire*/`, `BenchmarkLargeDistributions*/` | Discrete Sampling |
+| `BenchmarkQueue*/`, `BenchmarkList*/` | Collections |
+
+## Build
+
+```bash
+go build -o bin/benchviz ./cmd/benchviz/
+```

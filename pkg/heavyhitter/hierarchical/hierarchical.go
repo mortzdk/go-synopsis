@@ -6,8 +6,8 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
-	"github.com/mortzdk/go-synopsis/pkg/sketch"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -16,7 +16,7 @@ import (
 type Hierarchical struct {
 	branching   uint64
 	top         []int64
-	tree        []sketch.Sketch
+	tree        []frequencyestimation.Sketch
 	result      collection.FIFO[int64]
 	queue       collection.FIFO[*Query]
 	levels      uint8
@@ -34,7 +34,7 @@ type Hierarchical struct {
 
 // New creates a new Hierarchical instance according to error guaranteeing parameters.
 func New(
-	sketchFactory sketch.Factory,
+	sketchFactory frequencyestimation.SketchFactory,
 	hash uhash.Uhash,
 	fifoFactoryInt64 collection.FIFOFactory[int64],
 	fifoFactoryQuery collection.FIFOFactory[*Query],
@@ -83,7 +83,7 @@ func New(
 
 	h := &Hierarchical{
 		branching:   branching,
-		tree:        make([]sketch.Sketch, logm-levels+1),
+		tree:        make([]frequencyestimation.Sketch, logm-levels+1),
 		levels:      levels,
 		granularity: granularity,
 		phi:         phi,
@@ -100,12 +100,12 @@ func New(
 	// to achieve an L1 guarantee with O(1/eps) width.
 	initEps := epsilon
 	s0 := sketchFactory()
-	if _, ok := s0.(*countmedian.Sketch); ok {
+	if _, ok := s0.(*countsketch.Sketch); ok {
 		initEps = math.Sqrt(epsilon)
 	}
 
 	for i := uint8(0); i <= logm-levels; i++ {
-		var s sketch.Sketch
+		var s frequencyestimation.Sketch
 		if i == 0 {
 			s = s0
 		} else {

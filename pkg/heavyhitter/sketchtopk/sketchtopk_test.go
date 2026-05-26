@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -25,8 +25,14 @@ func TestSketchHeapBasic(t *testing.T) {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
 	}
 
+	hSketch := carterwegman.New2UniP2(mwc.New(42))
+	shSketch, err := sketchtopk.NewCountSketchHeap(3, hSketch, 3.0, 0.05, 0.1)
+	if err != nil {
+		t.Fatalf("Failed to initialize CountSketchHeap: %v", err)
+	}
+
 	hMed := carterwegman.New2UniP2(mwc.New(42))
-	shMed, err := sketchtopk.NewCountMedianHeap(3, hMed, 3.0, 0.05, 0.1)
+	shMed, err := sketchtopk.NewCountMedianHeap(3, hMed, 2.0, 0.005, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)
 	}
@@ -36,6 +42,7 @@ func TestSketchHeapBasic(t *testing.T) {
 		sh   *sketchtopk.SketchHeap
 	}{
 		{"CountMinHeap", shCM},
+		{"CountSketchHeap", shSketch},
 		{"CountMedianHeap", shMed},
 	}
 
@@ -159,12 +166,15 @@ func TestSketchHeapCoverage(t *testing.T) {
 		t.Error("Expected New(3, nil) to be nil")
 	}
 
-	// 2. Test NewCountMinHeap and NewCountMedianHeap Init errors
+	// 2. Test NewCountMinHeap, NewCountSketchHeap and NewCountMedianHeap Init errors
 	if _, err := sketchtopk.NewCountMinHeap(3, hCM, 1.0, 0.01, 0.1); err == nil {
 		t.Error("Expected error for base < 2 in CountMinHeap")
 	}
+	if _, err := sketchtopk.NewCountSketchHeap(3, hCM, 1.9, 0.01, 0.1); err == nil {
+		t.Error("Expected error for factor <= 2 in CountSketchHeap")
+	}
 	if _, err := sketchtopk.NewCountMedianHeap(3, hCM, 1.0, 0.01, 0.1); err == nil {
-		t.Error("Expected error for factor <= 2 in CountMedianHeap")
+		t.Error("Expected error for base < 2 in CountMedianHeap")
 	}
 
 	// 3. Test Update non-positive counts
@@ -191,8 +201,14 @@ func TestSketchHeapZipf(t *testing.T) {
 		t.Fatalf("Failed to initialize CountMinHeap: %v", err)
 	}
 
+	hSketch := carterwegman.New2UniP2(mwc.New(42))
+	shSketch, err := sketchtopk.NewCountSketchHeap(5, hSketch, 3.0, 0.01, 0.1)
+	if err != nil {
+		t.Fatalf("Failed to initialize CountSketchHeap: %v", err)
+	}
+
 	hMed := carterwegman.New2UniP2(mwc.New(42))
-	shMed, err := sketchtopk.NewCountMedianHeap(5, hMed, 3.0, 0.01, 0.1)
+	shMed, err := sketchtopk.NewCountMedianHeap(5, hMed, 2.0, 0.001, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)
 	}
@@ -205,6 +221,7 @@ func TestSketchHeapZipf(t *testing.T) {
 		item := fmt.Sprintf("item-%d", val)
 		exactCounts[item]++
 		shCM.Update(item, 1)
+		shSketch.Update(item, 1)
 		shMed.Update(item, 1)
 	}
 
@@ -232,7 +249,7 @@ func TestSketchHeapZipf(t *testing.T) {
 		exactTop5[exactList[i].item] = true
 	}
 
-	// Verify that Count-Min and Count-Median identify at least 3 out of 5 top heavy hitters
+	// Verify that Count-Min, Count-Sketch and Count-Median identify at least 3 out of 5 top heavy hitters
 	verifyTracker := func(name string, query func() []string) {
 		candidates := query()
 		matchCount := 0
@@ -247,5 +264,6 @@ func TestSketchHeapZipf(t *testing.T) {
 	}
 
 	verifyTracker("CountMinHeap", shCM.Query)
+	verifyTracker("CountSketchHeap", shSketch.Query)
 	verifyTracker("CountMedianHeap", shMed.Query)
 }

@@ -56,9 +56,9 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Problem**: Small universe sizes (like $1024$) are too tiny to accurately measure the scaling properties, cache locality, and branching overhead of Hierarchical Heavy Hitter trees.
 - **Lesson**: Use large, realistic universe sizes ($2^{20}$ up to $2^{26}$) in benchmarks. Sweeping these sizes under identical $\phi, \epsilon, \delta$ bounds provides realistic operational insight into hierarchical depth overhead, and guarantees zero-allocation performance holds at production scale.
 
-### 11. Theorem 10: Count-Median Sketch Width/Epsilon Scaling in HHH
-- **Insight**: In heavy hitter algorithms, standard Count-Min sketches have counter width $O(1/\epsilon)$, while standard Count-Median sketches have counter width $O(1/\epsilon^2)$. This difference results in extreme memory overhead and a dramatic slowdown for Count-Median sketches at small $\epsilon$ values.
-- **Lesson**: Per Theorem 10 of the thesis, we can achieve identical $L_1$ error guarantees with Count-Median sketches by scaling the input approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$. This scales the width back down to $O(1/\epsilon)$ to perfectly align with Count-Min width.
+### 11. Theorem 10: Count-Sketch Width/Epsilon Scaling in HHH
+- **Insight**: In heavy hitter algorithms, standard Count-Min sketches have counter width $O(1/\epsilon)$, while standard Count-Sketch sketches have counter width $O(1/\epsilon^2)$. This difference results in extreme memory overhead and a dramatic slowdown for Count-Sketch sketches at small $\epsilon$ values.
+- **Lesson**: Per Theorem 10 of the thesis, we can achieve identical $L_1$ error guarantees with Count-Sketch sketches by scaling the input approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$. This scales the width back down to $O(1/\epsilon)$ to perfectly align with Count-Min width.
 - **Crucial Rule**: Because the sketch internal $\epsilon$ parameter is scaled to $\sqrt{\epsilon}$, calling `s.L1Threshold(phi)` would return the incorrect scaled L1 bound `phi - math.Sqrt(epsilon)`. To preserve correct academic error bounds, we must bypass the sketch's L1Threshold method and use the correct `phi - epsilon` threshold manually in the HHH query evaluation.
 
 ## Randomness & API Design
@@ -184,5 +184,22 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Lesson**: Always execute the rebuild/generation command (e.g. `go run cmd/benchviz/main.go -file benchmarks_raw.log -out benchmark_report.html` or the equivalent target in `Makefile`) immediately after modifying templates. Verify that the generated output contains all new DOM elements and script integrations by checking grep results or inspect tools before considering the task done.
 
 
+### 38. Interface Layering: Execution vs. Configuration Contracts
+- **Context**: When adding new frequency estimation algorithms (SBF, WavingSketch) that don't use epsilon/delta initialization, the temptation was to force them into the existing `Sketch` interface by adding stub `Init`/`InitFixed`/`Epsilon`/`Delta` methods.
+- **Problem**: This violates the Single Responsibility Principle and makes the interface dishonest — callers can't trust that calling `Init` on an SBF does the same thing as on a Count-Min sketch.
+- **Lesson**: Split interfaces by responsibility. `Query` is the hot-path execution contract (`Update`, `Point`, `RangeSum`, `Reset`, `Space`) shared by all algorithms. `Sketch` extends it with configuration methods only for algorithms that natively support error-bound initialization. Paper-native structures implement `Query` directly. The benchmark and test code handles the mapping from (ε, δ) to native parameters externally.
 
+### 39. Paper-Native Constructors vs. Adapter Pattern
+- **Context**: Refactoring SBF and WavingSketch to conform to their academic papers rather than the Count-Min initialization model.
+- **Problem**: Trying to hide paper-native parameters (SBF's `m`, `k`; WavingSketch's `w`, `d`) behind `Init(eps, delta)` conflates two concerns: the algorithm's theory and the comparison framework's needs.
+- **Lesson**: Implement constructors exactly as the paper specifies. Let the calling code (benchmarks, tests, comparison harnesses) perform the external parameter translation. This keeps implementations academically pure, testable against the paper's claims, and free from artificial constraints imposed by other structures. The formula `m = ceil(-ln(δ)/ε)` belongs in the benchmark file, not in `sbf.New`.
 
+### 40. Backward-Compatible Type Aliases for Interface Refactoring
+- **Context**: Renaming `SketchFactory` or introducing `Factory` during an interface restructuring that other packages already consume.
+- **Problem**: The `pkg/heavyhitter` benchmarks referenced `frequencyestimation.Factory` which no longer existed after the refactor, causing a build failure only caught at test time.
+- **Lesson**: When restructuring interfaces consumed by other packages, always add a `type NewName = OldName` (or vice versa) alias to maintain backward compatibility. Search for all callers with `grep -r "frequencyestimation\." ./pkg` before finalizing a rename. The alias costs nothing and prevents cross-package breakage.
+
+### 41. Empirical Correctness Metrics in Benchmarks
+- **Context**: Adding Recall, FP Rate, and Actual Errors to heavy hitter benchmarks; adding AAE and ARE to frequency estimation benchmarks.
+- **Insight**: Go's `testing.B.ReportMetric(value, "MetricName")` embeds custom metrics directly in the benchmark output line as `value MetricName` tokens. These can be parsed by log processors alongside standard `ns/op` and `allocs/op`.
+- **Lesson**: Use `ReportMetric` to co-locate empirical accuracy verification with performance benchmarks. This turns benchmarks into dual-purpose tools: performance measurement AND correctness validation under realistic load. The parser must extract these tokens by scanning for a float followed by a non-standard unit string (anything that isn't `ns/op`, `B/op`, `allocs/op`).
