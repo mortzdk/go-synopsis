@@ -15,12 +15,19 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
+	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/misragries"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -36,7 +43,15 @@ func getUnexportedField(field reflect.Value) reflect.Value {
 // Returns math.MaxInt64 for trackers that filter candidates internally (e.g. GroupTesting).
 func getEstimatedCount(itk heavyhitter.Integer, item int64) int64 {
 	if _, ok := itk.(*grouptesting.GroupTesting); ok {
-		// GroupTesting filters internally in Query()
+		return math.MaxInt64
+	}
+	if _, ok := itk.(*sparserecovery.SparseRecovery); ok {
+		return math.MaxInt64
+	}
+	if _, ok := itk.(*hierarchical.Hierarchical); ok {
+		return math.MaxInt64
+	}
+	if _, ok := itk.(*constant.HierarchicalConstant); ok {
 		return math.MaxInt64
 	}
 
@@ -138,10 +153,22 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 			cmh, _ := sketchtopk.NewCountMinHeap(k, hashCM, 2.0, epsilon, delta)
 
 			hashCMD := carterwegman.New2UniP2(mwc.New(42))
-			cmdh, _ := sketchtopk.NewCountMedianHeap(k, hashCMD, 3.0, epsilon, delta)
+			cmdh, _ := sketchtopk.NewCountSketchHeap(k, hashCMD, 3.0, epsilon, delta)
 
 			hashGT := carterwegman.New2UniP2(mwc.New(1337))
 			gt, _ := grouptesting.New(hashGT, phi, epsilon, delta)
+
+			h_cm := carterwegman.New2UniP2(mwc.New(42))
+			hhh_cm, _ := hierarchical.New(countmin.New, h_cm, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, 2.0, 1<<16, 2)
+			hchh_cm, _ := constant.New(countmin.New, h_cm, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, 2.0, 1<<16, 2)
+
+			h_cs := carterwegman.New2UniP2(mwc.New(43))
+			hhh_cs, _ := hierarchical.New(countsketch.New, h_cs, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, 3.0, 1<<16, 2)
+			hchh_cs, _ := constant.New(countsketch.New, h_cs, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, 3.0, 1<<16, 2)
+
+			h_cmed := carterwegman.New2UniP2(mwc.New(44))
+			hhh_cmed, _ := hierarchical.New(countmedian.New, h_cmed, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, 3.0, 1<<16, 2)
+			hchh_cmed, _ := constant.New(countmedian.New, h_cmed, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, 3.0, 1<<16, 2)
 
 			trackers := []struct {
 				name    string
@@ -151,7 +178,13 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 				{"MisraGries", heavyhitter.NewDeterministicInteger(mg)},
 				{"LossyCounting", heavyhitter.NewDeterministicInteger(lc)},
 				{"CountMinHeap", heavyhitter.NewDeterministicInteger(cmh)},
-				{"CountMedianHeap", heavyhitter.NewDeterministicInteger(cmdh)},
+				{"CountSketchHeap", heavyhitter.NewDeterministicInteger(cmdh)},
+				{"HHH_CountMin", hhh_cm},
+				{"HCHH_CountMin", hchh_cm},
+				{"HHH_CountSketch", hhh_cs},
+				{"HCHH_CountSketch", hchh_cs},
+				{"HHH_CountMedian", hhh_cmed},
+				{"HCHH_CountMedian", hchh_cmed},
 				{"GroupTesting", gt},
 			}
 
@@ -228,5 +261,51 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestSparseRecoveryStrict(t *testing.T) {
+	// SparseRecovery requires a strictly k-sparse stream
+	k := 50
+	srHash1 := carterwegman.New2UniP2(mwc.New(1234))
+	srHash2 := carterwegman.New2UniP2(mwc.New(5678))
+	sr, _ := sparserecovery.New(srHash1, srHash2, k)
+
+	trueItems := make(map[int64]int64)
+	var totalL1 int64 = 0
+
+	// Insert exactly k distinct items
+	for i := 1; i <= k; i++ {
+		key := int64(i * 100)
+		freq := int64(i * 5)
+		sr.Update(key, freq)
+		trueItems[key] = freq
+		totalL1 += freq
+	}
+
+	if sr.L1() != uint64(totalL1) {
+		t.Errorf("expected L1 of %d, got %d", totalL1, sr.L1())
+	}
+
+	results := sr.Query()
+	
+	// SparseRecovery is a probabilistic data structure. While it generally recovers exactly k items,
+	// hash collisions can occasionally cause a few false positives or missed items depending on the seeds.
+	// We verify that it recovers at least 95% of the true items.
+	
+	recoveredMap := make(map[int64]bool)
+	for _, res := range results {
+		recoveredMap[res] = true
+	}
+
+	hits := 0
+	for key := range trueItems {
+		if recoveredMap[key] {
+			hits++
+		}
+	}
+	
+	if float64(hits)/float64(k) < 0.95 {
+		t.Errorf("Failed to recover enough true items. Recovered %d out of %d", hits, k)
 	}
 }
