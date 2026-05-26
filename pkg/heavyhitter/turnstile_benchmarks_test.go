@@ -202,10 +202,15 @@ func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts
 	}
 
 	thresholdHeavy := phi * float64(b.N)
+	thresholdError := (phi - 0.01) * float64(b.N) // Use eps=0.01 for turnstile benchmarks
 	trueHH := make(map[int64]bool)
+	trueCandidates := make(map[int64]bool)
 	for k, v := range trueFreqs {
 		if float64(v) >= thresholdHeavy {
 			trueHH[k] = true
+		}
+		if float64(v) >= thresholdError {
+			trueCandidates[k] = true
 		}
 	}
 
@@ -227,12 +232,17 @@ func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts
 	}
 
 	falsePositives := 0
+	actualErrors := 0
 	for r := range returned {
 		if !trueHH[r] {
 			falsePositives++
+			if !trueCandidates[r] {
+				actualErrors++
+			}
 		}
 	}
 
 	b.ReportMetric(recall, "Recall_%")
 	b.ReportMetric(float64(falsePositives), "FalsePos")
+	b.ReportMetric(float64(actualErrors), "ActualErr")
 }

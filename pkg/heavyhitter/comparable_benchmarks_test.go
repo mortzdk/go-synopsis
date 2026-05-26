@@ -719,10 +719,15 @@ func reportAccuracy(b *testing.B, tracker interface{}, zipfInts []int64, zipfStr
 	}
 
 	thresholdHeavy := phi * float64(b.N)
+	thresholdError := (phi - 0.001) * float64(b.N) // We use eps=0.001 for flat benchmarks (matching setups)
 	trueHH := make(map[string]bool)
+	trueCandidates := make(map[string]bool) // Items >= (phi-eps)*N
 	for k, v := range trueFreqs {
 		if float64(v) >= thresholdHeavy {
 			trueHH[k] = true
+		}
+		if float64(v) >= thresholdError {
+			trueCandidates[k] = true
 		}
 	}
 
@@ -751,12 +756,17 @@ func reportAccuracy(b *testing.B, tracker interface{}, zipfInts []int64, zipfStr
 	}
 
 	falsePositives := 0
+	actualErrors := 0
 	for r := range returned {
 		if !trueHH[r] {
 			falsePositives++
+			if !trueCandidates[r] {
+				actualErrors++
+			}
 		}
 	}
 
 	b.ReportMetric(recall, "Recall_%")
 	b.ReportMetric(float64(falsePositives), "FalsePos")
+	b.ReportMetric(float64(actualErrors), "ActualErr")
 }

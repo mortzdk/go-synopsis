@@ -24,6 +24,7 @@ type BenchmarkResult struct {
 	AllocsOp   uint64  `json:"allocs_op"`
 	Recall     float64 `json:"recall"`
 	FalsePos   int     `json:"false_pos"`
+	ActualErr  int     `json:"actual_err"`
 
 	// Parsed fields for filtering and graphing
 	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
@@ -193,6 +194,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 
 			recall := -1.0
 			falsePos := -1
+			actualErr := -1
 			parts := strings.Fields(line)
 			for i, p := range parts {
 				if p == "Recall_%" && i > 0 {
@@ -200,6 +202,9 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				} else if p == "FalsePos" && i > 0 {
 					fp, _ := strconv.ParseFloat(parts[i-1], 64)
 					falsePos = int(fp)
+				} else if p == "ActualErr" && i > 0 {
+					ae, _ := strconv.ParseFloat(parts[i-1], 64)
+					actualErr = int(ae)
 				}
 			}
 
@@ -212,6 +217,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				QPS:        qps,
 				Recall:     recall,
 				FalsePos:   falsePos,
+				ActualErr:  actualErr,
 			}
 
 			// Parse metadata from benchmark name
@@ -1930,6 +1936,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th class="text-right">Memory Space</th>
                                     <th class="text-right">Recall %</th>
                                     <th class="text-right">False Positives</th>
+                                    <th class="text-right">Actual Errors</th>
                                     <th class="text-right">Allocs/Op</th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -2072,6 +2079,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th>Memory Space</th>
                                     <th class="text-right">Recall %</th>
                                     <th class="text-right">False Positives</th>
+                                    <th class="text-right">Actual Errors</th>
                                     <th class="text-right">Allocs/Op</th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -4359,6 +4367,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right" style="color: var(--accent-green); font-weight: bold;">' + formattedSpace + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
@@ -4584,6 +4593,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
