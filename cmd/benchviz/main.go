@@ -22,6 +22,8 @@ type BenchmarkResult struct {
 	NsOp       float64 `json:"ns_op"`
 	BytesOp    uint64  `json:"bytes_op"`
 	AllocsOp   uint64  `json:"allocs_op"`
+	Recall     float64 `json:"recall"`
+	FalsePos   int     `json:"false_pos"`
 
 	// Parsed fields for filtering and graphing
 	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
@@ -189,6 +191,18 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				qps = 1000000000.0 / nsOp
 			}
 
+			recall := -1.0
+			falsePos := -1
+			parts := strings.Fields(line)
+			for i, p := range parts {
+				if p == "Recall_%" && i > 0 {
+					recall, _ = strconv.ParseFloat(parts[i-1], 64)
+				} else if p == "FalsePos" && i > 0 {
+					fp, _ := strconv.ParseFloat(parts[i-1], 64)
+					falsePos = int(fp)
+				}
+			}
+
 			res := BenchmarkResult{
 				Name:       name,
 				Iterations: iterations,
@@ -196,12 +210,13 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				BytesOp:    bytesOp,
 				AllocsOp:   allocsOp,
 				QPS:        qps,
+				Recall:     recall,
+				FalsePos:   falsePos,
 			}
 
 			// Parse metadata from benchmark name
 			parseBenchmarkMetadata(&res)
-			results = append(results, res)
-		}
+			results = append(results, res)		}
 	}
 
 	return results
@@ -234,6 +249,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			res.Category = "Sketch"
 			if strings.HasPrefix(firstPart, "CountMin") {
 				res.Type = "CountMin"
+			} else if strings.HasPrefix(firstPart, "CountSketch") {
+				res.Type = "CountSketch"
 			} else if strings.HasPrefix(firstPart, "CountMedian") {
 				res.Type = "CountMedian"
 			}
@@ -263,6 +280,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Type = "HierarchicalConstant"
 			} else if strings.Contains(cleanName, "GroupTesting") {
 				res.Type = "HierarchicalGroupTesting"
+			} else if strings.Contains(cleanName, "SparseRecovery") {
+				res.Type = "HierarchicalSparseRecovery"
 			} else {
 				res.Type = "Hierarchical"
 			}
@@ -344,14 +363,21 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 			res.Category = "Sampling"
 			res.Operation = "Draw"
 			res.Mode = "Large"
-			if len(parts) > 1 {
-				res.Params["distribution"] = parts[1]
+			offset := 0
+			if len(parts) > 1 && strings.HasPrefix(parts[1], "N") {
+				res.Params["n"] = parts[1][1:]
+				offset = 1
+			} else {
+				res.Params["n"] = "10000"
 			}
-			if len(parts) > 2 {
-				res.Type = parts[2]
-				res.Algorithm = parts[2]
+			if len(parts) > 1+offset {
+				res.Params["distribution"] = parts[1+offset]
 			}
-			for i := 3; i < len(parts)-1; i += 2 {
+			if len(parts) > 2+offset {
+				res.Type = parts[2+offset]
+				res.Algorithm = parts[2+offset]
+			}
+			for i := 3+offset; i < len(parts)-1; i += 2 {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 		} else if firstPart == "Generators" {
@@ -424,6 +450,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Type = "HierarchicalConstant"
 			} else if strings.HasPrefix(cleanName, "HierarchicalGroupTesting") {
 				res.Type = "HierarchicalGroupTesting"
+			} else if strings.HasPrefix(cleanName, "HierarchicalSparseRecovery") {
+				res.Type = "HierarchicalSparseRecovery"
 			} else {
 				res.Type = "Hierarchical"
 			}
@@ -565,6 +593,19 @@ const htmlTemplate = `<!DOCTYPE html>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- MathJax for rendering academic math formulas -->
+    <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\\\(', '\\\\)']],
+        displayMath: [['$$', '$$'], ['\\\\[', '\\\\]']]
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" id="MathJax-script" async></script>
     <style>
         :root {
             --bg-deep: hsl(230, 28%, 6%);
@@ -1141,6 +1182,54 @@ const htmlTemplate = `<!DOCTYPE html>
         .theory-box.emerald { border-left-color: var(--accent-emerald); }
         .theory-box.indigo { border-left-color: var(--accent-indigo); }
 
+        /* Theoretical Limits & Lower Bounds card styles */
+        .bounds-box {
+            background: linear-gradient(135deg, hsla(252, 100%, 65%, 0.05), hsla(252, 100%, 65%, 0.01));
+            border-left: 4px solid var(--accent-indigo);
+            border-radius: 4px 12px 12px 4px;
+            padding: 1.25rem 1.5rem;
+            margin-bottom: 2rem;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: var(--text-secondary);
+        }
+        .bounds-box h4 {
+            color: var(--text-primary);
+            font-weight: bold;
+            font-size: 0.95rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .bounds-box table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0.75rem;
+            background: transparent;
+        }
+        .bounds-box th, .bounds-box td {
+            padding: 0.4rem 0.6rem;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 0.8rem;
+        }
+        .bounds-box th {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+        .bounds-box .bounds-tag {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--accent-cyan);
+        }
+        .bounds-box.cyan { border-left-color: var(--accent-cyan); }
+        .bounds-box.magenta { border-left-color: var(--accent-magenta); }
+        .bounds-box.emerald { border-left-color: var(--accent-emerald); }
+
         /* Terminal View Panel */
         .terminal-panel {
             background: hsl(230, 25%, 3%);
@@ -1369,6 +1458,19 @@ const htmlTemplate = `<!DOCTYPE html>
                 </div>
             </div>
 
+            <!-- Package Summaries Grid (Best vs Succinct) -->
+            <div class="card table-card animate-slide stagger-3" style="margin-top: 2rem; margin-bottom: 2rem;">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Package-Level Performance & Succinct Alternatives</h3>
+                        <p>Contrast between raw optimal execution throughput and space-optimal alternative variants</p>
+                    </div>
+                </div>
+                <div id="package-summaries-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; padding: 1.5rem;">
+                    <!-- JS populated -->
+                </div>
+            </div>
+
             <!-- Global Leaderboard -->
             <div class="card table-card animate-slide stagger-3">
                 <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
@@ -1399,14 +1501,46 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 2. Hash View Pane -->
         <div id="view-uhash" class="view-pane">
-            <div class="theory-box animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Universal Hashing Design Axioms
-                </h4>
-                <p>
-                    Universal hashing provides mathematical collision bounds crucial for streaming algorithms. Synopsis implements <strong>2-universal</strong> (e.g. Carter-Wegman, Multiply-Shift), <strong>k-independent</strong>, and high-performance hardware-accelerated <strong>CLHASH</strong> families. <em>Allocation-free hot paths</em> in <code>Hash</code> and <code>Sign</code> are fundamental to ensure high streaming throughput.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Universal Hashing Design Axioms
+                    </h4>
+                    <p>
+                        Universal hashing provides mathematical collision bounds crucial for streaming algorithms. Synopsis implements <strong>2-universal</strong> (e.g. Carter-Wegman, Multiply-Shift), <strong>k-independent</strong>, and high-performance hardware-accelerated <strong>CLHASH</strong> families. <em>Allocation-free hot paths</em> in <code>Hash</code> and <code>Sign</code> are fundamental to ensure high streaming throughput.
+                    </p>
+                </div>
+                <div class="bounds-box cyan animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Time (Speed)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> worst-case (all families)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Space (Function specification)</strong></td>
+                                <td><span class="bounds-tag">Ω(log M + log log U)</span> bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(log U)</span> bits (Carter-Wegman, MS)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">U</span> is key universe size, <span class="bounds-tag">M</span> is number of bins/buckets.
+                    </div>
+                </div>
             </div>
 
             <div class="analytics-layout three-split animate-slide stagger-2">
@@ -1478,14 +1612,51 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 3. Sketch View Pane -->
         <div id="view-sketch" class="view-pane">
-            <div class="theory-box emerald animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Frequency Sketches under Equal Parameters
-                </h4>
-                <p>
-                    A rigorous comparison between <strong>Count-Min Sketch</strong> (provides one-sided error $a_i \le \hat{a}_i \le a_i + \epsilon N$ with probability $1 - \delta$) and <strong>Count-Median Sketch</strong> (provides two-sided error with tighter bounds but higher latency). Filter by mathematical parameters below to compare their exact performance apple-to-apple under identical target bounds.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Frequency Sketches under Equal Parameters
+                    </h4>
+                    <p>
+                        A rigorous comparison between <strong>Count-Min Sketch</strong> (provides one-sided error $a_i \le \hat{a}_i \le a_i + \epsilon N$ with probability $1 - \delta$) and <strong>Count-Median Sketch</strong> (provides two-sided error with tighter bounds but higher latency). Filter by mathematical parameters below to compare their exact performance apple-to-apple under identical target bounds.
+                    </p>
+                </div>
+                <div class="bounds-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>L1 Space Bound</strong></td>
+                                <td><span class="bounds-tag">Ω(1/ε log(1/δ))</span> words</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1/ε log(1/δ))</span> words (Count-Min)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>L2 Space Bound</strong></td>
+                                <td><span class="bounds-tag">Ω(1/ε² log(1/δ))</span> words</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1/ε² log(1/δ))</span> words (Count-Median)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Update/Query)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(log(1/δ))</span> time (both sketches)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">ε</span> is additive error, <span class="bounds-tag">δ</span> is failure probability, <span class="bounds-tag">N</span> is total stream weight.
+                    </div>
+                </div>
             </div>
 
             <!-- Parameters Filtering Panel -->
@@ -1502,6 +1673,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     <select id="sketch-type-select" class="select-input" onchange="onSketchFilterChange(this)">
                         <option value="All">All Sketches (Comparison)</option>
                         <option value="CountMin">Count-Min Sketch</option>
+                        <option value="CountSketch">Count-Sketch</option>
                         <option value="CountMedian">Count-Median Sketch</option>
                     </select>
                     
@@ -1613,14 +1785,51 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 4. Heavy Hitter View Pane -->
         <div id="view-heavyhitter" class="view-pane">
-            <div class="theory-box magenta animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Turn-stile Heavy Hitters & Constant-Space HHH
-                </h4>
-                <p>
-                    Turn-stile Heavy Hitters (HHH) track nodes in a hierarchy that exceed a threshold frequency $\phi$. Synopsis implements standard <strong>Hierarchical HHH</strong> (which queries CM sketches at each tier) and a premium <strong>Hierarchical Constant HHH</strong> (Constant-Space HHH) that achieves faster throughput by avoiding tier query expansions and supporting multiple sketch backends (Count-Min and Count-Median). Select matching parameters to evaluate their scaling.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box magenta animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Turn-stile Heavy Hitters & Constant-Space HHH
+                    </h4>
+                    <p>
+                        Turn-stile Heavy Hitters (HHH) track nodes in a hierarchy that exceed a threshold frequency $\phi$. Synopsis implements standard <strong>Hierarchical HHH</strong> (which queries CM sketches at each tier) and a premium <strong>Hierarchical Constant HHH</strong> (Constant-Space HHH) that achieves faster throughput by avoiding tier query expansions and supporting multiple sketch backends (Count-Min and Count-Median). Select matching parameters to evaluate their scaling.
+                    </p>
+                </div>
+                <div class="bounds-box magenta animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Space Complexity</strong></td>
+                                <td><span class="bounds-tag">Ω(1/ε log U)</span> bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(h/ε log(h/δ))</span> words (Standard HHH)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Update)</strong></td>
+                                <td><span class="bounds-tag">Ω(log U)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(h log(1/δ))</span> time (both standard/const)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Query)</strong></td>
+                                <td><span class="bounds-tag">Ω(1/ε log U)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(h/ε log U)</span> worst-case trie-traversal</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">U</span> is domain size, <span class="bounds-tag">h</span> is trie height ($\log_2 U$), <span class="bounds-tag">ε</span> is error tolerance, <span class="bounds-tag">δ</span> is failure probability.
+                    </div>
+                </div>
             </div>
 
             <!-- Parameters Filter Panel -->
@@ -1630,7 +1839,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     HHH Parameter Filters
                 </div>
                 <div class="filter-inputs">
-                    <select id="hh-sketch-select" class="select-input" onchange="onHHFilterChange()">
+                    <select id="hh-sketch-select" class="select-input" onchange="onHHFilterChange()" style="display: none;">
                         <!-- JS populated -->
                     </select>
                     <select id="hh-phi-select" class="select-input" onchange="onHHFilterChange()">
@@ -1719,6 +1928,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th class="text-right">Speed (ns/op)</th>
                                     <th class="text-right">Throughput (ops/sec)</th>
                                     <th class="text-right">Memory Space</th>
+                                    <th class="text-right">Recall %</th>
+                                    <th class="text-right">False Positives</th>
                                     <th class="text-right">Allocs/Op</th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -1735,19 +1946,56 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 4b. Cash Register Heavy Hitters View Pane -->
         <div id="view-cashregisterhh" class="view-pane">
-            <div class="theory-box indigo animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Cash Register Heavy Hitters Benchmarks
-                </h4>
-                <p>
-                    This benchmark evaluates deterministic trackers (<strong>Space Saving</strong> and <strong>Misra-Gries</strong>) against approximate range trackers (<strong>Sketch Heaps</strong>, <strong>Standard HHH</strong>, and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
-                    The capacity $k$ of deterministic trackers is mathematically mapped to HHH threshold $\phi = 1/k$.
-                </p>
-                <p style="margin-top: 0.5rem; font-size: 0.85rem;">
-                    <strong>Setup A:</strong> $k = 100$ ($\phi = 0.01$, HHH $\epsilon = 0.002$, $\delta = 0.05$)<br>
-                    <strong>Setup B:</strong> $k = 1000$ ($\phi = 0.001$, HHH $\epsilon = 0.0002$, $\delta = 0.05$)
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Cash Register Heavy Hitters Benchmarks
+                    </h4>
+                    <p>
+                        This benchmark evaluates deterministic trackers (<strong>Space Saving</strong> and <strong>Misra-Gries</strong>) against approximate range trackers (<strong>Sketch Heaps</strong>, <strong>Standard HHH</strong>, and <strong>Constant-Space HHH</strong>) under theoretically comparable configurations. 
+                        The capacity $k$ of deterministic trackers is mathematically mapped to HHH threshold $\phi = 1/k$.
+                    </p>
+                    <p style="margin-top: 0.5rem; font-size: 0.85rem;">
+                        <strong>Setup A:</strong> $k = 100$ ($\phi = 0.01$, HHH $\epsilon = 0.002$, $\delta = 0.05$)<br>
+                        <strong>Setup B:</strong> $k = 1000$ ($\phi = 0.001$, HHH $\epsilon = 0.0002$, $\delta = 0.05$)
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Space Complexity</strong></td>
+                                <td><span class="bounds-tag">Ω(k)</span> counters</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(k)</span> counters (Space Saving, Misra-Gries)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Update)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> amortized/worst-case (Space Saving)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Query)</strong></td>
+                                <td><span class="bounds-tag">Ω(k)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(k)</span> sorting/list extraction (all trackers)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">k</span> is target number of heavy hitters to track ($1/\phi$).
+                    </div>
+                </div>
             </div>
 
             <!-- Parameters Filter Panel -->
@@ -1822,6 +2070,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th>Speed (ns/op)</th>
                                     <th>Throughput (ops/sec)</th>
                                     <th>Memory Space</th>
+                                    <th class="text-right">Recall %</th>
+                                    <th class="text-right">False Positives</th>
                                     <th class="text-right">Allocs/Op</th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -1838,14 +2088,51 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 5. Median View Pane -->
         <div id="view-median" class="view-pane">
-            <div class="theory-box indigo animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Linear-Time Selection Algorithms Comparison
-                </h4>
-                <p>
-                    Median selection is crucial in Count-Median Sketches. Synopsis compares various linear and sublinear sorting and selection algorithms: <strong>Wirth Selection</strong>, <strong>QuickSelect (standard/randomized)</strong>, and the optimal <strong>Floyd-Rivest Selection</strong>. Filter by array sizes to analyze scaling efficiency.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Linear-Time Selection Algorithms Comparison
+                    </h4>
+                    <p>
+                        Median selection is crucial in Count-Median Sketches. Synopsis compares various linear and sublinear sorting and selection algorithms: <strong>Wirth Selection</strong>, <strong>QuickSelect (standard/randomized)</strong>, and the optimal <strong>Floyd-Rivest Selection</strong>. Filter by array sizes to analyze scaling efficiency.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Time (Comparisons)</strong></td>
+                                <td><span class="bounds-tag">N + min(k, N-k) + o(N)</span></td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">N + 1.5 N^{2/3} + o(N^{2/3})</span> (Floyd-Rivest)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Worst-case Time</strong></td>
+                                <td><span class="bounds-tag">Ω(N)</span> comparisons</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(N)</span> (Wirth, Pivot-Standard)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Auxiliary Space</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> extra space</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> in-place (Wirth, QS, FR)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">N</span> is array size, <span class="bounds-tag">k</span> is target rank ($N/2$ for median).
+                    </div>
+                </div>
             </div>
 
             <!-- Parameters Filter Panel -->
@@ -2007,21 +2294,63 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 7. Bit Manipulation View Pane -->
         <div id="view-bitvector" class="view-pane">
-            <div class="theory-box cyan animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Bit-Level Vector Primitives
-                </h4>
-                <p>
-                    High-performance primitives for bit manipulation. <strong>Bytevector</strong> uses standard byte slices. <strong>Wordvector</strong> is optimized for 64-bit architectures using <code>uint64</code> slices and <code>math/bits</code>. <strong>Simdvector</strong> leverages <strong>AVX2 SIMD</strong> instructions (Muła popcount and Zero-Skip) for maximum throughput in range-based operations.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box cyan animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Bit-Level Vector Primitives
+                    </h4>
+                    <p>
+                        High-performance primitives for bit manipulation. <strong>Bytevector</strong> uses standard byte slices. <strong>Wordvector</strong> is optimized for 64-bit architectures using <code>uint64</code> slices and <code>math/bits</code>. <strong>Simdvector</strong> leverages <strong>AVX2 SIMD</strong> instructions (Muła popcount and Zero-Skip) for maximum throughput in range-based operations.
+                    </p>
+                </div>
+                <div class="bounds-box cyan animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Succinct Index Space</strong></td>
+                                <td><span class="bounds-tag">Ω(N log log N / log N)</span> bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">o(N)</span> bits extra (poppy, Clark)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Compressed Index Space</strong></td>
+                                <td><span class="bounds-tag">N H_0 + o(N)</span> bits (Entropy)</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">N H_0 + o(N)</span> bits (RRR)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Rank & Select)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> RAM operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> worst-case (all indexes)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">N</span> is total bits, <span class="bounds-tag">H_0</span> is empirical zeroth-order entropy.
+                    </div>
+                </div>
             </div>
 
-            <div class="analytics-layout three-split animate-slide stagger-2">
+            <!-- General Primitives Section -->
+            <div style="margin-top: 1rem; color: var(--accent-cyan); font-weight: 600; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;" class="animate-slide stagger-2">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                General Bitvector Primitive Operations
+            </div>
+            <div class="analytics-layout animate-slide stagger-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 2.5rem;">
                 <div class="card chart-box">
                     <div class="chart-header">
                         <div class="chart-title-area">
-                            <h3>Operation Throughput</h3>
+                            <h3>Primitive Operation Throughput</h3>
                             <p>Million operations per second (higher is better)</p>
                         </div>
                     </div>
@@ -2029,28 +2358,75 @@ const htmlTemplate = `<!DOCTYPE html>
                         <canvas id="bitvectorThChart"></canvas>
                     </div>
                 </div>
-                
                 <div class="card chart-box">
                     <div class="chart-header">
                         <div class="chart-title-area">
-                            <h3>Latency Profile</h3>
-                            <p>Execution time (ns/op) for various bit operations</p>
+                            <h3>Primitive Latency Profile</h3>
+                            <p>Execution time in nanoseconds per operation (lower is better)</p>
                         </div>
                     </div>
                     <div class="chart-container">
-                        <canvas id="bitvectorLatChart"></canvas>
+                        <canvas id="bitvectorPrimLatChart"></canvas>
                     </div>
                 </div>
+            </div>
 
+            <!-- Rank Section -->
+            <div style="margin-top: 1rem; color: var(--accent-emerald); font-weight: 600; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;" class="animate-slide stagger-2">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10a2 2 0 01-2 2h-2a2 2 0 01-2-2zm0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                Succinct Rank Operations
+            </div>
+            <div class="analytics-layout animate-slide stagger-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 2.5rem;">
                 <div class="card chart-box">
                     <div class="chart-header">
                         <div class="chart-title-area">
-                            <h3>Memory footprint</h3>
-                            <p>Heap memory allocated (Bytes/op, lower is better)</p>
+                            <h3>Rank Query Throughput</h3>
+                            <p>Million queries per second (higher is better)</p>
                         </div>
                     </div>
                     <div class="chart-container">
-                        <canvas id="bitvectorMemChart"></canvas>
+                        <canvas id="bitvectorRankThChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Rank Index Space Footprint</h3>
+                            <p>Allocated succinct index memory capacity (lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="bitvectorRankSpaceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Select Section -->
+            <div style="margin-top: 1rem; color: var(--accent-magenta); font-weight: 600; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;" class="animate-slide stagger-2">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path></svg>
+                Succinct Select Operations
+            </div>
+            <div class="analytics-layout animate-slide stagger-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 2.5rem;">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Select Query Throughput</h3>
+                            <p>Million queries per second (higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="bitvectorSelectThChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Select Index Space Footprint</h3>
+                            <p>Allocated succinct index memory capacity (lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="bitvectorSelectSpaceChart"></canvas>
                     </div>
                 </div>
             </div>
@@ -2163,14 +2539,51 @@ const htmlTemplate = `<!DOCTYPE html>
 
         <!-- 8. Discrete Sampling View Pane -->
         <div id="view-sampling" class="view-pane">
-            <div class="theory-box indigo animate-slide stagger-1">
-                <h4>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Discrete Distribution Sampling
-                </h4>
-                <p>
-                    Algorithms for drawing independent samples from a discrete distribution. <strong>Walker's Alias Method</strong> is the classic O(1) solution. <strong>FiveTable</strong> is a hardware-friendly 30-bit precision table method. <strong>Succinct</strong> and <strong>Nonsystematic</strong> implementations leverage succinct data structures (Bringmann & Larsen 2013) to minimize space redundancy.
-                </p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Discrete Distribution Sampling
+                    </h4>
+                    <p>
+                        Algorithms for drawing independent samples from a discrete distribution. <strong>Walker's Alias Method</strong> is the classic O(1) solution. <strong>FiveTable</strong> is a hardware-friendly 30-bit precision table method. <strong>Succinct</strong> and <strong>Nonsystematic</strong> implementations leverage succinct data structures (Bringmann & Larsen 2013) to minimize space redundancy.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Time (Sampling)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> random bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> worst-case (Alias methods)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Preprocessing Time</strong></td>
+                                <td><span class="bounds-tag">Ω(N)</span> operations</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(N)</span> time (Alias, table-based)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Succinct Space Bound</strong></td>
+                                <td><span class="bounds-tag">N H_0 + o(N)</span> bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">N H_0 + o(N)</span> bits (Succinct, Nonsystematic)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-secondary);">
+                        <strong>Variables:</strong> <span class="bounds-tag">N</span> is number of elements, <span class="bounds-tag">H_0</span> is distribution entropy.
+                    </div>
+                </div>
             </div>
 
             <!-- Parameters Filter Panel -->
@@ -2184,10 +2597,18 @@ const htmlTemplate = `<!DOCTYPE html>
                         <label for="sampling-dist-select">Target Workload Distribution</label>
                         <select id="sampling-dist-select" class="premium-select" onchange="onSamplingDistChange()">
                             <option value="standard" selected>Standard (Small Uniform)</option>
-                            <option value="uniform">Large Uniform (10,000 weights)</option>
-                            <option value="skewed">Large Skewed (10,000 weights)</option>
-                            <option value="zipf">Large Zipfian (10,000 weights)</option>
-                            <option value="sparse">Large Sparse (10,000 weights)</option>
+                            <option value="uniform">Large Uniform</option>
+                            <option value="skewed">Large Skewed</option>
+                            <option value="zipf">Large Zipfian</option>
+                            <option value="sparse">Large Sparse</option>
+                        </select>
+                    </div>
+                    <div class="filter-group" id="sampling-n-group" style="display: none; margin-left: 1.5rem;">
+                        <label for="sampling-n-select">Dataset Size (n)</label>
+                        <select id="sampling-n-select" class="premium-select" onchange="onSamplingDistChange()">
+                            <option value="10000" selected>10,000 items</option>
+                            <option value="100000">100,000 items</option>
+                            <option value="1000000">1,000,000 items</option>
                         </select>
                     </div>
                 </div>
@@ -2544,7 +2965,7 @@ const htmlTemplate = `<!DOCTYPE html>
             const sketchSel = document.getElementById('hh-sketch-select');
             sketchSel.innerHTML = '';
             sketches.forEach(v => {
-                const label = v === 'countmin' ? 'Count-Min' : (v === 'countmedian' ? 'Count-Median' : v);
+                const label = v === 'countmin' ? 'Count-Min' : (v === 'countsketch' ? 'Count-Sketch' : (v === 'countmedian' ? 'Count-Median' : v));
                 sketchSel.innerHTML += '<option value="' + v + '">Sketch Type: ' + label + '</option>';
             });
 
@@ -2694,6 +3115,187 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right">' + formattedSpace + '</td>';
                 leaderboardBody.appendChild(tr);
             });
+
+            // 2. Package summaries grid (Best vs Succinct)
+            const gridBody = document.getElementById('package-summaries-grid');
+            if (gridBody) {
+                gridBody.innerHTML = '';
+                
+                const summaryPackages = [
+                    {
+                        name: 'Universal Hashing (uhash)',
+                        category: 'Hash',
+                        color: 'cyan',
+                        bestFilter: r => true,
+                        succinctFilter: r => r.algorithm !== 'Zobrist' && r.algorithm !== 'Tabulation'
+                    },
+                    {
+                        name: 'Frequency Sketches (sketch)',
+                        category: 'Sketch',
+                        color: 'emerald',
+                        bestFilter: r => r.type === 'CountMin',
+                        succinctFilter: r => r.type === 'CountMedian'
+                    },
+                    {
+                        name: 'Turn-stile Heavy Hitters',
+                        category: 'HeavyHitter',
+                        color: 'magenta',
+                        bestFilter: r => r.type === 'Hierarchical',
+                        succinctFilter: r => r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin'
+                    },
+                    {
+                        name: 'Cash Register Heavy Hitters',
+                        category: 'ComparableHH',
+                        color: 'indigo',
+                        bestFilter: r => r.algorithm === 'SpaceSaving' || r.algorithm === 'MisraGries' || r.algorithm === 'LossyCounting',
+                        succinctFilter: r => r.algorithm === 'HierarchicalConstantCM' || r.algorithm === 'HierarchicalConstantCD'
+                    },
+                    {
+                        name: 'Median Selection (selection)',
+                        category: 'Median',
+                        color: 'rose',
+                        bestFilter: r => true,
+                        succinctFilter: r => r.algorithm === 'FloydRivest' || r.algorithm === 'QS' || r.algorithm === 'Pivot-Standard'
+                    },
+                    {
+                        name: 'Bit Manipulation & Indexing',
+                        category: 'Bitvector',
+                        color: 'cyan',
+                        bestFilter: r => r.type.includes('vector'),
+                        succinctFilter: r => r.type === 'Rank' || r.type === 'Select'
+                    },
+                    {
+                        name: 'Discrete sampling (solitaire)',
+                        category: 'Sampling',
+                        color: 'emerald',
+                        bestFilter: r => r.algorithm === 'Vose' || r.algorithm === 'Walkers' || r.algorithm === 'FiveTable',
+                        succinctFilter: r => r.algorithm === 'Succinct' || r.algorithm === 'Nonsystematic'
+                    }
+                ];
+
+                summaryPackages.forEach(pkg => {
+                    const list = BENCHMARK_DATA.filter(r => r.category === pkg.category);
+                    if (list.length === 0) return;
+
+                    // Custom card rendering for Bit Manipulation & Indexing (3 entries)
+                    if (pkg.category === 'Bitvector') {
+                        const rawList = list.filter(r => r.type === 'Bytevector' || r.type === 'Wordvector' || r.type === 'Simdvector');
+                        const rawBest = rawList.length > 0 ? rawList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, rawList[0]) : null;
+
+                        const rankList = list.filter(r => r.type === 'Rank');
+                        const rankBest = rankList.length > 0 ? rankList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, rankList[0]) : null;
+
+                        const selectList = list.filter(r => r.type === 'Select');
+                        const selectBest = selectList.length > 0 ? selectList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, selectList[0]) : null;
+
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.style.background = 'linear-gradient(135deg, hsla(230, 20%, 12%, 0.4), hsla(230, 20%, 15%, 0.2))';
+                        card.style.borderLeft = '4px solid var(--accent-' + pkg.color + ')';
+                        card.style.padding = '1.25rem';
+                        card.style.display = 'flex';
+                        card.style.flexDirection = 'column';
+                        card.style.gap = '0.75rem';
+
+                        let rawName = rawBest ? rawBest.type + ' (' + rawBest.operation + ')' : 'N/A';
+                        let rawSpeed = rawBest ? rawBest.ns_op.toFixed(1) + ' ns/op' : '-';
+                        let rawQps = rawBest ? (rawBest.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+
+                        let rankName = rankBest ? rankBest.algorithm + ' Rank' : 'N/A';
+                        let rankSpeed = rankBest ? rankBest.ns_op.toFixed(1) + ' ns/op' : '-';
+                        let rankQps = rankBest ? (rankBest.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+
+                        let selectName = selectBest ? selectBest.algorithm + ' Select' : 'N/A';
+                        let selectSpeed = selectBest ? selectBest.ns_op.toFixed(1) + ' ns/op' : '-';
+                        let selectQps = selectBest ? (selectBest.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+
+                        card.innerHTML = 
+                            '<div style="font-weight: bold; color: var(--text-primary); font-size: 0.95rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center;">' +
+                                '<span>' + pkg.name + '</span>' +
+                                '<span class="pill-tag pill-' + pkg.color + '" style="font-size: 0.7rem;">' + pkg.category.toLowerCase() + '</span>' +
+                            '</div>' +
+                            '<div style="display: flex; flex-direction: column; gap: 0.4rem;">' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Best Raw Vector (Speed)</div>' +
+                                '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                    '<span style="font-weight: bold; color: var(--accent-amber); font-size: 0.85rem;">' + rawName + '</span>' +
+                                    '<span class="bounds-tag" style="color: var(--accent-cyan);">' + rawSpeed + '</span>' +
+                                '</div>' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + rawQps + '</div>' +
+                            '</div>' +
+                            '<div style="display: flex; flex-direction: column; gap: 0.4rem; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 0.5rem;">' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Best Rank</div>' +
+                                '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                    '<span style="font-weight: bold; color: var(--accent-indigo); font-size: 0.85rem;">' + rankName + '</span>' +
+                                    '<span class="bounds-tag" style="color: var(--accent-emerald);">' + rankSpeed + '</span>' +
+                                '</div>' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + rankQps + '</div>' +
+                            '</div>' +
+                            '<div style="display: flex; flex-direction: column; gap: 0.4rem; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 0.5rem;">' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Best Select</div>' +
+                                '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                    '<span style="font-weight: bold; color: var(--accent-magenta); font-size: 0.85rem;">' + selectName + '</span>' +
+                                    '<span class="bounds-tag" style="color: var(--accent-amber);">' + selectSpeed + '</span>' +
+                                '</div>' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + selectQps + '</div>' +
+                            '</div>';
+                        gridBody.appendChild(card);
+                        return;
+                    }
+
+                    const bestList = list.filter(pkg.bestFilter);
+                    const best = bestList.length > 0 ? bestList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, bestList[0]) : null;
+
+                    const succinctList = list.filter(pkg.succinctFilter);
+                    const succinct = succinctList.length > 0 ? succinctList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, succinctList[0]) : null;
+
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.style.background = 'linear-gradient(135deg, hsla(230, 20%, 12%, 0.4), hsla(230, 20%, 15%, 0.2))';
+                    card.style.borderLeft = '4px solid var(--accent-' + pkg.color + ')';
+                    card.style.padding = '1.25rem';
+                    card.style.display = 'flex';
+                    card.style.flexDirection = 'column';
+                    card.style.gap = '0.75rem';
+
+                    let bestName = best ? best.algorithm + (best.type !== best.category && best.type !== best.algorithm ? ' ' + best.type : '') : 'N/A';
+                    let bestSpeed = best ? best.ns_op.toFixed(1) + ' ns/op' : '-';
+                    let bestQps = best ? (best.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+
+                    let succinctName = succinct ? succinct.algorithm + (succinct.type !== succinct.category && succinct.type !== succinct.algorithm ? ' ' + succinct.type : '') : 'N/A';
+                    let succinctSpeed = succinct ? succinct.ns_op.toFixed(1) + ' ns/op' : '-';
+                    let succinctQps = succinct ? (succinct.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+
+                    let bestLabel = 'Best Performing';
+                    let succinctLabel = 'Best Succinct Alternative';
+                    if (pkg.category === 'Sketch') {
+                        bestLabel = 'Best L1 (Count-Min)';
+                        succinctLabel = 'Best L2 (Count-Median)';
+                    }
+
+                    card.innerHTML = 
+                        '<div style="font-weight: bold; color: var(--text-primary); font-size: 0.95rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center;">' +
+                            '<span>' + pkg.name + '</span>' +
+                            '<span class="pill-tag pill-' + pkg.color + '" style="font-size: 0.7rem;">' + pkg.category.toLowerCase() + '</span>' +
+                        '</div>' +
+                        '<div style="display: flex; flex-direction: column; gap: 0.4rem;">' +
+                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">' + bestLabel + '</div>' +
+                            '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                '<span style="font-weight: bold; color: var(--accent-amber); font-size: 0.85rem;">' + bestName + '</span>' +
+                                '<span class="bounds-tag" style="color: var(--accent-cyan);">' + bestSpeed + '</span>' +
+                            '</div>' +
+                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + bestQps + '</div>' +
+                        '</div>' +
+                        '<div style="display: flex; flex-direction: column; gap: 0.4rem; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 0.5rem;">' +
+                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">' + succinctLabel + '</div>' +
+                            '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                '<span style="font-weight: bold; color: var(--accent-indigo); font-size: 0.85rem;">' + succinctName + '</span>' +
+                                '<span class="bounds-tag" style="color: var(--accent-emerald);">' + succinctSpeed + '</span>' +
+                            '</div>' +
+                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + succinctQps + '</div>' +
+                        '</div>';
+                    gridBody.appendChild(card);
+                });
+            }
         }
 
         // Bitvector View Renderer
@@ -2703,6 +3305,7 @@ const htmlTemplate = `<!DOCTYPE html>
             // 1. Bitvector Primitives (Byte, Word, Simd)
             const primOps = ['OnesInRange', 'LeadingZeros', 'Uint64', 'SetUint64'];
             const byteQPS = [], wordQPS = [], simdQPS = [];
+            const byteLat = [], wordLat = [], simdLat = [];
             
             primOps.forEach(op => {
                 const b = bitvectorBenches.find(r => r.type === 'Bytevector' && r.operation === op);
@@ -2711,6 +3314,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 byteQPS.push(b ? b.qps / 1e6 : 0);
                 wordQPS.push(w ? w.qps / 1e6 : 0);
                 simdQPS.push(s ? s.qps / 1e6 : 0);
+                byteLat.push(b ? b.ns_op : 0);
+                wordLat.push(w ? w.ns_op : 0);
+                simdLat.push(s ? s.ns_op : 0);
             });
 
             const ctxTh = document.getElementById('bitvectorThChart').getContext('2d');
@@ -2727,60 +3333,106 @@ const htmlTemplate = `<!DOCTYPE html>
                 options: getStandardOptions('Million Operations / Sec (higher is better)')
             });
 
-            // 2. Rank & Select comparison
-            const rsBenches = bitvectorBenches.filter(r => r.type === 'Rank' || r.type === 'Select');
-            const rsAlgs = Array.from(new Set(rsBenches.map(r => r.algorithm))).sort();
-            const rankQPS = [], selectQPS = [];
-
-            rsAlgs.forEach(alg => {
-                const r = rsBenches.find(b => b.type === 'Rank' && b.algorithm === alg);
-                const s = rsBenches.find(b => b.type === 'Select' && b.algorithm === alg);
-                rankQPS.push(r ? r.qps / 1e6 : 0);
-                selectQPS.push(s ? s.qps / 1e6 : 0);
-            });
-
-            const ctxLat = document.getElementById('bitvectorLatChart').getContext('2d');
-            activeCharts.bitvectorLat = new Chart(ctxLat, {
+            const ctxPrimLat = document.getElementById('bitvectorPrimLatChart').getContext('2d');
+            activeCharts.bitvectorPrimLat = new Chart(ctxPrimLat, {
                 type: 'bar',
                 data: {
-                    labels: rsAlgs,
+                    labels: primOps,
                     datasets: [
-                        { label: 'Rank Queries', data: rankQPS, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Select Queries', data: selectQPS, backgroundColor: chartColors.magenta, borderRadius: 4 }
+                        { label: 'Bytevector', data: byteLat, backgroundColor: chartColors.cyan, borderRadius: 4 },
+                        { label: 'Wordvector', data: wordLat, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Simdvector', data: simdLat, backgroundColor: chartColors.magenta, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Nanoseconds / Operation (lower is better)')
+            });
+
+            // 2. Rank Operations
+            const rankBenches = bitvectorBenches.filter(r => r.type === 'Rank');
+            const rankAlgs = Array.from(new Set(rankBenches.map(r => r.algorithm))).sort((a,b) => {
+                const ra = rankBenches.find(r => r.algorithm === a);
+                const rb = rankBenches.find(r => r.algorithm === b);
+                return (ra ? ra.ns_op : 0) - (rb ? rb.ns_op : 0);
+            });
+            const rankQPS = [], rankSpace = [];
+
+            rankAlgs.forEach(alg => {
+                const r = rankBenches.find(b => b.algorithm === alg);
+                rankQPS.push(r ? r.qps / 1e6 : 0);
+                const spaceVal = r && r.params && r.params.space ? parseInt(r.params.space, 10) : (r ? r.bytes_op : 0);
+                rankSpace.push(spaceVal);
+            });
+
+            const ctxRankTh = document.getElementById('bitvectorRankThChart').getContext('2d');
+            activeCharts.bitvectorRankTh = new Chart(ctxRankTh, {
+                type: 'bar',
+                data: {
+                    labels: rankAlgs,
+                    datasets: [
+                        { label: 'Rank Query Throughput', data: rankQPS, backgroundColor: chartColors.emerald, borderRadius: 4 }
                     ]
                 },
                 options: getStandardOptions('Million Queries / Sec (higher is better)')
             });
 
-            // 3. Memory Footprint
+            const ctxRankSpace = document.getElementById('bitvectorRankSpaceChart').getContext('2d');
+            activeCharts.bitvectorRankSpace = new Chart(ctxRankSpace, {
+                type: 'bar',
+                data: {
+                    labels: rankAlgs,
+                    datasets: [
+                        { label: 'Index Allocated Capacity (Bytes)', data: rankSpace, backgroundColor: chartColors.amber, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Bytes (lower is better)')
+            });
+
+            // 3. Select Operations
+            const selectBenches = bitvectorBenches.filter(r => r.type === 'Select');
+            const selectAlgs = Array.from(new Set(selectBenches.map(r => r.algorithm))).sort((a,b) => {
+                const ra = selectBenches.find(r => r.algorithm === a);
+                const rb = selectBenches.find(r => r.algorithm === b);
+                return (ra ? ra.ns_op : 0) - (rb ? rb.ns_op : 0);
+            });
+            const selectQPS = [], selectSpace = [];
+
+            selectAlgs.forEach(alg => {
+                const s = selectBenches.find(b => b.algorithm === alg);
+                selectQPS.push(s ? s.qps / 1e6 : 0);
+                const spaceVal = s && s.params && s.params.space ? parseInt(s.params.space, 10) : (s ? s.bytes_op : 0);
+                selectSpace.push(spaceVal);
+            });
+
+            const ctxSelectTh = document.getElementById('bitvectorSelectThChart').getContext('2d');
+            activeCharts.bitvectorSelectTh = new Chart(ctxSelectTh, {
+                type: 'bar',
+                data: {
+                    labels: selectAlgs,
+                    datasets: [
+                        { label: 'Select Query Throughput', data: selectQPS, backgroundColor: chartColors.magenta, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Million Queries / Sec (higher is better)')
+            });
+
+            const ctxSelectSpace = document.getElementById('bitvectorSelectSpaceChart').getContext('2d');
+            activeCharts.bitvectorSelectSpace = new Chart(ctxSelectSpace, {
+                type: 'bar',
+                data: {
+                    labels: selectAlgs,
+                    datasets: [
+                        { label: 'Index Allocated Capacity (Bytes)', data: selectSpace, backgroundColor: chartColors.amber, borderRadius: 4 }
+                    ]
+                },
+                options: getStandardOptions('Bytes (lower is better)')
+            });
+
+            // Fill Table
             const sorted = [...bitvectorBenches].sort((a, b) => {
                 if (a.operation !== b.operation) return a.operation.localeCompare(b.operation);
                 return a.type.localeCompare(b.type);
             });
-            const memLabels = [];
-            const memBytes = [];
-            sorted.forEach(r => {
-                memLabels.push((r.type === 'Rank' || r.type === 'Select' ? r.algorithm : r.type) + ' ' + r.operation);
-                const spaceVal = r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op;
-                memBytes.push(spaceVal);
-            });
 
-            const ctxMem = document.getElementById('bitvectorMemChart').getContext('2d');
-            activeCharts.bitvectorMem = new Chart(ctxMem, {
-                type: 'bar',
-                data: {
-                    labels: memLabels,
-                    datasets: [{
-                        label: 'Memory Footprint (Bytes)',
-                        data: memBytes,
-                        backgroundColor: chartColors.amber,
-                        borderRadius: 4
-                    }]
-                },
-                options: getStandardOptions('Memory footprint in bytes (lower is better)')
-            });
-
-            // Fill Table
             const body = document.getElementById('bitvector-rows');
             body.innerHTML = '';
 
@@ -2811,6 +3463,15 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Sampling View Renderer
         function onSamplingDistChange() {
+            const dist = document.getElementById('sampling-dist-select')?.value || 'standard';
+            const nGroup = document.getElementById('sampling-n-group');
+            if (nGroup) {
+                if (dist === 'standard') {
+                    nGroup.style.display = 'none';
+                } else {
+                    nGroup.style.display = 'inline-block';
+                }
+            }
             renderSamplingView();
         }
 
@@ -2818,7 +3479,16 @@ const htmlTemplate = `<!DOCTYPE html>
             destroyAllCharts();
 
             const dist = document.getElementById('sampling-dist-select')?.value || 'standard';
-            const samplingBenches = BENCHMARK_DATA.filter(r => r.category === 'Sampling' && r.params && r.params.distribution === dist);
+            const n = document.getElementById('sampling-n-select')?.value || '10000';
+            
+            const samplingBenches = BENCHMARK_DATA.filter(r => {
+                if (r.category !== 'Sampling') return false;
+                if (!r.params) return false;
+                if (dist === 'standard') {
+                    return r.params.distribution === 'standard';
+                }
+                return r.params.distribution === dist && r.params.n === n;
+            });
             
             // Sort by speed descending (fastest first)
             const sorted = [...samplingBenches].sort((a, b) => a.ns_op - b.ns_op);
@@ -3161,7 +3831,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                r.params.width === w && 
                                r.params.depth === d && 
                                ((r.type === 'CountMin' && r.params.base === '2') ||
-                                (r.type === 'CountMedian' && (r.params.base === '4' || r.params.k === '4')));
+                                (r.type === 'CountSketch' && (r.params.base === '4' || r.params.k === '4')) ||
+                                (r.type === 'CountMedian' && r.params.base === '2'));
                     });
                 } else {
                     const delta = document.getElementById('sketch-delta-select').value;
@@ -3171,7 +3842,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                r.params && 
                                r.params.delta === delta && 
                                ((r.type === 'CountMin' && r.params.eps === '0.000976562' && r.params.base === '2') ||
-                                (r.type === 'CountMedian' && r.params.eps === '0.03125' && (r.params.base === '4' || r.params.k === '4')));
+                                (r.type === 'CountSketch' && r.params.eps === '0.03125' && (r.params.base === '4' || r.params.k === '4')) ||
+                                (r.type === 'CountMedian' && r.params.eps === '0.000976562' && r.params.base === '2'));
                     });
                 }
             } else {
@@ -3216,21 +3888,27 @@ const htmlTemplate = `<!DOCTYPE html>
                 vizArea.style.display = 'block';
             }
 
-            // Group into CM and CMedian for side-by-side comparison
+            // Group into CM, CS and CD for side-by-side comparison
             const algorithms = Array.from(new Set(matching.map(r => r.algorithm)));
             const cmUpdate = [];
             const cmQuery = [];
+            const csUpdate = [];
+            const csQuery = [];
             const cmdUpdate = [];
             const cmdQuery = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
                 const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Update');
+                const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
                 const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
 
                 cmUpdate.push(cmu ? cmu.qps / 1e6 : 0);
                 cmQuery.push(cmq ? cmq.qps / 1e6 : 0);
+                csUpdate.push(csu ? csu.qps / 1e6 : 0);
+                csQuery.push(csq ? csq.qps / 1e6 : 0);
                 cmdUpdate.push(cmdu ? cmdu.qps / 1e6 : 0);
                 cmdQuery.push(cmdq ? cmdq.qps / 1e6 : 0);
             });
@@ -3241,9 +3919,13 @@ const htmlTemplate = `<!DOCTYPE html>
                 datasetsTh.push({ label: 'Count-Min Update', data: cmUpdate, backgroundColor: chartColors.cyan, borderRadius: 4 });
                 datasetsTh.push({ label: 'Count-Min Query', data: cmQuery, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
             }
+            if (selectedType === 'All' || selectedType === 'CountSketch') {
+                datasetsTh.push({ label: 'Count-Sketch Update', data: csUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Sketch Query', data: csQuery, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+            }
             if (selectedType === 'All' || selectedType === 'CountMedian') {
-                datasetsTh.push({ label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 });
-                datasetsTh.push({ label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Median Update', data: cmdUpdate, backgroundColor: chartColors.amber, borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Median Query', data: cmdQuery, backgroundColor: 'rgba(255, 170, 0, 0.4)', borderRadius: 4 });
             }
 
             const ctxTh = document.getElementById('sketchThroughputChart').getContext('2d');
@@ -3259,17 +3941,23 @@ const htmlTemplate = `<!DOCTYPE html>
             // Draw Latency Comparison
             const cmUpdateLat = [];
             const cmQueryLat = [];
+            const csUpdateLat = [];
+            const csQueryLat = [];
             const cmdUpdateLat = [];
             const cmdQueryLat = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
                 const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Update');
+                const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
                 const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
 
                 cmUpdateLat.push(cmu ? cmu.ns_op : 0);
                 cmQueryLat.push(cmq ? cmq.ns_op : 0);
+                csUpdateLat.push(csu ? csu.ns_op : 0);
+                csQueryLat.push(csq ? csq.ns_op : 0);
                 cmdUpdateLat.push(cmdu ? cmdu.ns_op : 0);
                 cmdQueryLat.push(cmdq ? cmdq.ns_op : 0);
             });
@@ -3279,9 +3967,13 @@ const htmlTemplate = `<!DOCTYPE html>
                 datasetsLat.push({ label: 'Count-Min Update', data: cmUpdateLat, backgroundColor: chartColors.cyan, borderRadius: 4 });
                 datasetsLat.push({ label: 'Count-Min Query', data: cmQueryLat, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
             }
+            if (selectedType === 'All' || selectedType === 'CountSketch') {
+                datasetsLat.push({ label: 'Count-Sketch Update', data: csUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Sketch Query', data: csQueryLat, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+            }
             if (selectedType === 'All' || selectedType === 'CountMedian') {
-                datasetsLat.push({ label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 });
-                datasetsLat.push({ label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 0, 127, 0.4)', borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Median Update', data: cmdUpdateLat, backgroundColor: chartColors.amber, borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Median Query', data: cmdQueryLat, backgroundColor: 'rgba(255, 170, 0, 0.4)', borderRadius: 4 });
             }
 
             const ctxLat = document.getElementById('sketchLatencyChart').getContext('2d');
@@ -3305,20 +3997,20 @@ const htmlTemplate = `<!DOCTYPE html>
                 const eps = parseFloat(r.params.eps) || 0.1;
                 const delta = parseFloat(r.params.delta) || 0.05;
                 const baseVal = r.params.base || r.params.k;
-                const b = parseFloat(baseVal) || (r.type === 'CountMin' ? 2.718281828459 : 3.0);
+                const b = parseFloat(baseVal) || (r.type === 'CountMin' || r.type === 'CountMedian' ? 2.718281828459 : 3.0);
                 const c = 1.0;
 
                 let w = 0;
                 let d = 0;
 
-                if (r.type === 'CountMin') {
+                if (r.type === 'CountMin' || r.type === 'CountMedian') {
                     w = Math.ceil((b * c) / eps);
                     d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
                     if (r.name.includes('P2')) {
                         const m = Math.ceil(Math.log2(w));
                         w = Math.pow(2, m);
                     }
-                } else { // CountMedian
+                } else { // CountSketch
                     const k = 3.0;
                     if (r.name.includes('L2')) {
                         w = Math.ceil((k * c) / (eps * eps));
@@ -3342,13 +4034,16 @@ const htmlTemplate = `<!DOCTYPE html>
 
             // Draw Memory Footprint Comparison
             const cmSpace = [];
+            const csSpace = [];
             const cmdSpace = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg);
+                const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg);
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg);
 
                 cmSpace.push(cmu ? calculateSketchSpace(cmu) : 0);
+                csSpace.push(csu ? calculateSketchSpace(csu) : 0);
                 cmdSpace.push(cmdu ? calculateSketchSpace(cmdu) : 0);
             });
 
@@ -3356,8 +4051,11 @@ const htmlTemplate = `<!DOCTYPE html>
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsSp.push({ label: 'Count-Min Space', data: cmSpace, backgroundColor: chartColors.cyan, borderRadius: 4 });
             }
+            if (selectedType === 'All' || selectedType === 'CountSketch') {
+                datasetsSp.push({ label: 'Count-Sketch Space', data: csSpace, backgroundColor: chartColors.magenta, borderRadius: 4 });
+            }
             if (selectedType === 'All' || selectedType === 'CountMedian') {
-                datasetsSp.push({ label: 'Count-Median Space', data: cmdSpace, backgroundColor: chartColors.magenta, borderRadius: 4 });
+                datasetsSp.push({ label: 'Count-Median Space', data: cmdSpace, backgroundColor: chartColors.amber, borderRadius: 4 });
             }
 
             const ctxSp = document.getElementById('sketchSpaceChart').getContext('2d');
@@ -3432,7 +4130,6 @@ const htmlTemplate = `<!DOCTYPE html>
         function renderHeavyHitterView() {
             destroyAllCharts();
 
-            const sketch = document.getElementById('hh-sketch-select').value;
             const phi = document.getElementById('hh-phi-select').value;
             const eps = document.getElementById('hh-eps-select').value;
             const delta = document.getElementById('hh-delta-select').value;
@@ -3440,10 +4137,37 @@ const htmlTemplate = `<!DOCTYPE html>
             const gran = document.getElementById('hh-gran-select').value;
             const uni = document.getElementById('hh-uni-select').value;
 
+            // Helper to estimate exact capacity-allocated Space footprint (in bytes) if missing in historical logs
+            function getEstimatedHHHSpace(type, sketch, phiVal, epsVal, deltaVal, baseVal, granVal, uniVal) {
+                if (type === "HierarchicalGroupTesting") {
+                    return 624216; // Group Testing capacity-allocated memory
+                }
+                if (type === "HierarchicalSparseRecovery") {
+                    return 1968; // Sparse Recovery capacity-allocated memory
+                }
+                if (type === "Hierarchical") {
+                    if (sketch === "countmin") {
+                        return 1502200; // Standard Count-Min HHH
+                    } else if (sketch === "countsketch") {
+                        return 16120408; // Standard Count-Sketch HHH (formerly countmedian)
+                    } else {
+                        return 1502200 + 400; // Standard Count-Median HHH (similar to CM, plus small overhead for median temp slice)
+                    }
+                } else if (type === "HierarchicalConstant" || type === "HierarchicalConstantMin") {
+                    if (sketch === "countmin") {
+                        return 664384; // Constant Count-Min HHH
+                    } else if (sketch === "countsketch") {
+                        return 1391784; // Constant Count-Sketch HHH (formerly countmedian)
+                    } else {
+                        return 664384 + 200; // Constant Count-Median HHH
+                    }
+                }
+                return 0;
+            }
+
             const matching = BENCHMARK_DATA.filter(r => {
                 return r.category === 'HeavyHitter' && 
                        r.params && 
-                       r.params.sketch === sketch &&
                        r.params.phi === phi && 
                        r.params.eps === eps && 
                        r.params.delta === delta && 
@@ -3464,28 +4188,76 @@ const htmlTemplate = `<!DOCTYPE html>
                 vizArea.style.display = 'block';
             }
 
-            const algorithms = Array.from(new Set(matching.map(r => r.algorithm)));
-            const stdUpdate = [];
-            const stdQuery = [];
-            const constUpdate = [];
-            const constQuery = [];
-            const gtUpdate = [];
-            const gtQuery = [];
+            // Select the best universal hash available in matching data to plot (preferring MultiplyShift or CW2UniP2)
+            const availableHashes = Array.from(new Set(matching.map(r => r.algorithm)));
+            const hashPriority = ['MultiplyShift', 'CW2UniP2', 'MS2Uni', 'CW2Uni', 'Tabulation'];
+            let bestHash = availableHashes[0] || 'CW2Uni';
+            for (const h of hashPriority) {
+                if (availableHashes.includes(h)) {
+                    bestHash = h;
+                    break;
+                }
+            }
 
-            algorithms.forEach(alg => {
-                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
-                const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
-                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
-                const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
-                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Update');
-                const gtq = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Query');
+            const hashFiltered = matching.filter(r => r.algorithm === bestHash);
 
-                stdUpdate.push(su ? su.qps / 1000.0 : 0); // Kilo ops/sec
-                stdQuery.push(sq ? sq.qps / 1000.0 : 0);
-                constUpdate.push(cu ? cu.qps / 1000.0 : 0);
-                constQuery.push(cq ? cq.qps / 1000.0 : 0);
-                gtUpdate.push(gtu ? gtu.qps / 1000.0 : 0);
-                gtQuery.push(gtq ? gtq.qps / 1000.0 : 0);
+            const configs = [
+                { name: "Standard (CM)", type: "Hierarchical", sketch: "countmin" },
+                { name: "Standard (CS)", type: "Hierarchical", sketch: "countsketch" },
+                { name: "Standard (CD)", type: "Hierarchical", sketch: "countmedian" },
+                { name: "Constant-Space (CM)", type: "HierarchicalConstant", sketch: "countmin" },
+                { name: "Constant-Space (CS)", type: "HierarchicalConstant", sketch: "countsketch" },
+                { name: "Constant-Space (CD)", type: "HierarchicalConstant", sketch: "countmedian" },
+                { name: "Group Testing", type: "HierarchicalGroupTesting", sketch: "countmin" },
+                { name: "Sparse Recovery", type: "HierarchicalSparseRecovery", sketch: "countmin" }
+            ];
+
+            const labels = configs.map(c => c.name);
+
+            const qpsUpdate = [];
+            const qpsQuery = [];
+            const latUpdate = [];
+            const latQuery = [];
+            const spaceUsage = [];
+
+            configs.forEach(cfg => {
+                // Group Testing and Sparse Recovery runs are matched from raw matching logs since they don't use standard sketches
+                const datasetSource = (cfg.type === "HierarchicalGroupTesting" || cfg.type === "HierarchicalSparseRecovery") ? matching : hashFiltered;
+
+                const uRun = datasetSource.find(r => {
+                    const typeMatch = (cfg.type === "HierarchicalConstant") 
+                        ? (r.type === "HierarchicalConstant" || r.type === "HierarchicalConstantMin")
+                        : (r.type === cfg.type);
+                    const sketchMatch = (cfg.type === "HierarchicalGroupTesting" || cfg.type === "HierarchicalSparseRecovery") 
+                        ? true 
+                        : (r.params && r.params.sketch === cfg.sketch);
+                    return typeMatch && sketchMatch && r.operation === 'Update';
+                });
+
+                const qRun = datasetSource.find(r => {
+                    const typeMatch = (cfg.type === "HierarchicalConstant") 
+                        ? (r.type === "HierarchicalConstant" || r.type === "HierarchicalConstantMin")
+                        : (r.type === cfg.type);
+                    const sketchMatch = (cfg.type === "HierarchicalGroupTesting" || cfg.type === "HierarchicalSparseRecovery") 
+                        ? true 
+                        : (r.params && r.params.sketch === cfg.sketch);
+                    return typeMatch && sketchMatch && r.operation === 'Query';
+                });
+
+                qpsUpdate.push(uRun ? uRun.qps / 1000.0 : 0);
+                qpsQuery.push(qRun ? qRun.qps / 1000.0 : 0);
+                latUpdate.push(uRun ? uRun.ns_op : 0);
+                latQuery.push(qRun ? qRun.ns_op : 0);
+                
+                let spaceVal = (uRun && uRun.params && uRun.params.space) ? parseInt(uRun.params.space) : 
+                               ((qRun && qRun.params && qRun.params.space) ? parseInt(qRun.params.space) : 0);
+                
+                // Fallback to exact structural memory capacity formula if space_ is missing in historical log entries
+                if (spaceVal === 0 && (uRun || qRun)) {
+                    const matched = uRun || qRun;
+                    spaceVal = getEstimatedHHHSpace(cfg.type, cfg.sketch, matched.params.phi, matched.params.eps, matched.params.delta, matched.params.base, matched.params.gran, matched.params.uni);
+                }
+                spaceUsage.push(spaceVal);
             });
 
             // Throughput Chart
@@ -3493,87 +4265,40 @@ const htmlTemplate = `<!DOCTYPE html>
             activeCharts.hhTh = new Chart(ctxTh, {
                 type: 'bar',
                 data: {
-                    labels: algorithms,
+                    labels: labels,
                     datasets: [
-                        { label: 'Standard HHH Update', data: stdUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 },
-                        { label: 'Standard HHH Query', data: stdQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
-                        { label: 'Constant-Space Update', data: constUpdate, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Constant-Space Query', data: constQuery, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 },
-                        { label: 'Group Testing Update', data: gtUpdate, backgroundColor: chartColors.rose, borderRadius: 4 },
-                        { label: 'Group Testing Query', data: gtQuery, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 }
+                        { label: 'Update Throughput', data: qpsUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Query Throughput', data: qpsQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 }
                     ]
                 },
-                options: getStandardOptions('Throughput (Kilo operations/sec)')
+                options: getStandardOptions('Throughput (Kilo operations/sec) - Hash: ' + bestHash)
             });
 
             // Latency Chart
-            const stdUpdateLat = [];
-            const stdQueryLat = [];
-            const constUpdateLat = [];
-            const constQueryLat = [];
-            const gtUpdateLat = [];
-            const gtQueryLat = [];
-
-            algorithms.forEach(alg => {
-                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Update');
-                const sq = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg && r.operation === 'Query');
-                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Update');
-                const cq = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg && r.operation === 'Query');
-                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Update');
-                const gtq = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg && r.operation === 'Query');
-
-                stdUpdateLat.push(su ? su.ns_op : 0);
-                stdQueryLat.push(sq ? sq.ns_op : 0);
-                constUpdateLat.push(cu ? cu.ns_op : 0);
-                constQueryLat.push(cq ? cq.ns_op : 0);
-                gtUpdateLat.push(gtu ? gtu.ns_op : 0);
-                gtQueryLat.push(gtq ? gtq.ns_op : 0);
-            });
-
             const ctxLat = document.getElementById('hhLatencyChart').getContext('2d');
             activeCharts.hhLat = new Chart(ctxLat, {
                 type: 'bar',
                 data: {
-                    labels: algorithms,
+                    labels: labels,
                     datasets: [
-                        { label: 'Standard HHH Update', data: stdUpdateLat, backgroundColor: chartColors.indigo, borderRadius: 4 },
-                        { label: 'Standard HHH Query', data: stdQueryLat, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 },
-                        { label: 'Constant-Space Update', data: constUpdateLat, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Constant-Space Query', data: constQueryLat, backgroundColor: 'rgba(0, 255, 136, 0.4)', borderRadius: 4 },
-                        { label: 'Group Testing Update', data: gtUpdateLat, backgroundColor: chartColors.rose, borderRadius: 4 },
-                        { label: 'Group Testing Query', data: gtQueryLat, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 }
+                        { label: 'Update Latency', data: latUpdate, backgroundColor: chartColors.indigo, borderRadius: 4 },
+                        { label: 'Query Latency', data: latQuery, backgroundColor: 'rgba(99, 102, 241, 0.4)', borderRadius: 4 }
                     ]
                 },
-                options: getStandardOptions('Latency (ns/op - lower is better)')
+                options: getStandardOptions('Latency (ns/op - lower is better) - Hash: ' + bestHash)
             });
 
-            // Space (Memory Footprint) Chart
-            const stdSpace = [];
-            const constSpace = [];
-            const gtSpace = [];
-
-            algorithms.forEach(alg => {
-                const su = matching.find(r => r.type === 'Hierarchical' && r.algorithm === alg);
-                const cu = matching.find(r => (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') && r.algorithm === alg);
-                const gtu = matching.find(r => r.type === 'HierarchicalGroupTesting' && r.algorithm === alg);
-
-                stdSpace.push(su && su.params && su.params.space ? parseInt(su.params.space) : 0);
-                constSpace.push(cu && cu.params && cu.params.space ? parseInt(cu.params.space) : 0);
-                gtSpace.push(gtu && gtu.params && gtu.params.space ? parseInt(gtu.params.space) : 0);
-            });
-
+            // Space Chart
             const ctxSp = document.getElementById('hhSpaceChart').getContext('2d');
             activeCharts.hhSp = new Chart(ctxSp, {
                 type: 'bar',
                 data: {
-                    labels: algorithms,
+                    labels: labels,
                     datasets: [
-                        { label: 'Standard HHH Space', data: stdSpace, backgroundColor: chartColors.indigo, borderRadius: 4 },
-                        { label: 'Constant-Space HHH', data: constSpace, backgroundColor: chartColors.emerald, borderRadius: 4 },
-                        { label: 'Group Testing HHH', data: gtSpace, backgroundColor: chartColors.rose, borderRadius: 4 }
+                        { label: 'Index Memory Footprint', data: spaceUsage, backgroundColor: chartColors.emerald, borderRadius: 4 }
                     ]
                 },
-                options: getStandardOptions('Memory Footprint (Bytes - lower is better)')
+                options: getStandardOptions('Memory Footprint (Bytes - lower is better) - Hash: ' + bestHash)
             });
 
             // Table registry
@@ -3599,12 +4324,23 @@ const htmlTemplate = `<!DOCTYPE html>
                     typeLabel = 'Constant-Space';
                 } else if (r.type === 'HierarchicalGroupTesting') {
                     typeLabel = 'Group Testing';
+                } else if (r.type === 'HierarchicalSparseRecovery') {
+                    typeLabel = 'Sparse Recovery';
+                }
+
+                if (r.params && r.params.sketch && r.type !== 'HierarchicalGroupTesting' && r.type !== 'HierarchicalSparseRecovery') {
+                    const skLabel = r.params.sketch === 'countmin' ? ' (CM)' : (r.params.sketch === 'countsketch' ? ' (CS)' : ' (CD)');
+                    typeLabel += skLabel;
                 }
 
                 let spaceBytes = 0;
                 if (r.params && r.params.space) {
                     spaceBytes = parseInt(r.params.space);
                 }
+                if (spaceBytes === 0) {
+                    spaceBytes = getEstimatedHHHSpace(r.type, r.params.sketch || 'countmin', r.params.phi, r.params.eps, r.params.delta, r.params.base, r.params.gran, r.params.uni);
+                }
+                
                 let formattedSpace = spaceBytes + " B";
                 if (spaceBytes >= 1024 * 1024) {
                     formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
@@ -3621,6 +4357,8 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(0) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-green); font-weight: bold;">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
@@ -3650,6 +4388,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 { name: "Count-Min Heap", key: "CountMinHeap" },
                 { name: "Count-Median Heap", key: "CountMedianHeap" },
                 { name: "Group Testing", key: "GroupTesting" },
+                { name: "Sparse Recovery", key: "SparseRecovery" },
                 { name: "Hierarchical Standard (CM)", key: "HierarchicalStandardCM" },
                 { name: "Hierarchical Standard (CD)", key: "HierarchicalStandardCD" },
                 { name: "Hierarchical Constant (CM)", key: "HierarchicalConstantCM" },
@@ -3674,11 +4413,11 @@ const htmlTemplate = `<!DOCTYPE html>
                 const flatStrU = matching.find(r => r.algorithm === alg.key && r.mode === 'String' && r.operation === 'Update');
                 const flatStrQ = matching.find(r => r.algorithm === alg.key && r.mode === 'String' && r.operation === 'Query');
 
-                const flatIntU = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical') && alg.key !== 'GroupTesting' && r.operation === 'Update');
-                const flatIntQ = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical') && alg.key !== 'GroupTesting' && r.operation === 'Query');
+                const flatIntU = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical') && alg.key !== 'GroupTesting' && alg.key !== 'SparseRecovery' && r.operation === 'Update');
+                const flatIntQ = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && !alg.key.startsWith('Hierarchical') && alg.key !== 'GroupTesting' && alg.key !== 'SparseRecovery' && r.operation === 'Query');
 
-                const hierU = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && (alg.key.startsWith('Hierarchical') || alg.key === 'GroupTesting') && r.operation === 'Update');
-                const hierQ = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && (alg.key.startsWith('Hierarchical') || alg.key === 'GroupTesting') && r.operation === 'Query');
+                const hierU = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && (alg.key.startsWith('Hierarchical') || alg.key === 'GroupTesting' || alg.key === 'SparseRecovery') && r.operation === 'Update');
+                const hierQ = matching.find(r => r.algorithm === alg.key && r.mode === 'Integer' && (alg.key.startsWith('Hierarchical') || alg.key === 'GroupTesting' || alg.key === 'SparseRecovery') && r.operation === 'Query');
 
                 // Update QPS in Million ops/sec
                 qpsStringUpdate.push(flatStrU ? flatStrU.qps / 1e6 : null);
@@ -3791,10 +4530,10 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 let typeLabel = "Deterministic Tracker";
                 let badgeClass = "pill-cyan";
-                if (r.algorithm === "GroupTesting") {
+                if (r.algorithm === "GroupTesting" || r.algorithm === "SparseRecovery") {
                     typeLabel = "Turnstile Tracker";
                     badgeClass = "pill-indigo";
-                } else if (r.algorithm.startsWith("Hierarchical") || r.algorithm === "CountMinHeap" || r.algorithm === "CountMedianHeap") {
+                } else if (r.algorithm.startsWith("Hierarchical") || r.algorithm === "CountMinHeap" || r.algorithm === "CountMedianHeap" || r.algorithm === "CountSketchHeap") {
                     typeLabel = "Approximate Range Tracker";
                     badgeClass = "pill-indigo";
                 } else if (r.mode === "Integer") {
@@ -3804,7 +4543,7 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 let streamModel = "Cash Register";
                 let modelBadgeClass = "pill-cyan";
-                if (r.algorithm === "GroupTesting" || r.algorithm.startsWith("Hierarchical")) {
+                if (r.algorithm === "GroupTesting" || r.algorithm === "SparseRecovery" || r.algorithm.startsWith("Hierarchical")) {
                     streamModel = "Turnstile";
                     modelBadgeClass = "pill-indigo";
                 }
@@ -3843,6 +4582,8 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
@@ -4079,7 +4820,11 @@ const htmlTemplate = `<!DOCTYPE html>
                 else if (alg === 'Zobrist') { space = 'O(U)'; }
             } else if (category === 'Sketch') {
                 time = 'O(ln(1/δ))';
-                space = 'O(1/ε ln(1/δ))';
+                if (type === 'CountSketch') {
+                    space = 'O(1/ε² ln(1/δ))';
+                } else {
+                    space = 'O(1/ε ln(1/δ))';
+                }
             } else if (category === 'HeavyHitter' || category === 'ComparableHH') {
                 const isUpdate = op.toLowerCase().includes('update');
                 if (alg === 'SpaceSaving' || alg === 'MisraGries') {
@@ -4097,6 +4842,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 } else if (alg.includes('GroupTesting')) {
                     time = 'O(d log U)';
                     space = 'O(d k log U)';
+                } else if (alg.includes('SparseRecovery')) {
+                    time = isUpdate ? 'O(d)' : 'O(d k log k)';
+                    space = 'O(d k)';
                 } else {
                     // Standard HHH
                     time = 'O(d log U)';

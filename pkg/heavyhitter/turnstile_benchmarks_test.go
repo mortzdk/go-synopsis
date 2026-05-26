@@ -7,12 +7,15 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
 	"github.com/mortzdk/go-synopsis/pkg/sketch"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -44,6 +47,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 		factory sketch.Factory
 	}{
 		{"sketch_countmin", countmin.New},
+		{"sketch_countsketch", countsketch.New},
 		{"sketch_countmedian", countmedian.New},
 	}
 
@@ -62,14 +66,15 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := stdHHH.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalUpdate_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							b.ResetTimer()
 							for i := 0; i < b.N; i++ {
 								stdHHH.Update(zipfInts[i%streamSize]%universe, 1)
 							}
+							reportAccuracyTurnstile(b, stdHHH, zipfInts, streamSize, setup.phi)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate stdHHH for Query inside b.Run
 							stdHHHPop, _ := hierarchical.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
@@ -90,14 +95,15 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := constHHH.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalConstantUpdate_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalConstantUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							b.ResetTimer()
 							for i := 0; i < b.N; i++ {
 								constHHH.Update(zipfInts[i%streamSize]%universe, 1)
 							}
+							reportAccuracyTurnstile(b, constHHH, zipfInts, streamSize, setup.phi)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalConstantQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalConstantQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate constHHH for Query inside b.Run
 							constHHHPop, _ := constant.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
@@ -118,14 +124,15 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := gt.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							b.ResetTimer()
 							for i := 0; i < b.N; i++ {
 								gt.Update(zipfInts[i%streamSize]%universe, 1)
 							}
+							reportAccuracyTurnstile(b, gt, zipfInts, streamSize, setup.phi)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_MultiplyShift_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
 							// Pre-populate gt for Query inside b.Run
 							gtPop, _ := grouptesting.New(carterwegman.New2UniP2(mwc.New(42)), setup.phi, setup.eps, setup.del)
 							for i := 0; i < streamSize; i++ {
@@ -137,8 +144,95 @@ func BenchmarkTurnstileHH(b *testing.B) {
 							}
 						})
 					}
+
+					// ----------------------------------------
+					// 4. Sparse Recovery (Update & Query)
+					// ----------------------------------------
+					hashSR := carterwegman.New2UniP2(mwc.New(42))
+					hashFinger := carterwegman.New2UniP2(mwc.New(1337))
+					k := int(math.Ceil(1.0 / setup.eps))
+					sr, err := sparserecovery.New(hashSR, hashFinger, k)
+					if err == nil {
+						space := sr.Space()
+
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+							b.ResetTimer()
+							for i := 0; i < b.N; i++ {
+								sr.Update(zipfInts[i%streamSize]%universe, 1)
+							}
+							reportAccuracyTurnstile(b, sr, zipfInts, streamSize, setup.phi)
+						})
+
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+							// Pre-populate sr for Query inside b.Run
+							srPop, _ := sparserecovery.New(carterwegman.New2UniP2(mwc.New(42)), carterwegman.New2UniP2(mwc.New(1337)), k)
+							for i := 0; i < streamSize; i++ {
+								srPop.Update(zipfInts[i]%universe, 1)
+							}
+							b.ResetTimer()
+							for i := 0; i < b.N; i++ {
+								_ = srPop.Query()
+							}
+						})
+					}
 				}
 			}
 		}
 	}
+}
+
+func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts []int64, streamSize int, phi float64) {
+	b.StopTimer()
+	defer b.StartTimer()
+
+	trueFreqs := make(map[int64]int64)
+	passes := b.N / streamSize
+	rem := b.N % streamSize
+
+	streamFreqs := make(map[int64]int64)
+	for i := 0; i < streamSize; i++ {
+		streamFreqs[zipfInts[i]]++
+	}
+
+	for k, v := range streamFreqs {
+		trueFreqs[k] = v * int64(passes)
+	}
+	for i := 0; i < rem; i++ {
+		trueFreqs[zipfInts[i]]++
+	}
+
+	thresholdHeavy := phi * float64(b.N)
+	trueHH := make(map[int64]bool)
+	for k, v := range trueFreqs {
+		if float64(v) >= thresholdHeavy {
+			trueHH[k] = true
+		}
+	}
+
+	returned := make(map[int64]bool)
+	for _, res := range tracker.Query() {
+		returned[res] = true
+	}
+
+	hits := 0
+	for th := range trueHH {
+		if returned[th] {
+			hits++
+		}
+	}
+
+	recall := 100.0
+	if len(trueHH) > 0 {
+		recall = float64(hits) * 100.0 / float64(len(trueHH))
+	}
+
+	falsePositives := 0
+	for r := range returned {
+		if !trueHH[r] {
+			falsePositives++
+		}
+	}
+
+	b.ReportMetric(recall, "Recall_%")
+	b.ReportMetric(float64(falsePositives), "FalsePos")
 }
