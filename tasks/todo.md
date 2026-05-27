@@ -449,3 +449,14 @@ We successfully corrected the standard Hierarchical HHH implementation to restor
 3. **Comprehensive Mathematical Audit**: Audited all other algorithms (`GroupTesting`, `LossyCounting`, `MisraGries`, `SpaceSaving`, `SparseRecovery`, `Count-Min`, `Count-Sketch`, `SBF`, `WavingSketch`) using a specialized research subagent and confirmed they all align perfectly with their paper-specified bounds and initialization formulas.
 4. **Successful Verification**: Verified that all unit tests pass with a 100% success rate and confirmed stable performance and convergence across the entire benchmark suite.
 
+
+## Review (May 27, 2026 - Quantized Alias Sampler Implementation)
+
+We successfully designed and implemented a high-performance **Quantized (Fixed-Point) Alias Sampler** under the solitaire sampling package.
+
+### Key Outcomes
+1. **Floating-Point-Free Draw Path**: Implemented Vose's Alias Method in the discrete $\text{uint32}$ space, mapping probabilities to cutoff thresholds in $[0, 2^{32}-1]$. This completely eliminates floating-point comparisons and conversions on the draw path, leading to massive CPU throughput optimization.
+2. **Fast 128-bit Hardware Product Selection**: Utilized Go's standard library `math/bits.Mul64(r, N)` to calculate the high 64 bits of the 128-bit product for bucket index selection without 64-bit overflow, compiling directly to hardware-level instructions.
+3. **Unified Verification & Benchmarking**: Added a complete correctness test suite and integrated the sampler into the visualizer dashboard. Formally classified it as `Approximate` with Time: $\mathcal{O}(1)$, Space: $\mathcal{O}(N)$ bounds.
+4. **Clean Codebase**: Adheres strictly to `staticcheck` and compiles flawlessly with zero warnings. All changes committed on the `develop` branch.
+

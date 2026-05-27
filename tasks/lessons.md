@@ -239,3 +239,7 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Problem**: Large-scale refactoring and modernization updates (such as adoption of generics or restructuring of initialization parameters) can inadvertently drop critical mathematical variables or theoretical scaling parameters that unit tests do not catch (since the code still runs, but is theoretically sub-optimal or incorrect under rigorous bounds).
 - **Lesson**: During deep refactoring, strictly audit how inputs (e.g. $\delta$, $\epsilon$) map to internal structures. For standard Hierarchical HHH, individual level sketches must be scaled by the tree height and branching factor ($\delta_{\text{level}} = \frac{\delta \cdot \phi}{k \cdot \log_k m}$) to preserve the union bound over the hierarchy's traversal. Always consult git history tracking (`git log -p -G`) when suspecting a regression in operational parameters compared to academic specifications.
 
+### 49. Hardware 128-bit Product Scaling for Floating-Point Free Sampling
+- **Problem**: When scaling a 64-bit random number `r` to a bucket index in $[0, N-1]$, standard integer multiplication `r * N` discards the high 64 bits. Attempting to shift `(r * N) >> 64` always yields `0`, breaking index selection.
+- **Lesson**: Use Go's standard library `math/bits.Mul64(r, N)` to calculate the high 64 bits of the 128-bit product. This compiles directly to a single hardware assembly instruction (like `MULX`), allowing blazing-fast, floating-point-free bucket selection in $\mathcal{O}(1)$ time.
+
