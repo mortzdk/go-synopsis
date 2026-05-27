@@ -438,3 +438,14 @@ We successfully resolved key performance regressions in the Constant-Space HHH (
    - **Retained Go 1.24 `b.Loop()`**: Preserved modern range-over-func iterators for packages requiring heavy pre-population setup (`pkg/heavyhitter`, `pkg/frequencyestimation`, `pkg/sampling`, etc.) to run dataset loading exactly once and eliminate timer calibration overhead.
 4. **Clean codebase and tests**: All test suites compile perfectly and pass correctness sweeps with a 100% success rate across the entire repository.
 
+
+## Review (May 27, 2026 - Hierarchical HHH Delta Scaling Correction)
+
+We successfully corrected the standard Hierarchical HHH implementation to restore the correct theoretical scaled $\delta$ configuration for its underlying sketches and conducted a deep mathematical audit of all other data structures.
+
+### Key Outcomes
+1. **Restored Hierarchical Delta Scaling**: Re-introduced the correct theoretical scaling formula $\delta_{\text{level}} = \frac{\delta \cdot \phi}{k \cdot \log_k m}$ for the sketches inside standard Hierarchical HHH in `pkg/heavyhitter/hierarchical/hierarchical.go`. This restored the mathematically rigorous union bound guarantee over the top-down tree query traversal.
+2. **Identified Historical Regression Source**: Traced the discrepancy back to a prior refactoring in commit `3bedddd` where the scaling variable `del` was accidentally deleted, leaving raw, unscaled `delta` to be passed directly to the sketches.
+3. **Comprehensive Mathematical Audit**: Audited all other algorithms (`GroupTesting`, `LossyCounting`, `MisraGries`, `SpaceSaving`, `SparseRecovery`, `Count-Min`, `Count-Sketch`, `SBF`, `WavingSketch`) using a specialized research subagent and confirmed they all align perfectly with their paper-specified bounds and initialization formulas.
+4. **Successful Verification**: Verified that all unit tests pass with a 100% success rate and confirmed stable performance and convergence across the entire benchmark suite.
+

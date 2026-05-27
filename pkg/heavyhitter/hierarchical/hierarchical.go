@@ -95,6 +95,9 @@ func New(
 		threshold:   phi - epsilon,
 	}
 
+	// Scale delta across levels according to theory
+	deltaLevel := (delta * phi) / (float64(branching) * float64(logm))
+
 	// Theorem 10 (Hovmand & Nygaard, 2016):
 	// Detect if we are using a Count-Median sketch and scale epsilon to sqrt(eps)
 	// to achieve an L1 guarantee with O(1/eps) width.
@@ -112,7 +115,7 @@ func New(
 			s = sketchFactory()
 		}
 
-		if err := s.Init(hash, base, initEps, delta); err != nil {
+		if err := s.Init(hash, base, initEps, deltaLevel); err != nil {
 			return nil, err
 		}
 		h.tree[i] = s
