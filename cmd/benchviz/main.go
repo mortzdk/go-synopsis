@@ -2882,6 +2882,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <thead>
                             <tr>
                                 <th data-sort="type" data-table="sampling-rows" onclick="handleSort('sampling-rows','type',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th>Model</th>
                                 <th data-sort="operation" data-table="sampling-rows" onclick="handleSort('sampling-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
                                 <th data-sort="ns_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                 <th data-sort="qps" data-table="sampling-rows" onclick="handleSort('sampling-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
@@ -5091,8 +5092,11 @@ const htmlTemplate = `<!DOCTYPE html>
                 const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
                 const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
                 const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
+                const modelType = r.type === 'Additive' ? 'Approximate' : 'Exact';
+                const modelClass = modelType === 'Exact' ? 'pill-emerald' : 'pill-amber';
                 tr.innerHTML =
                     '<td class="td-name">' + r.type + '</td>' +
+                    '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
                     '<td><span class="pill-tag pill-indigo">' + r.operation + '</span></td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
