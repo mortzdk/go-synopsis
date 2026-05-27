@@ -2815,14 +2815,13 @@ const htmlTemplate = `<!DOCTYPE html>
                     <div class="filter-group">
                         <label for="sampling-dist-select">Target Workload Distribution</label>
                         <select id="sampling-dist-select" class="premium-select" onchange="onSamplingDistChange()">
-                            <option value="standard" selected>Standard (Small Uniform)</option>
-                            <option value="uniform">Large Uniform</option>
+                            <option value="uniform" selected>Large Uniform</option>
                             <option value="skewed">Large Skewed</option>
                             <option value="zipf">Large Zipfian</option>
                             <option value="sparse">Large Sparse</option>
                         </select>
                     </div>
-                    <div class="filter-group" id="sampling-n-group" style="display: none; margin-left: 1.5rem;">
+                    <div class="filter-group" id="sampling-n-group" style="display: inline-block; margin-left: 1.5rem;">
                         <label for="sampling-n-select">Dataset Size (n)</label>
                         <select id="sampling-n-select" class="premium-select" onchange="onSamplingDistChange()">
                             <option value="10000" selected>10,000 items</option>
@@ -3660,14 +3659,10 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Sampling View Renderer
         function onSamplingDistChange() {
-            const dist = document.getElementById('sampling-dist-select')?.value || 'standard';
+            const dist = document.getElementById('sampling-dist-select')?.value || 'uniform';
             const nGroup = document.getElementById('sampling-n-group');
             if (nGroup) {
-                if (dist === 'standard') {
-                    nGroup.style.display = 'none';
-                } else {
-                    nGroup.style.display = 'inline-block';
-                }
+                nGroup.style.display = 'inline-block';
             }
             renderSamplingView();
         }
@@ -3675,15 +3670,12 @@ const htmlTemplate = `<!DOCTYPE html>
         function renderSamplingView() {
             destroyAllCharts();
 
-            const dist = document.getElementById('sampling-dist-select')?.value || 'standard';
+            const dist = document.getElementById('sampling-dist-select')?.value || 'uniform';
             const n = document.getElementById('sampling-n-select')?.value || '10000';
             
             const samplingBenches = BENCHMARK_DATA.filter(r => {
                 if (r.category !== 'Sampling') return false;
                 if (!r.params) return false;
-                if (dist === 'standard') {
-                    return r.params.distribution === 'standard';
-                }
                 return r.params.distribution === dist && r.params.n === n;
             });
             
