@@ -50,9 +50,15 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - Point query benchmarks must fully load the structure (e.g., 100K updates) before timing, and report **AAE** (Average Absolute Error) and **ARE** (Average Relative Error) via `b.ReportMetric`.
 - For heavy hitter benchmarks, report **Recall**, **FP Rate**, and **Actual Errors** (items below the `(φ−ε)N` threshold) via `b.ReportMetric`.
 - Include "Fixed" size benchmarks to measure raw algorithm performance independent of initialization overhead.
+- **Balanced Benchmark Loops**: Divide benchmark suites based on complexity:
+  - Use traditional loops `for i := 0; i < b.N; i++` for low-level, high-frequency packages (`pkg/urand`, `pkg/uhash`, `pkg/bitvector`) to ensure full compiler inlining, instruction registers alignment, and absolute nanosecond precision.
+  - Use modern range-over-func iterators `for i := 0; b.Loop(); i++` for high-setup packages (`pkg/heavyhitter`, `pkg/frequencyestimation`, `pkg/sampling`) to execute dataset loading and matrix allocations exactly once, eliminating scaling calibration overhead.
 
 ### 3. Proof of Correctness
 - Sketch tests must verify that theoretical error bounds ($\epsilon, \delta$) hold across multiple runs with different seeds.
+- **HHH-Constant Bound Rules**: Enforce the theoretical subcritical branching requirement boundary:
+  $$\delta_{\text{level}} = \frac{0.5}{k}$$
+  for all internal approximate level tree sketches. This ensures the optimal minimal-depth configuration ($d=2$ for $k=2$), preserving cache locality and throughput.
 
 ### 4. Modern Toolchain
 - **Static Analysis**: The project uses `staticcheck` for linting. All code must pass `staticcheck ./...` before being merged. Avoid legacy tools like `golint` that do not support modern Go features.
@@ -67,3 +73,4 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 4. **Optimize**: Run profiles (`pprof`) and benchmarks to identify and resolve bottlenecks.
 5. **Document**: Update `README.md` and `papers/REFERENCES.md`.
 6. **Task Management**: Update `tasks/todo.md` and record any lessons in `tasks/lessons.md`.
+

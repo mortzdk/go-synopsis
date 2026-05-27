@@ -11,13 +11,14 @@ In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate
 ### Trie Crossover & Storage Architecture
 For a universe of size $M$ and a branching factor $k = 2^g$ (where $g$ is the `granularity` in bits per level), the tree structure is organized as:
 1. **Exact Storage (`top []int64`)**: Early tree layers where the possible number of prefix nodes $k^\ell \le w$ are stored exactly.
-2. **Approximate Storage (`tree []sketch.Sketch`)**: Deeper layers where each level holds a constant-sized sketch instance (Count-Min or Count-Median) initialized via `Init` with per-level $\delta_\ell = \alpha/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
-3. **Leaf Verification Sketch (`sketch sketch.Sketch`)**: A sketch used exclusively at the leaf level to verify surviving candidates and eliminate false positives. Its failure probability is derived from the union bound over expected candidate leaves.
+2. **Approximate Storage (`tree []frequencyestimation.Sketch`)**: Deeper layers where each level holds a constant-sized sketch instance (Count-Min or Count-Median) initialized via `Init` with per-level $\delta_\ell = 0.5/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
+3. **Leaf Verification Sketch (`sketch frequencyestimation.Sketch`)**: A sketch used exclusively at the leaf level to verify surviving candidates and eliminate false positives. Its failure probability is derived from the union bound over expected candidate leaves.
 
 ### Sketch Backends
-The algorithm accepts any `sketch.Factory` and supports two backends:
+The algorithm accepts any `frequencyestimation.SketchFactory` and supports two backends:
 - **Count-Min Sketch** (`countmin.New`): Provides $L_1$-norm error guarantees natively. Frequencies are never underestimated, guaranteeing 100% recall.
-- **Count-Median Sketch** (`countmedian.New`): Natively provides $L_2$-norm guarantees, but by Theorem 10 (Hovmand & Nygaard, 2016), setting the width to $\lceil 1/\epsilon \rceil$ yields an $L_1$ guarantee. During `Init`, if a Count-Median Sketch is detected, $\epsilon$ is automatically scaled to $\sqrt{\epsilon}$, so that both backends operate under equivalent space and identical $L_1$ error bounds.
+- **Count-Median Sketch** (`countmedian.New`): Provides $L_1$-norm error guarantees by setting the width to $\lceil b \cdot c / \epsilon \rceil$. It functions identically to Count-Min but utilizes median selection instead of minimum, providing robust resistance to heavy skewed skewness without automatic Theorem 10 $\sqrt{\epsilon}$ scaling.
+- **Count-Sketch** (`countsketch.New`): Natively provides $L_2$-norm guarantees, but under Theorem 10 (Hovmand & Nygaard, 2016), setting the width to $\lceil k \cdot c / \epsilon_{\text{effective}}^2 \rceil$ yields an $L_1$ guarantee. During `Init`, the HHH structure automatically scales $\epsilon$ to $\sqrt{\epsilon}$ for Count-Sketch to achieve optimal $O(1/\epsilon)$ width scaling.
 
 ---
 

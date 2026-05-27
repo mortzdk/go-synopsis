@@ -8,8 +8,8 @@
 package algl
 
 import (
-	"math"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math"
 )
 
 // AlgorithmL implementation of Li's Algorithm L for reservoir sampling.

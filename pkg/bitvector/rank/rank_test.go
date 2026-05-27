@@ -9,7 +9,6 @@ package rank_test
 
 import (
 	"math/rand"
-	"strconv"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank"
@@ -68,40 +67,5 @@ func TestRankImplementations(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func BenchmarkRank(b *testing.B) {
-	size := uint64(1000000)
-	bv := wordvector.New(size)
-	r := rand.New(rand.NewSource(42))
-	for i := uint64(0); i < size; i += 64 {
-		_, _ = bv.SetUint64(i, 64, r.Uint64())
-	}
-
-	implementations := []struct {
-		name string
-		r    rank.Rank
-	}{
-		{"NaivePopcount", naivepopcount.New(bv)},
-		{"Classic", classic.New(bv)},
-		{"Popcount", popcount.New(bv)},
-		{"Rank9", rank9.New(bv)},
-		{"RRR", rrr.New(bv)},
-		{"Interleaved", interleaved.New(bv)},
-		{"Poppy", poppy.New(bv)},
-		{"EF", ef.New(bv)},
-	}
-
-	for _, impl := range implementations {
-		space := impl.r.Space()
-		b.Run(impl.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				// Random query
-				query := uint64(rand.Intn(int(size)))
-				_ = impl.r.Rank(query)
-			}
-		})
 	}
 }

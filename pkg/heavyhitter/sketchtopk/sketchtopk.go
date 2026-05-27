@@ -15,8 +15,8 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 

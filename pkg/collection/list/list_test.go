@@ -66,22 +66,6 @@ func TestListFIFOPush(t *testing.T) {
 	}
 }
 
-func BenchmarkListFIFOPushBack(b *testing.B) {
-	q := NewFIFO[int](1024)
-	for i := 0; b.Loop(); i++ {
-		q.PushBack(i)
-	}
-}
-
-func BenchmarkListFIFOPushBackPop(b *testing.B) {
-	q := NewFIFO[int](1024)
-
-	for b.Loop() {
-		q.PushBack(1)
-		q.Pop()
-	}
-}
-
 func TestQueueLIFOPush(t *testing.T) {
 	q := NewLIFO[int](7)
 
@@ -156,21 +140,5 @@ func TestListMethods(t *testing.T) {
 	q2 := NewFIFO[int](1)
 	if q2.Pop() != 0 {
 		t.Error("Pop: expected 0 for empty list")
-	}
-}
-
-func BenchmarkListLIFOPushBack(b *testing.B) {
-	q := NewLIFO[int](1024)
-	for i := 0; b.Loop(); i++ {
-		q.PushFront(i)
-	}
-}
-
-func BenchmarkListLIFOPushFrontPop(b *testing.B) {
-	q := NewLIFO[int](1024)
-
-	for b.Loop() {
-		q.PushFront(1)
-		q.Pop()
 	}
 }

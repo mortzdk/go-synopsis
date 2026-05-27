@@ -66,24 +66,26 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := stdHHH.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								stdHHH.Update(zipfInts[i%streamSize]%universe, 1)
 							}
-							reportAccuracyTurnstile(b, stdHHH, zipfInts, streamSize, setup.phi)
+							b.ReportMetric(float64(space), "Space")
+							reportAccuracyTurnstile(b, stdHHH, zipfInts, streamSize, setup.phi, setup.eps)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							// Pre-populate stdHHH for Query inside b.Run
 							stdHHHPop, _ := hierarchical.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
 								stdHHHPop.Update(zipfInts[i]%universe, 1)
 							}
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								_ = stdHHHPop.Query()
 							}
+							b.ReportMetric(float64(stdHHHPop.Space()), "Space")
 						})
 					}
 
@@ -95,24 +97,26 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := constHHH.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalConstantUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalConstantUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								constHHH.Update(zipfInts[i%streamSize]%universe, 1)
 							}
-							reportAccuracyTurnstile(b, constHHH, zipfInts, streamSize, setup.phi)
+							b.ReportMetric(float64(space), "Space")
+							reportAccuracyTurnstile(b, constHHH, zipfInts, streamSize, setup.phi, setup.eps)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalConstantQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalConstantQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", sk.name, setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							// Pre-populate constHHH for Query inside b.Run
 							constHHHPop, _ := constant.New(sk.factory, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, math.E, universe, gran)
 							for i := 0; i < streamSize; i++ {
 								constHHHPop.Update(zipfInts[i]%universe, 1)
 							}
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								_ = constHHHPop.Query()
 							}
+							b.ReportMetric(float64(constHHHPop.Space()), "Space")
 						})
 					}
 
@@ -124,24 +128,26 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					if err == nil {
 						space := gt.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								gt.Update(zipfInts[i%streamSize]%universe, 1)
 							}
-							reportAccuracyTurnstile(b, gt, zipfInts, streamSize, setup.phi)
+							b.ReportMetric(float64(space), "Space")
+							reportAccuracyTurnstile(b, gt, zipfInts, streamSize, setup.phi, setup.eps)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalGroupTestingQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", "GroupTesting", setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							// Pre-populate gt for Query inside b.Run
 							gtPop, _ := grouptesting.New(carterwegman.New2UniP2(mwc.New(42)), setup.phi, setup.eps, setup.del)
 							for i := 0; i < streamSize; i++ {
 								gtPop.Update(zipfInts[i]%universe, 1)
 							}
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								_ = gtPop.Query()
 							}
+							b.ReportMetric(float64(gtPop.Space()), "Space")
 						})
 					}
 
@@ -150,29 +156,31 @@ func BenchmarkTurnstileHH(b *testing.B) {
 					// ----------------------------------------
 					hashSR := carterwegman.New2UniP2(mwc.New(42))
 					hashFinger := carterwegman.New2UniP2(mwc.New(1337))
-					k := int(math.Ceil(1.0 / setup.eps))
+					k := streamSize
 					sr, err := sparserecovery.New(hashSR, hashFinger, k)
 					if err == nil {
 						space := sr.Space()
 
-						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								sr.Update(zipfInts[i%streamSize]%universe, 1)
 							}
-							reportAccuracyTurnstile(b, sr, zipfInts, streamSize, setup.phi)
+							b.ReportMetric(float64(space), "Space")
+							reportAccuracyTurnstile(b, sr, zipfInts, streamSize, setup.phi, setup.eps)
 						})
 
-						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_space_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, space), func(b *testing.B) {
+						b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran), func(b *testing.B) {
 							// Pre-populate sr for Query inside b.Run
 							srPop, _ := sparserecovery.New(carterwegman.New2UniP2(mwc.New(42)), carterwegman.New2UniP2(mwc.New(1337)), k)
 							for i := 0; i < streamSize; i++ {
 								srPop.Update(zipfInts[i]%universe, 1)
 							}
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								_ = srPop.Query()
 							}
+							b.ReportMetric(float64(srPop.Space()), "Space")
 						})
 					}
 				}
@@ -181,7 +189,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 	}
 }
 
-func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts []int64, streamSize int, phi float64) {
+func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts []int64, streamSize int, phi float64, eps float64) {
 	b.StopTimer()
 	defer b.StartTimer()
 
@@ -202,7 +210,7 @@ func reportAccuracyTurnstile(b *testing.B, tracker heavyhitter.Integer, zipfInts
 	}
 
 	thresholdHeavy := phi * float64(b.N)
-	thresholdError := (phi - 0.01) * float64(b.N) // Use eps=0.01 for turnstile benchmarks
+	thresholdError := (phi - eps) * float64(b.N)
 	trueHH := make(map[int64]bool)
 	trueCandidates := make(map[int64]bool)
 	for k, v := range trueFreqs {

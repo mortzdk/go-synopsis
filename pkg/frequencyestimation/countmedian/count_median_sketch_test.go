@@ -191,15 +191,15 @@ func testCountMedianSketchRangeSum(t *testing.T, h uhash.Uhash, b float64, epsil
 
 func testCountMedianSketchPrecision(t *testing.T, h uhash.Uhash, b float64, epsilon float64, delta float64, name string) {
 	var (
-		diff        float64
-		max         int64
-		j           int64
-		i           int64
-		estimate    int64
-		sum         int64
-		errorCount  int64
-		universe    int64
-		A           = [10][2]int64{
+		diff       float64
+		max        int64
+		j          int64
+		i          int64
+		estimate   int64
+		sum        int64
+		errorCount int64
+		universe   int64
+		A          = [10][2]int64{
 			{1, 3543},
 			{2, 7932},
 			{3, 8234},

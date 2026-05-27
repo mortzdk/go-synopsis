@@ -116,6 +116,3 @@ func TestTabulationHash(t *testing.T) {
 func TestTabulationSign(t *testing.T) {
 	testSign(t, New(mwc.New(42)), 128, "Tabulation")
 }
-
-
-

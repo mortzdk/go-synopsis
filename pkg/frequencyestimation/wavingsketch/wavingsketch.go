@@ -75,7 +75,7 @@ func New(h uhash.Uhash, w int64, d int64) (*Sketch, error) {
 
 	for i := int64(0); i < d; i++ {
 		for j := int64(0); j < 2; j++ {
-			copy(s.hashData[i*int64(o)*2+j*int64(o) : i*int64(o)*2+(j+1)*int64(o)], h.Gen())
+			copy(s.hashData[i*int64(o)*2+j*int64(o):i*int64(o)*2+(j+1)*int64(o)], h.Gen())
 		}
 	}
 

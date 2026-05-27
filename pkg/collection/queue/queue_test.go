@@ -202,22 +202,6 @@ func TestQueueFIFOSpace(t *testing.T) {
 	}
 }
 
-func BenchmarkQueueFIFOPushBack(b *testing.B) {
-	q := NewFIFO[int](1024)
-	for i := 0; b.Loop(); i++ {
-		q.PushBack(i)
-	}
-}
-
-func BenchmarkQueueFIFOPushBackPop(b *testing.B) {
-	q := NewFIFO[int](1024)
-
-	for b.Loop() {
-		q.PushBack(1)
-		q.Pop()
-	}
-}
-
 func TestQueueLIFONew(t *testing.T) {
 	q := NewLIFO[int](7)
 
@@ -508,21 +492,5 @@ func TestQueueExtra(t *testing.T) {
 
 	if q3.Space() == 0 {
 		t.Error("Space: expected non-zero")
-	}
-}
-
-func BenchmarkQueueLIFOPushFront(b *testing.B) {
-	q := NewLIFO[int](1024)
-	for i := 0; b.Loop(); i++ {
-		q.PushFront(i)
-	}
-}
-
-func BenchmarkQueueLIFOPushFrontPop(b *testing.B) {
-	q := NewLIFO[int](1024)
-
-	for b.Loop() {
-		q.PushFront(1)
-		q.Pop()
 	}
 }

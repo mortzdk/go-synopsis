@@ -206,9 +206,3 @@ func TestMultiplyShiftSeedAndReset(t *testing.T) {
 
 	// TODO: check reset of hash generates same hashes
 }
-
-
-
-
-
-

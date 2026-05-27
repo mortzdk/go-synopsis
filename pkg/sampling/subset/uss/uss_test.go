@@ -1,9 +1,9 @@
 package uss_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/uss"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestUSS(t *testing.T) {

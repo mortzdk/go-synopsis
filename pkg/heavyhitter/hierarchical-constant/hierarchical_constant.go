@@ -105,6 +105,8 @@ func New(
 		initEps = math.Sqrt(epsilon)
 	}
 
+	deltaLevel := 0.5 / float64(branching)
+
 	for i := uint8(0); i < logm-levels; i++ {
 		var s frequencyestimation.Sketch
 		if i == 0 {
@@ -113,7 +115,7 @@ func New(
 			s = sketchFactory()
 		}
 
-		if err := s.Init(hash, base, initEps, delta); err != nil {
+		if err := s.Init(hash, base, initEps, deltaLevel); err != nil {
 			return nil, err
 		}
 		h.tree[i] = s

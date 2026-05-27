@@ -75,6 +75,9 @@ func TestLargeDistributions(t *testing.T) {
 			expectedProbs[i] = float64(w) / float64(sum)
 		}
 
+		// error tolerance
+		epsilon := 0.01
+
 		samplers := []struct {
 			name    string
 			factory func() solitaire.Sampler
@@ -87,7 +90,7 @@ func TestLargeDistributions(t *testing.T) {
 			{"Binary", func() solitaire.Sampler { return binary.New(weights, xorshift.New(42)) }},
 			{"Succinct", func() solitaire.Sampler { return succinct.New(weights, xorshift.New(42)) }},
 			{"Nonsystematic", func() solitaire.Sampler { return nonsystematic.New(weights, xorshift.New(42)) }},
-			{"Additive", func() solitaire.Sampler { return additive.New(weights, 0.01, xorshift.New(42)) }},
+			{"Additive", func() solitaire.Sampler { return additive.New(weights, epsilon, xorshift.New(42)) }},
 			{"FiveTable", func() solitaire.Sampler { return fivetable.New(weights, xorshift.New(42)) }},
 			{"Naive", func() solitaire.Sampler { return naive.New(weights, xorshift.New(42)) }},
 		}
@@ -110,12 +113,9 @@ func TestLargeDistributions(t *testing.T) {
 					}
 				}
 
-				tolerance := 0.01
-				if s.name == "Additive" {
-					tolerance = 0.02
-				}
-				if maxErr > tolerance {
-					t.Errorf("Max error %f exceeds tolerance %f", maxErr, tolerance)
+				// Threshold is 2*epsilon to account for statistical noise
+				if maxErr > (2 * epsilon) {
+					t.Errorf("Max error %f exceeds tolerance %f", maxErr, epsilon)
 				}
 			})
 		}

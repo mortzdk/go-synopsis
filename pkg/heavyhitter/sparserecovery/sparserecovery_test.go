@@ -73,14 +73,14 @@ func TestSparseRecoveryPeeling(t *testing.T) {
 	// Insert 8 distinct items with positive and negative weights
 	// (Under 10 capacity, this should recover perfectly)
 	updates := map[int64]int64{
-		5:    10,
-		12:   -3,
-		27:   15,
-		42:   22,
-		88:   -8,
-		99:   4,
-		123:  11,
-		999:  -17,
+		5:   10,
+		12:  -3,
+		27:  15,
+		42:  22,
+		88:  -8,
+		99:  4,
+		123: 11,
+		999: -17,
 	}
 
 	for k, v := range updates {

@@ -81,10 +81,21 @@ bench: vet fmt lint
 	$(TEST) -bench . $(FILES)
 
 report:
+	@if [ -f benchmarks_raw.log ]; then \
+		echo "Found pre-saved benchmarks_raw.log. Generating report from cache..."; \
+		go run cmd/benchviz/main.go -file benchmarks_raw.log; \
+	else \
+		echo "No benchmarks_raw.log found. Running live benchmark suite..."; \
+		go run cmd/benchviz/main.go; \
+	fi
+
+report-live:
+	@echo "Forcing a live benchmark suite run..."
 	go run cmd/benchviz/main.go
 
 report-clean:
-	rm -f benchmark_report.html
+	@echo "Cleaning up generated reports and raw benchmark logs..."
+	rm -f benchmark_report.html benchmarks_raw.log
 
 cover: test
 	@for d in $(FILES); do \

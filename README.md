@@ -16,9 +16,12 @@ A wide array of universal hash functions providing different trade-offs between 
 - **Multiply-Shift**: Fast and portable 2-independent hashing.
 - **Carter-Wegman**: Classic prime-based 2-universal hashing.
 
-### Sketches (Frequency Estimation)
-- **Count-Min Sketch**: Space-efficient frequency estimation of items in a stream. Highly optimized (~130ns update).
-- **Count-Median Sketch (Count Sketch)**: Variation for better handling of skewed distributions, providing $L_2$ error guarantees.
+### Sketches & Filters (Frequency Estimation)
+- **Count-Min Sketch** (`countmin.New`): Space-efficient frequency estimation of items in a stream, providing $L_1$-norm guarantees.
+- **Count-Sketch** (`countsketch.New`): Variation for skewed distributions, providing $L_2$-norm guarantees.
+- **Count-Median Sketch** (`countmedian.New`): Provides $L_1$ frequency estimation with unbiased median-based queries.
+- **Spectral Bloom Filter (SBF)** (`sbf.New`): Compact set-membership and frequency estimation filter using multiple hashing functions.
+- **WavingSketch** (`wavingsketch.New`): State-of-the-art unbiased frequency estimation using bucket-level swapping.
 
 ### Heavy Hitters
 - **Hierarchical Heavy Hitters**: Efficiently find the most frequent items and their ranges in a data stream using prefix hierarchies.

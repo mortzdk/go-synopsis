@@ -12,8 +12,8 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/median"
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/median"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 

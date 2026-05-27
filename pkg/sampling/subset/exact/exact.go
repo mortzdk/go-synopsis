@@ -8,9 +8,9 @@
 package exact
 
 import (
-	"unsafe"
-	"math/bits"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math/bits"
+	"unsafe"
 )
 
 // Exact implementation for sampling exactly k items without replacement
@@ -58,7 +58,7 @@ func (e *Exact) Draw() []uint64 {
 	sampled := make([]uint64, 0, e.k)
 	tree := make([]float64, len(e.tree))
 	copy(tree, e.tree) // Copy tree to modify it during drawing
-	
+
 	for i := 0; i < e.k; i++ {
 		total := tree[1]
 		if total <= 0 {

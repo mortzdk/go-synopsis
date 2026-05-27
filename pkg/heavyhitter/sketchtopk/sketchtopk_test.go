@@ -12,8 +12,8 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )

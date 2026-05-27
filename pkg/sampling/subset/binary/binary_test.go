@@ -1,9 +1,9 @@
 package binary_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/binary"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestBinary(t *testing.T) {

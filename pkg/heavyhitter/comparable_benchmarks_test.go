@@ -14,6 +14,9 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
@@ -23,9 +26,6 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -92,33 +92,36 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Flat Space Saving (String)
 		ssString := spacesaving.New(setup.k)
-		b.Run(fmt.Sprintf("Update_SpaceSaving_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, ssString.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Update_SpaceSaving_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				ssString.Update(zipfStrings[i%streamSize], 1)
 			}
-			reportAccuracy(b, ssString, zipfInts, zipfStrings, streamSize, setup.phi)
+			b.ReportMetric(float64(ssString.Space()), "Space")
+			reportAccuracy(b, ssString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 		})
 
 		// Flat Misra-Gries (String)
 		mgString := misragries.New(setup.k)
-		b.Run(fmt.Sprintf("Update_MisraGries_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, mgString.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Update_MisraGries_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				mgString.Update(zipfStrings[i%streamSize], 1)
 			}
-			reportAccuracy(b, mgString, zipfInts, zipfStrings, streamSize, setup.phi)
+			b.ReportMetric(float64(mgString.Space()), "Space")
+			reportAccuracy(b, mgString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 		})
 
 		// Flat Lossy Counting (String)
 		lcString, err := lossycounting.New(1.0 / float64(setup.k))
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_LossyCounting_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_LossyCounting_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					lcString.Update(zipfStrings[i%streamSize], 1)
 				}
-				reportAccuracy(b, lcString, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(lcString.Space()), "Space")
+				reportAccuracy(b, lcString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -127,12 +130,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cmhHash := carterwegman.New2UniP2(mwc.New(42))
 		cmhString, err := sketchtopk.NewCountMinHeap(setup.k, cmhHash, 2.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_CountMinHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountMinHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cmhString.Update(zipfStrings[i%streamSize], 1)
 				}
-				reportAccuracy(b, cmhString, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(cmhString.Space()), "Space")
+				reportAccuracy(b, cmhString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -140,11 +144,12 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cshHash := carterwegman.New2UniP2(mwc.New(42))
 		cshString, err := sketchtopk.NewCountSketchHeap(setup.k, cshHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_CountSketchHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cshString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountSketchHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cshString.Update(zipfStrings[i%streamSize], 1)
 				}
+				b.ReportMetric(float64(cshString.Space()), "Space")
 			})
 		}
 
@@ -152,12 +157,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cmdhHash := carterwegman.New2UniP2(mwc.New(42))
 		cmdhString, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhHash, 2.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_CountMedianHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmdhString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountMedianHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cmdhString.Update(zipfStrings[i%streamSize], 1)
 				}
-				reportAccuracy(b, cmdhString, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(cmdhString.Space()), "Space")
+				reportAccuracy(b, cmdhString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -168,35 +174,38 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		// Adapted Space Saving (Integer)
 		ssIntTracker := spacesaving.New(setup.k)
 		ssInt := heavyhitter.NewDeterministicInteger(ssIntTracker)
-		b.Run(fmt.Sprintf("Update_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, ssInt.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Update_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				ssInt.Update(zipfInts[i%streamSize], 1)
 			}
-			reportAccuracy(b, ssInt, zipfInts, zipfStrings, streamSize, setup.phi)
+			b.ReportMetric(float64(ssInt.Space()), "Space")
+			reportAccuracy(b, ssInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 		})
 
 		// Adapted Misra-Gries (Integer)
 		mgIntTracker := misragries.New(setup.k)
 		mgInt := heavyhitter.NewDeterministicInteger(mgIntTracker)
-		b.Run(fmt.Sprintf("Update_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, mgInt.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Update_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				mgInt.Update(zipfInts[i%streamSize], 1)
 			}
-			reportAccuracy(b, mgInt, zipfInts, zipfStrings, streamSize, setup.phi)
+			b.ReportMetric(float64(mgInt.Space()), "Space")
+			reportAccuracy(b, mgInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 		})
 
 		// Adapted Lossy Counting (Integer)
 		lcIntTracker, err := lossycounting.New(1.0 / float64(setup.k))
 		if err == nil {
 			lcInt := heavyhitter.NewDeterministicInteger(lcIntTracker)
-			b.Run(fmt.Sprintf("Update_LossyCounting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_LossyCounting_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					lcInt.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, lcInt, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(lcInt.Space()), "Space")
+				reportAccuracy(b, lcInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -205,12 +214,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cmhIntTracker, err := sketchtopk.NewCountMinHeap(setup.k, cmhIntHash, 2.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			cmhInt := heavyhitter.NewDeterministicInteger(cmhIntTracker)
-			b.Run(fmt.Sprintf("Update_CountMinHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountMinHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cmhInt.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, cmhInt, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(cmhInt.Space()), "Space")
+				reportAccuracy(b, cmhInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -219,11 +229,12 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cshIntTracker, err := sketchtopk.NewCountSketchHeap(setup.k, cshIntHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			cshInt := heavyhitter.NewDeterministicInteger(cshIntTracker)
-			b.Run(fmt.Sprintf("Update_CountSketchHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cshInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountSketchHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cshInt.Update(zipfInts[i%streamSize], 1)
 				}
+				b.ReportMetric(float64(cshInt.Space()), "Space")
 			})
 		}
 
@@ -232,12 +243,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 2.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			cmhInt := heavyhitter.NewDeterministicInteger(cmdhIntTracker)
-			b.Run(fmt.Sprintf("Update_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					cmhInt.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, cmhInt, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(cmhInt.Space()), "Space")
+				reportAccuracy(b, cmhInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -245,26 +257,28 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		gtIntHash := carterwegman.New2UniP2(mwc.New(42))
 		gtInt, err := grouptesting.New(gtIntHash, 1.0/float64(setup.k), 1.0/(2.0*float64(setup.k)), setup.del)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_GroupTesting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, gtInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_GroupTesting_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					gtInt.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, gtInt, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(gtInt.Space()), "Space")
+				reportAccuracy(b, gtInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
 		// Sparse Recovery (Integer)
 		srIntHash := carterwegman.New2UniP2(mwc.New(42))
 		srIntFinger := carterwegman.New2UniP2(mwc.New(1337))
-		srInt, err := sparserecovery.New(srIntHash, srIntFinger, setup.k)
+		srInt, err := sparserecovery.New(srIntHash, srIntFinger, streamSize)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_SparseRecovery_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, srInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_SparseRecovery_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					srInt.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, srInt, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(srInt.Space()), "Space")
+				reportAccuracy(b, srInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -276,12 +290,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		stdCMHash := carterwegman.New2UniP2(mwc.New(42))
 		stdHHHCM, err := hierarchical.New(countmin.New, stdCMHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalStandardCM_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCM.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalStandardCM_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					stdHHHCM.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, stdHHHCM, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(stdHHHCM.Space()), "Space")
+				reportAccuracy(b, stdHHHCM, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -289,11 +304,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		stdCSHash := carterwegman.New2UniP2(mwc.New(42))
 		stdHHHCS, err := hierarchical.New(countsketch.New, stdCSHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalStandardCS_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCS.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalStandardCS_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					stdHHHCS.Update(zipfInts[i%streamSize], 1)
 				}
+				b.ReportMetric(float64(stdHHHCS.Space()), "Space")
+				reportAccuracy(b, stdHHHCS, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -301,12 +318,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		stdCDHash := carterwegman.New2UniP2(mwc.New(42))
 		stdHHHCD, err := hierarchical.New(countmedian.New, stdCDHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalStandardCD_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCD.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalStandardCD_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					stdHHHCD.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, stdHHHCD, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(stdHHHCD.Space()), "Space")
+				reportAccuracy(b, stdHHHCD, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -314,12 +332,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		constCMHash := carterwegman.New2UniP2(mwc.New(42))
 		constHHHCM, err := constant.New(countmin.New, constCMHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalConstantCM_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCM.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalConstantCM_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					constHHHCM.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, constHHHCM, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(constHHHCM.Space()), "Space")
+				reportAccuracy(b, constHHHCM, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -327,11 +346,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		constCSHash := carterwegman.New2UniP2(mwc.New(42))
 		constHHHCS, err := constant.New(countsketch.New, constCSHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalConstantCS_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCS.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalConstantCS_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					constHHHCS.Update(zipfInts[i%streamSize], 1)
 				}
+				b.ReportMetric(float64(constHHHCS.Space()), "Space")
+				reportAccuracy(b, constHHHCS, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 
@@ -339,12 +360,13 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		constCDHash := carterwegman.New2UniP2(mwc.New(42))
 		constHHHCD, err := constant.New(countmedian.New, constCDHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
 		if err == nil {
-			b.Run(fmt.Sprintf("Update_HierarchicalConstantCD_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCD.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Update_HierarchicalConstantCD_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					constHHHCD.Update(zipfInts[i%streamSize], 1)
 				}
-				reportAccuracy(b, constHHHCD, zipfInts, zipfStrings, streamSize, setup.phi)
+				b.ReportMetric(float64(constHHHCD.Space()), "Space")
+				reportAccuracy(b, constHHHCD, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 			})
 		}
 	}
@@ -408,23 +430,24 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		for i := 0; i < streamSize; i++ {
 			ssString.Update(zipfStrings[i], 1)
 		}
-		b.Run(fmt.Sprintf("Query_SpaceSaving_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, ssString.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Query_SpaceSaving_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				_ = ssString.Query()
 			}
+			b.ReportMetric(float64(ssString.Space()), "Space")
 		})
-
 		// MisraGries String
 		mgString := misragries.New(setup.k)
 		for i := 0; i < streamSize; i++ {
 			mgString.Update(zipfStrings[i], 1)
 		}
-		b.Run(fmt.Sprintf("Query_MisraGries_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, mgString.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Query_MisraGries_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				_ = mgString.Query()
 			}
+			b.ReportMetric(float64(mgString.Space()), "Space")
 		})
 
 		// LossyCounting String
@@ -433,11 +456,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				lcString.Update(zipfStrings[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_LossyCounting_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_LossyCounting_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = lcString.Query()
 				}
+				b.ReportMetric(float64(lcString.Space()), "Space")
 			})
 		}
 
@@ -448,14 +472,14 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cmhString.Update(zipfStrings[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountMinHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountMinHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cmhString.Query()
 				}
+				b.ReportMetric(float64(cmhString.Space()), "Space")
 			})
 		}
-
 		// CountSketchHeap String
 		cshHash := carterwegman.New2UniP2(mwc.New(42))
 		cshString, err := sketchtopk.NewCountSketchHeap(setup.k, cshHash, 3.0, 1.0/float64(setup.k), setup.del)
@@ -463,11 +487,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cshString.Update(zipfStrings[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountSketchHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cshString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountSketchHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cshString.Query()
 				}
+				b.ReportMetric(float64(cshString.Space()), "Space")
 			})
 		}
 
@@ -478,11 +503,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cmdhString.Update(zipfStrings[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountMedianHeap_String_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmdhString.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountMedianHeap_String_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cmdhString.Query()
 				}
+				b.ReportMetric(float64(cmdhString.Space()), "Space")
 			})
 		}
 
@@ -492,11 +518,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		for i := 0; i < streamSize; i++ {
 			ssInt.Update(zipfInts[i], 1)
 		}
-		b.Run(fmt.Sprintf("Query_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, ssInt.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Query_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				_ = ssInt.Query()
 			}
+			b.ReportMetric(float64(ssInt.Space()), "Space")
 		})
 
 		// MisraGries Integer
@@ -505,11 +532,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		for i := 0; i < streamSize; i++ {
 			mgInt.Update(zipfInts[i], 1)
 		}
-		b.Run(fmt.Sprintf("Query_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, mgInt.Space()), func(b *testing.B) {
+		b.Run(fmt.Sprintf("Query_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				_ = mgInt.Query()
 			}
+			b.ReportMetric(float64(mgInt.Space()), "Space")
 		})
 
 		// LossyCounting Integer
@@ -519,11 +547,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				lcInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_LossyCounting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, lcInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_LossyCounting_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = lcInt.Query()
 				}
+				b.ReportMetric(float64(lcInt.Space()), "Space")
 			})
 		}
 
@@ -535,11 +564,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cmhInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountMinHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmhInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountMinHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cmhInt.Query()
 				}
+				b.ReportMetric(float64(cmhInt.Space()), "Space")
 			})
 		}
 
@@ -551,11 +581,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cshInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountSketchHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cshInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountSketchHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cshInt.Query()
 				}
+				b.ReportMetric(float64(cshInt.Space()), "Space")
 			})
 		}
 
@@ -567,11 +598,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				cmdhInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, cmdhInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = cmdhInt.Query()
 				}
+				b.ReportMetric(float64(cmdhInt.Space()), "Space")
 			})
 		}
 
@@ -582,11 +614,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				gtInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_GroupTesting_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, gtInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_GroupTesting_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = gtInt.Query()
 				}
+				b.ReportMetric(float64(gtInt.Space()), "Space")
 			})
 		}
 
@@ -598,11 +631,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				srInt.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_SparseRecovery_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, srInt.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_SparseRecovery_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = srInt.Query()
 				}
+				b.ReportMetric(float64(srInt.Space()), "Space")
 			})
 		}
 
@@ -613,11 +647,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				stdHHHCM.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalStandardCM_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCM.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalStandardCM_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = stdHHHCM.Query()
 				}
+				b.ReportMetric(float64(stdHHHCM.Space()), "Space")
 			})
 		}
 
@@ -628,11 +663,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				stdHHHCS.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalStandardCS_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCS.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalStandardCS_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = stdHHHCS.Query()
 				}
+				b.ReportMetric(float64(stdHHHCS.Space()), "Space")
 			})
 		}
 
@@ -643,11 +679,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				stdHHHCD.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalStandardCD_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, stdHHHCD.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalStandardCD_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = stdHHHCD.Query()
 				}
+				b.ReportMetric(float64(stdHHHCD.Space()), "Space")
 			})
 		}
 
@@ -658,11 +695,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				constHHHCM.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalConstantCM_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCM.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalConstantCM_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = constHHHCM.Query()
 				}
+				b.ReportMetric(float64(constHHHCM.Space()), "Space")
 			})
 		}
 
@@ -673,11 +711,12 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				constHHHCS.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalConstantCS_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCS.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalConstantCS_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = constHHHCS.Query()
 				}
+				b.ReportMetric(float64(constHHHCS.Space()), "Space")
 			})
 		}
 
@@ -688,17 +727,18 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			for i := 0; i < streamSize; i++ {
 				constHHHCD.Update(zipfInts[i], 1)
 			}
-			b.Run(fmt.Sprintf("Query_HierarchicalConstantCD_Integer_k_%d_phi_%s_eps_%s_del_%s_space_%d", setup.k, setup.phiStr, setup.epsStr, setup.delStr, constHHHCD.Space()), func(b *testing.B) {
+			b.Run(fmt.Sprintf("Query_HierarchicalConstantCD_Integer_k_%d_phi_%s_eps_%s_del_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr), func(b *testing.B) {
 				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				for i := 0; b.Loop(); i++ {
 					_ = constHHHCD.Query()
 				}
+				b.ReportMetric(float64(constHHHCD.Space()), "Space")
 			})
 		}
 	}
 }
 
-func reportAccuracy(b *testing.B, tracker interface{}, zipfInts []int64, zipfStrings []string, streamSize int, phi float64) {
+func reportAccuracy(b *testing.B, tracker interface{}, zipfInts []int64, zipfStrings []string, streamSize int, phi float64, eps float64) {
 	b.StopTimer()
 	defer b.StartTimer()
 
@@ -719,7 +759,7 @@ func reportAccuracy(b *testing.B, tracker interface{}, zipfInts []int64, zipfStr
 	}
 
 	thresholdHeavy := phi * float64(b.N)
-	thresholdError := (phi - 0.001) * float64(b.N) // We use eps=0.001 for flat benchmarks (matching setups)
+	thresholdError := (phi - eps) * float64(b.N) // We use eps=0.001 for flat benchmarks (matching setups)
 	trueHH := make(map[string]bool)
 	trueCandidates := make(map[string]bool) // Items >= (phi-eps)*N
 	for k, v := range trueFreqs {

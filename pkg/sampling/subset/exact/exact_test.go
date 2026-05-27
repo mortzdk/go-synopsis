@@ -1,9 +1,9 @@
 package exact_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/exact"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestExact(t *testing.T) {
@@ -21,7 +21,7 @@ func TestExact(t *testing.T) {
 		if len(samples) != k {
 			t.Errorf("Expected sample size %d, got %d", k, len(samples))
 		}
-		
+
 		seen := make(map[uint64]bool)
 		for _, val := range samples {
 			if val >= uint64(len(weights)) {

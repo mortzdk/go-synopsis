@@ -1,9 +1,9 @@
 package sss_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/sss"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestSSS(t *testing.T) {

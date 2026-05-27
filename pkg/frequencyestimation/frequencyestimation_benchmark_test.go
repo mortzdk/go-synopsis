@@ -250,9 +250,10 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 						b.Run(sk.name+"_Update", func(b *testing.B) {
 							s := sk.factory(config.eps, config.del)
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								s.Update(data[i%streamSize], 1)
 							}
+							b.ReportMetric(float64(s.Space()), "Space")
 						})
 
 						b.Run(sk.name+"_Point", func(b *testing.B) {
@@ -263,9 +264,10 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 							}
 
 							b.ResetTimer()
-							for i := 0; i < b.N; i++ {
+							for i := 0; b.Loop(); i++ {
 								_ = sPoint.Point(data[i%streamSize])
 							}
+							b.ReportMetric(float64(sPoint.Space()), "Space")
 							b.StopTimer()
 
 							// Calculate precision metrics

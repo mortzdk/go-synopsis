@@ -1,9 +1,9 @@
 package linear_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/linear"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestLinear(t *testing.T) {

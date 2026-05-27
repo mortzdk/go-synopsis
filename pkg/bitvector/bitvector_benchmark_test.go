@@ -8,10 +8,11 @@
 package bitvector_test
 
 import (
+	"testing"
+
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bytevector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
-	"testing"
 )
 
 func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -24,6 +25,7 @@ func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvec
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.OnesInRange(0, size)
 	}
+	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
 func runBenchmarkUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -32,6 +34,7 @@ func runBenchmarkUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, 
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.Uint64(0, 64)
 	}
+	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
 func runBenchmarkSetUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -40,6 +43,7 @@ func runBenchmarkSetUint64(b *testing.B, factory func(uint64) bitvector.Bitvecto
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.SetUint64(0, 64, 0xDEADBEEFCAFEBABE)
 	}
+	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
 func runBenchmarkLeadingZeros(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -50,6 +54,7 @@ func runBenchmarkLeadingZeros(b *testing.B, factory func(uint64) bitvector.Bitve
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.LeadingZerosInRange(0, size)
 	}
+	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
 func runBenchmarkSetRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -62,6 +67,7 @@ func runBenchmarkSetRange(b *testing.B, factory func(uint64) bitvector.Bitvector
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.SetRange(0, size, data)
 	}
+	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
 const BenchSize = 1000000

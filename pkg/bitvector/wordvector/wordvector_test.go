@@ -9,9 +9,10 @@ package wordvector
 
 import (
 	"encoding/binary"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"math/bits"
 	"testing"
+
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 )
 
 func TestWordvectorNew(t *testing.T) {
@@ -427,16 +428,5 @@ func TestWordvectorSetUint64Full(t *testing.T) {
 	val, _ := q.Uint64(0, 64)
 	if val != 0xFFFFFFFFFFFFFFFF {
 		t.Errorf("SetUint64 full: expected 0xFFFFFFFFFFFFFFFF, got 0x%X", val)
-	}
-}
-
-func BenchmarkWordvectorOnesInRange(b *testing.B) {
-	q := New(1000000)
-	for i := uint64(0); i < 1000000; i += 64 {
-		q.SetUint64(i, 64, 0xAAAAAAAAAAAAAAAA)
-	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		q.OnesInRange(0, 1000000)
 	}
 }

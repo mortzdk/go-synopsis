@@ -9,8 +9,8 @@ package ares
 
 import (
 	"container/heap"
-	"math"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math"
 )
 
 type itemWithKey[T any] struct {

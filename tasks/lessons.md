@@ -203,3 +203,37 @@ This file records technical insights, pitfalls, and patterns discovered during d
 - **Context**: Adding Recall, FP Rate, and Actual Errors to heavy hitter benchmarks; adding AAE and ARE to frequency estimation benchmarks.
 - **Insight**: Go's `testing.B.ReportMetric(value, "MetricName")` embeds custom metrics directly in the benchmark output line as `value MetricName` tokens. These can be parsed by log processors alongside standard `ns/op` and `allocs/op`.
 - **Lesson**: Use `ReportMetric` to co-locate empirical accuracy verification with performance benchmarks. This turns benchmarks into dual-purpose tools: performance measurement AND correctness validation under realistic load. The parser must extract these tokens by scanning for a float followed by a non-standard unit string (anything that isn't `ns/op`, `B/op`, `allocs/op`).
+
+### 42. Frontend Code-Cleanup Safeguards During Refactoring
+- **Context**: Refactoring embedded templates in large Go source files (such as HTML/CSS/JS inside `cmd/benchviz/main.go`).
+- **Problem**: When replacing old loops and inline logic (e.g. `displayList.forEach`) with a unified table renderer registry pattern, nested function bodies or loop scopes can easily be orphaned if closing brackets are mismatched or left behind. Because JS in Go raw strings is not validated by `go build` or `go vet`, syntax errors are completely invisible until execution.
+- **Lesson**: Proactively test all template and frontend changes by running the generator command (`make report`) to build the HTML, and lint/audit raw templates. Never assume a Go compilation success covers embedded JavaScript sanity. Make sure all loop body brackets match precisely during a refactor.
+
+### 43. Decoupling Co-Dependent Parameters in Multi-Algorithm Dashboards
+- **Context**: Filtering and displaying benchmark records across multiple distinct algorithms (Count-Min, Count-Sketch, WavingSketch, SBF) under comparison views.
+- **Problem**: Forcing global filters on parameters that are algorithm-specific (e.g. logarithmic base `b` or `k`) causes serious data omissions when doing comparison sweeps. Because each algorithm might only exist in the benchmark dataset with its own unique base parameter (e.g. `CountSketch` uses base `3`, `SBF` uses `e`), filtering on a single shared base dropdown dropdown results in incompatible matches for all other algorithms. This leaves comparison charts incomplete (zero-values) and individual views blank.
+- **Lesson**: Decouple filters that are algorithm-dependent. If each algorithm has exactly one representative representation in the dataset for a given key setup (like `eps` and `delta` or `width` and `depth`), bypass the secondary algorithm-specific filters (like base) in the matching query. This ensures comparison charts remain populated and toggling algorithms never drops into a blank empty-state. Also ensure that toggling modes dynamically switches active visible filter inputs (e.g. dynamic vs. fixed parameters).
+
+### 44. Display mappings and Exclusions for Non-Sketch Heavy Hitter Algorithms
+- **Context**: Displaying algorithm types and sketch-engine details for different turn-stile trackers (Hierarchical sketches vs. Group Testing and Sparse Recovery).
+- **Problem**: When a parser maps benchmark results of Group Testing and Sparse Recovery to `HierarchicalGroupTesting` and `HierarchicalSparseRecovery` to group them into the turnstile view pane, rendering these raw keys directly in the table looks unpolished and labels them as "Hierarchical", which is mathematically inaccurate. Furthermore, displaying a default sketch-engine name like `countmin` for algorithms that do not utilize sketches (like hypergraph peeling in Sparse Recovery or bitwise partitions in Group Testing) is technically incorrect and confusing.
+- **Lesson**: Implement explicit display mapping layers in frontend renderers. Map machine-internal type tags (e.g. `HierarchicalGroupTesting` and `HierarchicalSparseRecovery`) to clean, mathematically correct display labels (`Group Testing` and `Sparse Recovery`). Intercept the rendering of structural fields (like hash engine) to display an empty indicator (`-`) for components that do not leverage them.
+
+### 45. Visual Cue Standards for Accuracy and Error Metrics
+- **Context**: Formatting data cells and tracking accuracy parameters in visual tables.
+- **Problem**: Inconsistent or inverted color assignments (e.g., using amber/yellow for actual errors and rose/red for false positives) can violate user expectations and reduce readability. Actual errors represent hard correctness anomalies or boundaries, which semantically belong in red/rose (`--accent-rose`). False positives represent conservative estimations and statistical bounds, which are semantically closer to warning states, belonging in yellow/amber (`--accent-amber`).
+- **Lesson**: Standardize color codes across all dashboard pages:
+  - **Actual Errors** ➔ **Red/Rose** (`--accent-rose`) with emphasis (`font-weight: bold;`).
+  - **False Positives** ➔ **Yellow/Amber** (`--accent-amber`).
+  Verify color cues systematically across all table templates to ensure unified representation of metrics.
+
+### 46. Scope Management in Multi-Component Template Scripts
+- **Context**: Organizing utility helpers and rendering functions in large front-end code blocks.
+- **Problem**: Nesting helper functions (like `calculateSketchSpace`) within highly-specialized view controllers (such as `renderSketchView`) prevents other globally-registered components (like table row renderers or sort triggers) from calling them. Since these components reside in the global scope, invoking a locally-scoped helper throws a silent `ReferenceError`, completely halting all script execution and rendering blank states.
+- **Lesson**: Move all common calculation engines, theoretical boundaries lookup helpers, and general visual normalizers directly to the global script level. Do not nest functions that are consumed by asynchronous callbacks, row-level processors, or independent table renderers. Keep local scopes focused strictly on the layout's immediate state.
+
+### 47. Subcritical Branching and Bounding Optimization in Constant-Space HHH
+- **Insight**: In the Constant-Space HHH (`HierarchicalConstant`) algorithm, the approximate internal tree sketches are mathematically required to satisfy the **subcritical branching requirement** ($k \cdot \delta_{\text{level}} \le \alpha$) to bound error propagation, where $\alpha = 0.5$ is standard.
+- **Problem**: A prior refactoring accidentally initialized the internal tree sketches using the standard user-provided `delta` (e.g. $0.05$ or $0.1$) instead of the subcritical branching failure probability `deltaLevel = 0.5 / k`. This forced the internal sketches to allocate a depth of 3 rows (at $k=2$) instead of the theoretically optimal **2 rows** ($d = \lceil \ln(1/0.25) \rceil = 2$), leading to a massive CPU update overhead and a larger memory footprint.
+- **Lesson**: Always initialize HHH-Constant internal tree level sketches with the derived theoretical bound $\delta_{\text{level}} = \frac{0.5}{k}$. This guarantees a tighter depth profile ($d = 2$ for $k=2$), which reduces cell update hashes and increments, restores HHH-Constant's cache-locality advantage, and makes it both faster and smaller than the Standard HHH.
+

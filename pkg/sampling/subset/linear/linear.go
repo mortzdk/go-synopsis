@@ -8,8 +8,8 @@
 package linear
 
 import (
-	"unsafe"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"unsafe"
 )
 
 // Linear implementation of independent subset sampling.

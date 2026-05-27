@@ -43,6 +43,7 @@ func runBenchmarkGen(b *testing.B, h uhash.Uhash, config benchConfig) {
 	for i := 0; i < b.N; i++ {
 		_ = h.Gen()
 	}
+	b.ReportMetric(float64(h.Space()), "Space")
 }
 
 func runBenchmarkHash(b *testing.B, h uhash.Uhash, config benchConfig) {
@@ -60,6 +61,7 @@ func runBenchmarkHash(b *testing.B, h uhash.Uhash, config benchConfig) {
 	for i := 0; i < b.N; i++ {
 		_ = h.Hash(data, inputs[i%streamSize])
 	}
+	b.ReportMetric(float64(h.Space()), "Space")
 }
 
 func runBenchmarkSign(b *testing.B, h uhash.Uhash, config benchConfig) {
@@ -77,6 +79,7 @@ func runBenchmarkSign(b *testing.B, h uhash.Uhash, config benchConfig) {
 	for i := 0; i < b.N; i++ {
 		_ = h.Sign(data, inputs[i%streamSize])
 	}
+	b.ReportMetric(float64(h.Space()), "Space")
 }
 
 func BenchmarkGen(b *testing.B) {

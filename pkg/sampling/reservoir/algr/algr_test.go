@@ -1,9 +1,9 @@
 package algr_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir/algr"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestAlgorithmR(t *testing.T) {

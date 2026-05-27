@@ -8,18 +8,18 @@
 package exactwalkers
 
 import (
-	"unsafe"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/walkers"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"unsafe"
 )
 
 // ExactWalkers implementation for sampling exactly k items without replacement
 // using Walker's Alias method and rejection sampling.
 type ExactWalkers struct {
-	k       int
-	n       int
-	w       *walkers.Walkers
-	rng     urand.Source
+	k   int
+	n   int
+	w   *walkers.Walkers
+	rng urand.Source
 }
 
 // New creates a new ExactWalkers sampler.
@@ -51,7 +51,7 @@ func (e *ExactWalkers) Draw() []uint64 {
 		word := d / 64
 		idx := d % 64
 		pattern := uint64(1) << idx
-		
+
 		if (bv[word] & pattern) == 0 {
 			bv[word] |= pattern
 			sampled = append(sampled, d)

@@ -14,8 +14,8 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/median"
 	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
+	"github.com/mortzdk/go-synopsis/pkg/median"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -32,8 +32,8 @@ type Sketch struct {
 	base       float64     // The base of the logarithm to use
 	m          uint8       // The bits used to represent the width of the sketch
 	medianFunc median.Func[uint64]
-	hashData   []byte      // Pre-serialized hash data for each row
-	hSize      int         // Size of hash data per row
+	hashData   []byte // Pre-serialized hash data for each row
+	hSize      int    // Size of hash data per row
 }
 
 // New creates a new CountMedianSketch instance

@@ -16,6 +16,9 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
@@ -25,9 +28,6 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sketchtopk"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/spacesaving"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -207,7 +207,11 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 
 					// Categorize results based on true frequencies and thresholds
 					thresholdHeavy := phi * float64(totalL1)
-					thresholdError := (phi - epsilon) * float64(totalL1)
+					currEps := epsilon
+					if tc.name == "HHH_CountSketch" || tc.name == "HCHH_CountSketch" {
+						currEps = math.Sqrt(epsilon)
+					}
+					thresholdError := (phi - currEps) * float64(totalL1)
 
 					trueHeavyHitters := make(map[int64]bool)
 					for key, freq := range trueFreqs {
@@ -288,7 +292,7 @@ func TestSparseRecoveryStrict(t *testing.T) {
 	}
 
 	results := sr.Query()
-	
+
 	recoveredMap := make(map[int64]bool)
 	for _, res := range results {
 		recoveredMap[res] = true

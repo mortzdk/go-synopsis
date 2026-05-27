@@ -27,10 +27,12 @@ func benchmarkMedian(b *testing.B, m median, size uint64) {
 	urand.Shuffle(src, baseData)
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
+		b.StopTimer()
 		// algorithms are in-place, so we MUST copy the randomized data every time.
 		// copy() is much faster than Shuffle().
 		copy(data, baseData)
+		b.StartTimer()
 		m(data)
 	}
 }

@@ -1,9 +1,9 @@
 package exactwalkers_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/exactwalkers"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestExactWalkers(t *testing.T) {
@@ -21,7 +21,7 @@ func TestExactWalkers(t *testing.T) {
 		if len(samples) != k {
 			t.Errorf("Expected sample size %d, got %d", k, len(samples))
 		}
-		
+
 		// Check uniqueness and bounds
 		seen := make(map[uint64]bool)
 		for _, val := range samples {

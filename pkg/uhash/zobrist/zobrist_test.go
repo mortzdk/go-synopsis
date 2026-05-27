@@ -96,7 +96,3 @@ func TestZobrist(t *testing.T) {
 	testHash(t, h, 128, "Zobrist")
 	testSign(t, h, 128, "Zobrist")
 }
-
-
-
-

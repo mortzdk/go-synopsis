@@ -1,9 +1,9 @@
 package ares_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir/ares"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestARes(t *testing.T) {

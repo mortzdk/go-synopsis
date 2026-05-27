@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type BenchmarkResult struct {
 	ActualErr  int     `json:"actual_err"`
 	AAE        float64 `json:"aae"`
 	ARE        float64 `json:"are"`
+	Space      uint64  `json:"space"`
 
 	// Parsed fields for filtering and graphing
 	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
@@ -68,11 +70,18 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
-		fmt.Println("Running benchmark suite live using 'go test -benchmem -bench . ./pkg/...'...")
+		fmt.Println("Running benchmark suite live...")
 		rawLines, err = runLiveBenchmarks()
 		if err != nil {
 			fmt.Printf("Error running benchmarks: %v\n", err)
 			fmt.Println("Attempting to continue parsing what was collected...")
+		}
+		
+		logPath := "benchmarks_raw.log"
+		fmt.Printf("Saving raw benchmark output to: %s...\n", logPath)
+		writeErr := os.WriteFile(logPath, []byte(strings.Join(rawLines, "\n")), 0644)
+		if writeErr != nil {
+			fmt.Printf("Warning: Failed to save raw benchmark log: %v\n", writeErr)
 		}
 	}
 
@@ -106,8 +115,55 @@ func readLinesFromFile(path string) ([]string, error) {
 	return lines, scanner.Err()
 }
 
+// findBenchmarkPackages recursively scans root for subdirectories containing *_test.go files
+// that define one or more Benchmark functions (contain "func Benchmark").
+func findBenchmarkPackages(root string) ([]string, error) {
+	pkgMap := make(map[string]bool)
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if strings.HasSuffix(d.Name(), "_test.go") {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if strings.Contains(string(content), "func Benchmark") {
+				dir := filepath.Dir(path)
+				rel, relErr := filepath.Rel(".", dir)
+				if relErr != nil {
+					return relErr
+				}
+				pkgMap["./"+rel] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var pkgs []string
+	for p := range pkgMap {
+		pkgs = append(pkgs, p)
+	}
+	return pkgs, nil
+}
+
 func runLiveBenchmarks() ([]string, error) {
-	cmd := exec.Command("go", "test", "-benchmem", "-run=^$", "-bench=.", "./pkg/...")
+	pkgs, err := findBenchmarkPackages("./pkg")
+	if err != nil || len(pkgs) == 0 {
+		fmt.Printf("Dynamic package discovery failed or found no benchmarks (%v). Falling back to global sweep...\n", err)
+		pkgs = []string{"./pkg/..."}
+	} else {
+		fmt.Printf("Dynamically discovered %d packages containing benchmarks: %s\n", len(pkgs), strings.Join(pkgs, ", "))
+	}
+
+	args := append([]string{"test", "-benchmem", "-run=^$", "-bench=."}, pkgs...)
+	cmd := exec.Command("go", args...)
 
 	// Create pipes to capture both stdout and stderr in real-time
 	stdout, err := cmd.StdoutPipe()
@@ -153,8 +209,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 	pkgRe := regexp.MustCompile(`^pkg:\s+(.*)`)
 
 	// Standard Go benchmark pattern with optional memory allocs
-	// Example: BenchmarkCountMedianSketchUpdateCW1Uni-8      535099      2205 ns/op      16 B/op      1 allocs/op
-	benchRe := regexp.MustCompile(`^(Benchmark[A-Za-z0-9_/-]+)\s+(\d+)\s+([\d.]+)\s+ns/op(?:\s+(\d+)\s+B/op\s+(\d+)\s+allocs/op)?`)
+	benchRe := regexp.MustCompile(`^(Benchmark[A-Za-z0-9_/.-]+)\s+(\d+)\s+([\d.]+)\s+ns/op(?:\s+.*)?`)
 
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
@@ -182,13 +237,6 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 			nsOp, _ := strconv.ParseFloat(m[3], 64)
 
 			var bytesOp, allocsOp uint64
-			if m[4] != "" {
-				bytesOp, _ = strconv.ParseUint(m[4], 10, 64)
-			}
-			if m[5] != "" {
-				allocsOp, _ = strconv.ParseUint(m[5], 10, 64)
-			}
-
 			qps := 0.0
 			if nsOp > 0 {
 				qps = 1000000000.0 / nsOp
@@ -199,6 +247,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 			actualErr := -1
 			aae := -1.0
 			are := -1.0
+			var space uint64
 			parts := strings.Fields(line)
 			for i, p := range parts {
 				if p == "Recall_%" && i > 0 {
@@ -215,6 +264,15 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				} else if p == "ARE" && i > 0 {
 					val, _ := strconv.ParseFloat(parts[i-1], 64)
 					are = val
+				} else if p == "Space" && i > 0 {
+					val, _ := strconv.ParseUint(parts[i-1], 10, 64)
+					space = val
+				} else if p == "B/op" && i > 0 {
+					val, _ := strconv.ParseUint(parts[i-1], 10, 64)
+					bytesOp = val
+				} else if p == "allocs/op" && i > 0 {
+					val, _ := strconv.ParseUint(parts[i-1], 10, 64)
+					allocsOp = val
 				}
 			}
 
@@ -230,6 +288,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				ActualErr:  actualErr,
 				AAE:        aae,
 				ARE:        are,
+				Space:      space,
 			}
 
 			// Parse metadata from benchmark name
@@ -243,7 +302,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 func parseBenchmarkMetadata(res *BenchmarkResult) {
 	res.Params = make(map[string]string)
 
-	if strings.HasPrefix(res.Name, "BenchmarkSketch/") {
+	if strings.HasPrefix(res.Name, "BenchmarkSketch/") || strings.HasPrefix(res.Name, "BenchmarkFrequencyEstimation/") {
 		res.Category = "Sketch"
 		slashParts := strings.Split(res.Name, "/")
 		if len(slashParts) >= 4 {
@@ -375,12 +434,30 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 					res.Algorithm = parts[2]
 				}
 			}
+			
 			startIndex := 2
 			if firstPart == "TurnstileHH" {
-				startIndex = 3
+				hasSketch := false
+				// Parse sketch parameter explicitly from parts
+				for idx, p := range parts {
+					if p == "sketch" && idx < len(parts)-1 {
+						res.Params["sketch"] = parts[idx+1]
+						hasSketch = true
+					}
+				}
+				if hasSketch {
+					startIndex = 4
+				} else {
+					startIndex = 3
+				}
 			}
+			
 			for i := startIndex; i < len(parts)-1; i += 2 {
-				res.Params[parts[i]] = cleanParamVal(parts[i+1])
+				key := parts[i]
+				if key == "del" {
+					key = "delta"
+				}
+				res.Params[key] = cleanParamVal(parts[i+1])
 			}
 			if _, exists := res.Params["sketch"]; !exists {
 				res.Params["sketch"] = "countmin"
@@ -466,6 +543,17 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Operation = parts[2]
 			}
 			res.Mode = "Standard"
+		} else if firstPart == "Gen" || firstPart == "Hash" || firstPart == "Sign" {
+			res.Category = "Hash"
+			res.Operation = firstPart
+			if len(parts) > 2 {
+				res.Algorithm = parts[2]
+				res.Type = parts[2]
+			}
+			res.Mode = "Standard"
+			if len(parts) > 1 && strings.HasPrefix(parts[1], "Bins") {
+				res.Params["bins"] = parts[1][4:]
+			}
 		} else if firstPart == "Bytevector" || firstPart == "Wordvector" || firstPart == "Simdvector" || firstPart == "Rank" || firstPart == "Select" {
 			res.Category = "Bitvector"
 			res.Type = firstPart
@@ -1185,6 +1273,24 @@ const htmlTemplate = `<!DOCTYPE html>
             cursor: pointer;
             user-select: none;
             transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+
+        th .sort-arrow {
+            display: inline-block;
+            margin-left: 0.35em;
+            opacity: 0;
+            font-size: 0.65rem;
+            vertical-align: middle;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        th:hover .sort-arrow {
+            opacity: 0.4;
+        }
+
+        th.sort-active .sort-arrow {
+            opacity: 1;
         }
 
         th:hover {
@@ -1194,7 +1300,11 @@ const htmlTemplate = `<!DOCTYPE html>
 
         th.sort-active {
             color: var(--accent-cyan);
-            background: hsla(180, 100%, 50%, 0.03);
+            background: hsla(180, 100%, 50%, 0.05);
+        }
+
+        th[data-sort]:not(.sort-active) {
+            cursor: pointer;
         }
 
         td {
@@ -1668,12 +1778,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th onclick="handleSort('name', 'uhash')">Algorithm</th>
-                                <th onclick="handleSort('operation', 'uhash')">Operation</th>
-                                <th onclick="handleSort('ns_op', 'uhash')" class="text-right">Speed (ns/op)</th>
-                                <th onclick="handleSort('qps', 'uhash')" class="text-right">Throughput (ops/sec)</th>
-                                <th onclick="handleSort('bytes_op', 'uhash')" class="text-right">Bytes/Op</th>
-                                <th onclick="handleSort('allocs_op', 'uhash')" class="text-right">Allocs/Op</th>
+                                <th data-sort="algorithm" data-table="hash-rows" onclick="handleSort('hash-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th data-sort="operation" data-table="hash-rows" onclick="handleSort('hash-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="hash-rows" onclick="handleSort('hash-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="hash-rows" onclick="handleSort('hash-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="hash-rows" onclick="handleSort('hash-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="hash-rows" onclick="handleSort('hash-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
                             </tr>
@@ -1867,15 +1977,16 @@ const htmlTemplate = `<!DOCTYPE html>
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Algorithm Type</th>
-                                    <th>Algorithm</th>
-                                    <th>Operation</th>
+                                    <th data-sort="type" data-table="sketch-rows" onclick="handleSort('sketch-rows','type',this)">Algorithm Type<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="algorithm" data-table="sketch-rows" onclick="handleSort('sketch-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="operation" data-table="sketch-rows" onclick="handleSort('sketch-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
                                     <th>Parameters</th>
-                                    <th class="text-right">Speed (ns/op)</th>
-                                    <th class="text-right">Throughput (ops/sec)</th>
-                                    <th class="text-right">AAE</th>
-                                    <th class="text-right">ARE</th>
-                                    <th class="text-right">Allocs/Op</th>
+                                    <th data-sort="ns_op" data-table="sketch-rows" onclick="handleSort('sketch-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="qps" data-table="sketch-rows" onclick="handleSort('sketch-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="aae" data-table="sketch-rows" onclick="handleSort('sketch-rows','aae',this)" class="text-right">AAE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="are" data-table="sketch-rows" onclick="handleSort('sketch-rows','are',this)" class="text-right">ARE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="space" data-table="sketch-rows" onclick="handleSort('sketch-rows','space',this)" class="text-right">Memory<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="allocs_op" data-table="sketch-rows" onclick="handleSort('sketch-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
                                 </tr>
@@ -2027,17 +2138,17 @@ const htmlTemplate = `<!DOCTYPE html>
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Algorithm Type</th>
-                                    <th>Hash Engine</th>
-                                    <th>Operation</th>
+                                    <th data-sort="type" data-table="hh-rows" onclick="handleSort('hh-rows','type',this)">Algorithm Type<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="hash" data-table="hh-rows" onclick="handleSort('hh-rows','hash',this)">Hash Engine<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="operation" data-table="hh-rows" onclick="handleSort('hh-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
                                     <th>Parameters</th>
-                                    <th class="text-right">Speed (ns/op)</th>
-                                    <th class="text-right">Throughput (ops/sec)</th>
-                                    <th class="text-right">Memory Space</th>
-                                    <th class="text-right">Recall %</th>
-                                    <th class="text-right">False Positives</th>
-                                    <th class="text-right">Actual Errors</th>
-                                    <th class="text-right">Allocs/Op</th>
+                                    <th data-sort="ns_op" data-table="hh-rows" onclick="handleSort('hh-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="qps" data-table="hh-rows" onclick="handleSort('hh-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="space" data-table="hh-rows" onclick="handleSort('hh-rows','space',this)" class="text-right">Memory Space<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="recall" data-table="hh-rows" onclick="handleSort('hh-rows','recall',this)" class="text-right">Recall %<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="false_pos" data-table="hh-rows" onclick="handleSort('hh-rows','false_pos',this)" class="text-right">False Positives<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="actual_err" data-table="hh-rows" onclick="handleSort('hh-rows','actual_err',this)" class="text-right">Actual Errors<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="allocs_op" data-table="hh-rows" onclick="handleSort('hh-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
                                 </tr>
@@ -2170,17 +2281,17 @@ const htmlTemplate = `<!DOCTYPE html>
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Algorithm Name</th>
-                                    <th>Interface / Type</th>
-                                    <th>Stream Model</th>
-                                    <th>Key Mode</th>
-                                    <th>Speed (ns/op)</th>
-                                    <th>Throughput (ops/sec)</th>
-                                    <th>Memory Space</th>
-                                    <th class="text-right">Recall %</th>
-                                    <th class="text-right">False Positives</th>
-                                    <th class="text-right">Actual Errors</th>
-                                    <th class="text-right">Allocs/Op</th>
+                                    <th data-sort="algorithm" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','algorithm',this)">Algorithm Name<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="type" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','type',this)">Interface / Type<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="stream" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','stream',this)">Stream Model<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="mode" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','mode',this)">Key Mode<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="ns_op" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','ns_op',this)">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="qps" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','qps',this)">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="space" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','space',this)">Memory Space<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="recall" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','recall',this)" class="text-right">Recall %<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="false_pos" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','false_pos',this)" class="text-right">False Positives<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="actual_err" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','actual_err',this)" class="text-right">Actual Errors<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="allocs_op" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
                                 </tr>
@@ -2305,12 +2416,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th>Selection Algorithm</th>
-                                <th>Array Size</th>
-                                <th class="text-right">Speed (ns/op)</th>
-                                <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Bytes/Op</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th data-sort="algorithm" data-table="median-rows" onclick="handleSort('median-rows','algorithm',this)">Selection Algorithm<span class="sort-arrow">▲</span></th>
+                                <th data-sort="size" data-table="median-rows" onclick="handleSort('median-rows','size',this)">Array Size<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="median-rows" onclick="handleSort('median-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="median-rows" onclick="handleSort('median-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="median-rows" onclick="handleSort('median-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="median-rows" onclick="handleSort('median-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
                             </tr>
@@ -2384,12 +2495,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th>Structure</th>
-                                <th>Operation</th>
-                                <th class="text-right">Speed (ns/op)</th>
-                                <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Bytes/Op</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th data-sort="type" data-table="collection-rows" onclick="handleSort('collection-rows','type',this)">Structure<span class="sort-arrow">▲</span></th>
+                                <th data-sort="operation" data-table="collection-rows" onclick="handleSort('collection-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="collection-rows" onclick="handleSort('collection-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="collection-rows" onclick="handleSort('collection-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="collection-rows" onclick="handleSort('collection-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="collection-rows" onclick="handleSort('collection-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                             </tr>
                         </thead>
                         <tbody id="collection-rows">
@@ -2550,12 +2661,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th>Implementation</th>
-                                <th>Operation</th>
-                                <th class="text-right">Speed (ns/op)</th>
-                                <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Bytes/Op</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th data-sort="impl" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','impl',this)">Implementation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="operation" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
                             </tr>
@@ -2629,12 +2740,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th>Generator</th>
-                                <th>Operation</th>
-                                <th class="text-right">Speed (ns/op)</th>
-                                <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Bytes/Op</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th data-sort="algorithm" data-table="randomness-rows" onclick="handleSort('randomness-rows','algorithm',this)">Generator<span class="sort-arrow">▲</span></th>
+                                <th data-sort="operation" data-table="randomness-rows" onclick="handleSort('randomness-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="randomness-rows" onclick="handleSort('randomness-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="randomness-rows" onclick="handleSort('randomness-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="randomness-rows" onclick="handleSort('randomness-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="randomness-rows" onclick="handleSort('randomness-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                             </tr>
                         </thead>
                         <tbody id="randomness-rows">
@@ -2771,12 +2882,12 @@ const htmlTemplate = `<!DOCTYPE html>
                     <table>
                         <thead>
                             <tr>
-                                <th>Algorithm</th>
-                                <th>Operation</th>
-                                <th class="text-right">Speed (ns/op)</th>
-                                <th class="text-right">Throughput (ops/sec)</th>
-                                <th class="text-right">Bytes/Op</th>
-                                <th class="text-right">Allocs/Op</th>
+                                <th data-sort="type" data-table="sampling-rows" onclick="handleSort('sampling-rows','type',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th data-sort="operation" data-table="sampling-rows" onclick="handleSort('sampling-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                <th data-sort="ns_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="sampling-rows" onclick="handleSort('sampling-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
                             </tr>
@@ -3195,10 +3306,10 @@ const htmlTemplate = `<!DOCTYPE html>
                     ? (r.qps / 1e6).toFixed(2) + 'M' 
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
-                let spaceBytes = 0;
-                if (r.params && r.params.space) {
+                let spaceBytes = r.space || 0;
+                if (spaceBytes === 0 && r.params && r.params.space) {
                     spaceBytes = parseInt(r.params.space, 10);
-                } else if (r.bytes_op > 0) {
+                } else if (spaceBytes === 0 && r.bytes_op > 0) {
                     spaceBytes = r.bytes_op;
                 }
                 
@@ -3467,7 +3578,7 @@ const htmlTemplate = `<!DOCTYPE html>
             rankAlgs.forEach(alg => {
                 const r = rankBenches.find(b => b.algorithm === alg);
                 rankQPS.push(r ? r.qps / 1e6 : 0);
-                const spaceVal = r && r.params && r.params.space ? parseInt(r.params.space, 10) : (r ? r.bytes_op : 0);
+                const spaceVal = r ? (r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op)) : 0;
                 rankSpace.push(spaceVal);
             });
 
@@ -3507,7 +3618,7 @@ const htmlTemplate = `<!DOCTYPE html>
             selectAlgs.forEach(alg => {
                 const s = selectBenches.find(b => b.algorithm === alg);
                 selectQPS.push(s ? s.qps / 1e6 : 0);
-                const spaceVal = s && s.params && s.params.space ? parseInt(s.params.space, 10) : (s ? s.bytes_op : 0);
+                const spaceVal = s ? (s.space || (s.params && s.params.space ? parseInt(s.params.space, 10) : s.bytes_op)) : 0;
                 selectSpace.push(spaceVal);
             });
 
@@ -3543,30 +3654,8 @@ const htmlTemplate = `<!DOCTYPE html>
 
             const body = document.getElementById('bitvector-rows');
             body.innerHTML = '';
-
-            sorted.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(2) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                const spaceVal = r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op;
-                const formattedSpace = spaceVal >= 1024 
-                    ? (spaceVal / 1024).toFixed(1) + ' KB' 
-                    : spaceVal + ' B';
-
-                const bounds = getComplexityBounds('Bitvector', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + (r.type === 'Rank' || r.type === 'Select' ? r.algorithm : r.type) + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                body.appendChild(tr);
-            });
+            registerTableData('bitvector-rows', sorted);
+            tableRenderers['bitvector-rows'](sorted);
         }
 
         // Sampling View Renderer
@@ -3605,6 +3694,7 @@ const htmlTemplate = `<!DOCTYPE html>
             const qpsData = sorted.map(r => r.qps / 1e6);
             const latData = sorted.map(r => r.ns_op);
             const memData = sorted.map(r => {
+                if (r.space && r.space > 0) return r.space;
                 if (r.params && r.params.space) {
                     return parseInt(r.params.space, 10);
                 }
@@ -3659,29 +3749,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Fill Table
             const body = document.getElementById('sampling-rows');
             body.innerHTML = '';
-            sorted.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(2) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                const spaceVal = r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op;
-                const formattedSpace = spaceVal >= 1024 
-                    ? (spaceVal / 1024).toFixed(1) + ' KB' 
-                    : spaceVal + ' B';
-
-                const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + r.type + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + r.operation + '</span></td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                body.appendChild(tr);
-            });
+            registerTableData('sampling-rows', sorted);
+            tableRenderers['sampling-rows'](sorted);
         }
 
         // Randomness View Renderer
@@ -3751,21 +3820,8 @@ const htmlTemplate = `<!DOCTYPE html>
                 return a.operation.localeCompare(b.operation);
             });
 
-            sorted.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(2) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                tr.innerHTML = 
-                    '<td class="td-name">' + r.algorithm + '</td>' +
-                    '<td><span class="pill-tag pill-emerald">' + r.operation + '</span></td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
-                body.appendChild(tr);
-            });
+            registerTableData('randomness-rows', sorted);
+            tableRenderers['randomness-rows'](sorted);
         }
 
         // Hash Engines View Renderer
@@ -3852,39 +3908,20 @@ const htmlTemplate = `<!DOCTYPE html>
             // Fill Registry Table
             const body = document.getElementById('hash-rows');
             body.innerHTML = '';
-            hashBenches.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(1) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                const bounds = getComplexityBounds('Hash', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + r.algorithm + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                body.appendChild(tr);
-            });
+            registerTableData('hash-rows', hashBenches);
+            tableRenderers['hash-rows'](hashBenches);
         }
 
         // Sketches Filtering Controller
         function onSketchFilterChange(el) {
             const mode = document.getElementById('sketch-mode-select').value;
+            
+            // Both Dynamic and Fixed modes use the eps/delta selectors since
+            // benchmarks are run under eps/delta configurations for both modes.
             const dynFilters = document.getElementById('sketch-dyn-filters');
             const fixedFilters = document.getElementById('sketch-fixed-filters');
-
-            if (mode === 'Fixed') {
-                dynFilters.style.display = 'none';
-                fixedFilters.style.display = 'flex';
-            } else {
-                dynFilters.style.display = 'flex';
-                fixedFilters.style.display = 'none';
-            }
+            if (dynFilters) dynFilters.style.display = 'flex';
+            if (fixedFilters) fixedFilters.style.display = 'none';
 
             // If the change came from the type selector or mode selector, auto-select a valid param combination
             if (el && (el.id === 'sketch-type-select' || el.id === 'sketch-mode-select')) {
@@ -3906,16 +3943,11 @@ const htmlTemplate = `<!DOCTYPE html>
             if (matches.length > 0) {
                 const first = matches[0];
                 if (first.params) {
-                    if (mode === 'Fixed') {
-                        if (first.params.width) document.getElementById('sketch-width-select').value = first.params.width;
-                        if (first.params.depth) document.getElementById('sketch-depth-select').value = first.params.depth;
-                        const firstBase = first.params.base || first.params.k;
-                        if (firstBase) document.getElementById('sketch-fixed-base-select').value = firstBase;
-                    } else {
-                        if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
-                        if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
-                        const firstBase = first.params.base || first.params.k;
-                        if (firstBase) document.getElementById('sketch-base-select').value = firstBase;
+                    if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
+                    if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
+                    const firstBase = first.params.base || first.params.k;
+                    if (firstBase && document.getElementById('sketch-base-select')) {
+                        document.getElementById('sketch-base-select').value = firstBase;
                     }
                 }
             }
@@ -3926,63 +3958,19 @@ const htmlTemplate = `<!DOCTYPE html>
 
             const mode = document.getElementById('sketch-mode-select').value;
             const selectedType = document.getElementById('sketch-type-select').value;
-            let matching = [];
+            
+            const eps = document.getElementById('sketch-eps-select').value;
+            const delta = document.getElementById('sketch-delta-select').value;
 
-            if (selectedType === 'All') {
-                if (mode === 'Fixed') {
-                    const w = document.getElementById('sketch-width-select').value;
-                    const d = document.getElementById('sketch-depth-select').value;
-                    matching = BENCHMARK_DATA.filter(r => {
-                        return r.category === 'Sketch' && 
-                               r.mode === 'Fixed' && 
-                               r.params && 
-                               r.params.width === w && 
-                               r.params.depth === d && 
-                               ((r.type === 'CountMin' && r.params.base === '2') ||
-                                (r.type === 'CountSketch' && (r.params.base === '4' || r.params.k === '4')) ||
-                                (r.type === 'CountMedian' && r.params.base === '2'));
-                    });
-                } else {
-                    const delta = document.getElementById('sketch-delta-select').value;
-                    matching = BENCHMARK_DATA.filter(r => {
-                        return r.category === 'Sketch' && 
-                               r.mode === 'Dynamic' && 
-                               r.params && 
-                               r.params.delta === delta && 
-                               ((r.type === 'CountMin' && r.params.eps === '0.000976562' && r.params.base === '2') ||
-                                (r.type === 'CountSketch' && r.params.eps === '0.03125' && (r.params.base === '4' || r.params.k === '4')) ||
-                                (r.type === 'CountMedian' && r.params.eps === '0.000976562' && r.params.base === '2'));
-                    });
-                }
-            } else {
-                if (mode === 'Fixed') {
-                    const w = document.getElementById('sketch-width-select').value;
-                    const d = document.getElementById('sketch-depth-select').value;
-                    const base = document.getElementById('sketch-fixed-base-select').value;
-                    matching = BENCHMARK_DATA.filter(r => {
-                        return r.category === 'Sketch' && 
-                               r.mode === 'Fixed' && 
-                               r.type === selectedType &&
-                               r.params && 
-                               r.params.width === w && 
-                               r.params.depth === d && 
-                               (r.params.base === base || r.params.k === base);
-                    });
-                } else {
-                    const eps = document.getElementById('sketch-eps-select').value;
-                    const delta = document.getElementById('sketch-delta-select').value;
-                    const base = document.getElementById('sketch-base-select').value;
-                    matching = BENCHMARK_DATA.filter(r => {
-                        return r.category === 'Sketch' && 
-                               r.mode === 'Dynamic' && 
-                               r.type === selectedType &&
-                               r.params && 
-                               r.params.eps === eps && 
-                               r.params.delta === delta && 
-                               (r.params.base === base || r.params.k === base);
-                    });
-                }
-            }
+            const matching = BENCHMARK_DATA.filter(r => {
+                const typeMatch = (selectedType === 'All') ? true : (r.type === selectedType);
+                return r.category === 'Sketch' && 
+                       r.mode === mode && 
+                       typeMatch &&
+                       r.params && 
+                       r.params.eps === eps && 
+                       r.params.delta === delta;
+            });
 
             const emptyState = document.getElementById('sketch-empty-state');
             const vizArea = document.getElementById('sketch-viz-area');
@@ -4133,79 +4121,6 @@ const htmlTemplate = `<!DOCTYPE html>
                 },
                 options: getStandardOptions('Latency (ns/op - lower is better)')
             });
-
-            // helper to calculate sketch space footprint
-            function calculateSketchSpace(r) {
-                if (!r || !r.params) return 0;
-                if (r.type === 'SBF') {
-                    const eps = parseFloat(r.params.eps) || 0.1;
-                    const delta = parseFloat(r.params.delta) || 0.05;
-                    const b = parseFloat(r.params.base) || 2.718281828459;
-                    const c = 1.0;
-                    let w = Math.ceil((b * c) / eps);
-                    let d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
-                    if (r.name.includes('P2')) {
-                        const m = Math.ceil(Math.log2(w));
-                        w = Math.pow(2, m);
-                    }
-                    return w * d * 8;
-                }
-                if (r.type === 'WavingSketch') {
-                    const eps = parseFloat(r.params.eps) || 0.1;
-                    const delta = parseFloat(r.params.delta) || 0.05;
-                    const b = parseFloat(r.params.base) || 3.0;
-                    const c = 1.0;
-                    let w = Math.ceil((b * c) / (eps * eps));
-                    let d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * b))));
-                    if (r.name.includes('P2')) {
-                        const m = Math.ceil(Math.log2(w));
-                        w = Math.pow(2, m);
-                    }
-                    return w * d * 24; // 24 bytes per bucket (Item, Count, Noise)
-                }
-
-                if (r.mode === 'Fixed') {
-                    const w = parseInt(r.params.width) || 0;
-                    const d = parseInt(r.params.depth) || 0;
-                    return w * d * 8;
-                }
-                const eps = parseFloat(r.params.eps) || 0.1;
-                const delta = parseFloat(r.params.delta) || 0.05;
-                const baseVal = r.params.base || r.params.k;
-                const b = parseFloat(baseVal) || (r.type === 'CountMin' || r.type === 'CountMedian' ? 2.718281828459 : 3.0);
-                const c = 1.0;
-
-                let w = 0;
-                let d = 0;
-
-                if (r.type === 'CountMin' || r.type === 'CountMedian') {
-                    w = Math.ceil((b * c) / eps);
-                    d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
-                    if (r.name.includes('P2')) {
-                        const m = Math.ceil(Math.log2(w));
-                        w = Math.pow(2, m);
-                    }
-                } else { // CountSketch
-                    const k = 3.0;
-                    if (r.name.includes('L2')) {
-                        w = Math.ceil((k * c) / (eps * eps));
-                        d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * k))));
-                        if (r.name.includes('P2')) {
-                            const m = Math.ceil(Math.log2(w));
-                            w = Math.pow(2, m);
-                        }
-                    } else { // T10 L1
-                        const epsScaled = Math.sqrt(eps);
-                        w = Math.ceil((k * c) / (epsScaled * epsScaled));
-                        d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * k))));
-                        if (r.name.includes('P2')) {
-                            const m = Math.ceil(Math.log2(w));
-                            w = Math.pow(2, m);
-                        }
-                    }
-                }
-                return w * d * 8;
-            }
 
             // Draw Memory Footprint Comparison
             const cmSpace = [];
@@ -4368,37 +4283,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Render Table
             const tbody = document.getElementById('sketch-rows');
             tbody.innerHTML = '';
-            matching.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(2) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                let paramString = '';
-                if (r.mode === 'Fixed') {
-                    paramString = 'w=' + r.params.width + ', d=' + r.params.depth + ', b=' + (r.params.base || r.params.k);
-                } else {
-                    paramString = 'eps=' + r.params.eps + ', dlt=' + r.params.delta + ', b=' + (r.params.base || r.params.k);
-                }
-
-                const formattedAAE = r.aae >= 0 ? r.aae.toFixed(2) : '-';
-                const formattedARE = r.are >= 0 ? r.are.toFixed(4) : '-';
-
-                const bounds = getComplexityBounds('Sketch', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + ({CountMin:'Count-Min',CountSketch:'Count-Sketch',CountMedian:'Count-Median',SBF:'Spectral Bloom Filter',WavingSketch:'WavingSketch'}[r.type] || r.type) + '</td>' +
-                    '<td class="td-mono">' + r.algorithm + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
-                    '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedAAE + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + formattedARE + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                tbody.appendChild(tr);
-            });
+            registerTableData('sketch-rows', matching);
+            tableRenderers['sketch-rows'](matching);
         }
 
         // Heavy Hitters Controller
@@ -4528,8 +4414,11 @@ const htmlTemplate = `<!DOCTYPE html>
                 latUpdate.push(uRun ? uRun.ns_op : 0);
                 latQuery.push(qRun ? qRun.ns_op : 0);
                 
-                let spaceVal = (uRun && uRun.params && uRun.params.space) ? parseInt(uRun.params.space) : 
+                let spaceVal = (uRun && uRun.space) ? uRun.space : ((qRun && qRun.space) ? qRun.space : 0);
+                if (spaceVal === 0) {
+                    spaceVal = (uRun && uRun.params && uRun.params.space) ? parseInt(uRun.params.space) : 
                                ((qRun && qRun.params && qRun.params.space) ? parseInt(qRun.params.space) : 0);
+                }
                 
                 // Fallback to exact structural memory capacity formula if space_ is missing in historical log entries
                 if (spaceVal === 0 && (uRun || qRun)) {
@@ -4581,69 +4470,11 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // Table registry
+            registerTableData('hh-rows', matching);
             const tbody = document.getElementById('hh-rows');
             tbody.innerHTML = '';
-            matching.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1000 
-                    ? (r.qps / 1000).toFixed(1) + 'K' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+            tableRenderers['hh-rows'](matching);
 
-                const k = Math.pow(2, parseInt(r.params.gran || "1"));
-                let formattedUni = r.params.uni;
-                const uniInt = parseInt(r.params.uni || "0");
-                if (uniInt === 1048576) formattedUni = "2^20";
-                else if (uniInt === 4194304) formattedUni = "2^22";
-                else if (uniInt === 16777216) formattedUni = "2^24";
-                else if (uniInt === 67108864) formattedUni = "2^26";
-                else if (uniInt === 1024) formattedUni = "2^10";
-
-                let typeLabel = 'Standard HHH';
-                if (r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin') {
-                    typeLabel = 'Constant-Space';
-                } else if (r.type === 'HierarchicalGroupTesting') {
-                    typeLabel = 'Group Testing';
-                } else if (r.type === 'HierarchicalSparseRecovery') {
-                    typeLabel = 'Sparse Recovery';
-                }
-
-                if (r.params && r.params.sketch && r.type !== 'HierarchicalGroupTesting' && r.type !== 'HierarchicalSparseRecovery') {
-                    const skLabel = r.params.sketch === 'countmin' ? ' (CM)' : (r.params.sketch === 'countsketch' ? ' (CS)' : ' (CD)');
-                    typeLabel += skLabel;
-                }
-
-                let spaceBytes = 0;
-                if (r.params && r.params.space) {
-                    spaceBytes = parseInt(r.params.space);
-                }
-                if (spaceBytes === 0) {
-                    spaceBytes = getEstimatedHHHSpace(r.type, r.params.sketch || 'countmin', r.params.phi, r.params.eps, r.params.delta, r.params.base, r.params.gran, r.params.uni);
-                }
-                
-                let formattedSpace = spaceBytes + " B";
-                if (spaceBytes >= 1024 * 1024) {
-                    formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
-                } else if (spaceBytes >= 1024) {
-                    formattedSpace = (spaceBytes / 1024).toFixed(1) + " KB";
-                }
-
-                const bounds = getComplexityBounds('HeavyHitter', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + typeLabel + '</td>' +
-                    '<td class="td-mono">' + r.algorithm + '</td>' +
-                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
-                    '<td class="td-mono" style="font-size: 0.65rem;">phi=' + r.params.phi + ', eps=' + r.params.eps + ', sketch_b=' + r.params.base + ', k=' + k + ', uni=' + formattedUni + '</td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(0) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-green); font-weight: bold;">' + formattedSpace + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                tbody.appendChild(tr);
-            });
         }
 
         // Cash Register Heavy Hitters Controller
@@ -4710,9 +4541,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 qpsHierarchicalQuery.push(hierQ ? hierQ.qps / 1e6 : null);
 
                 // Space in bytes
-                spaceString.push(flatStrU && flatStrU.params && flatStrU.params.space ? parseInt(flatStrU.params.space) : null);
-                spaceFlatInt.push(flatIntU && flatIntU.params && flatIntU.params.space ? parseInt(flatIntU.params.space) : null);
-                spaceHierarchical.push(hierU && hierU.params && hierU.params.space ? parseInt(hierU.params.space) : null);
+                spaceString.push(flatStrU ? (flatStrU.space || (flatStrU.params && flatStrU.params.space ? parseInt(flatStrU.params.space) : null)) : null);
+                spaceFlatInt.push(flatIntU ? (flatIntU.space || (flatIntU.params && flatIntU.params.space ? parseInt(flatIntU.params.space) : null)) : null);
+                spaceHierarchical.push(hierU ? (hierU.space || (hierU.params && hierU.params.space ? parseInt(hierU.params.space) : null)) : null);
             });
 
             // 1. Update Throughput Chart
@@ -4786,9 +4617,6 @@ const htmlTemplate = `<!DOCTYPE html>
             });
 
             // 4. Render Details Table
-            const tbody = document.getElementById('cashregisterhh-rows');
-            tbody.innerHTML = '';
-
             const displayList = [];
             algorithmsList.forEach(alg => {
                 const algResults = matching.filter(r => r.algorithm === alg.key);
@@ -4802,75 +4630,8 @@ const htmlTemplate = `<!DOCTYPE html>
                 displayList.push(...algResults);
             });
 
-            displayList.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(2) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                let typeLabel = "Deterministic Tracker";
-                let badgeClass = "pill-cyan";
-                if (r.algorithm === "GroupTesting" || r.algorithm === "SparseRecovery") {
-                    typeLabel = "Turnstile Tracker";
-                    badgeClass = "pill-indigo";
-                } else if (r.algorithm.startsWith("Hierarchical") || r.algorithm === "CountMinHeap" || r.algorithm === "CountMedianHeap" || r.algorithm === "CountSketchHeap") {
-                    typeLabel = "Approximate Range Tracker";
-                    badgeClass = "pill-indigo";
-                } else if (r.mode === "Integer") {
-                    typeLabel = "Deterministic Tracker (Adapted)";
-                    badgeClass = "pill-magenta";
-                }
-
-                let streamModel = "Cash Register";
-                let modelBadgeClass = "pill-cyan";
-                if (r.algorithm === "GroupTesting" || r.algorithm === "SparseRecovery" || r.algorithm.startsWith("Hierarchical")) {
-                    streamModel = "Turnstile";
-                    modelBadgeClass = "pill-indigo";
-                }
-
-                let spaceBytes = 0;
-                if (r.params && r.params.space) {
-                    spaceBytes = parseInt(r.params.space);
-                }
-                
-                let formattedSpace = spaceBytes + " B";
-                if (spaceBytes >= 1024 * 1024 * 1024) {
-                    formattedSpace = (spaceBytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
-                } else if (spaceBytes >= 1024 * 1024) {
-                    formattedSpace = (spaceBytes / (1024 * 1024)).toFixed(2) + " MB";
-                } else if (spaceBytes >= 1024) {
-                    formattedSpace = (spaceBytes / 1024).toFixed(1) + " KB";
-                }
-
-                let algDisplayName = r.algorithm;
-                if (algDisplayName === "SpaceSaving") algDisplayName = "Space Saving";
-                else if (algDisplayName === "MisraGries") algDisplayName = "Misra-Gries";
-                else if (algDisplayName === "LossyCounting") algDisplayName = "Lossy Counting";
-                else if (algDisplayName === "CountMinHeap") algDisplayName = "Count-Min Heap";
-                else if (algDisplayName === "CountMedianHeap") algDisplayName = "Count-Median Heap";
-                else if (algDisplayName === "HierarchicalStandardCM") algDisplayName = "Hierarchical HHH (Standard - CM)";
-                else if (algDisplayName === "HierarchicalStandardCD") algDisplayName = "Hierarchical HHH (Standard - CD)";
-                else if (algDisplayName === "HierarchicalConstantCM") algDisplayName = "Hierarchical HHH (Constant - CM)";
-                else if (algDisplayName === "HierarchicalConstantCD") algDisplayName = "Hierarchical HHH (Constant - CD)";
-
-                const bounds = getComplexityBounds('ComparableHH', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + algDisplayName + '</td>' +
-                    '<td><span class="pill-tag ' + badgeClass + '">' + typeLabel + '</span></td>' +
-                    '<td><span class="pill-tag ' + modelBadgeClass + '">' + streamModel + '</span></td>' +
-                    '<td class="td-mono">' + r.mode + ' Mode (' + r.operation + ')</td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                
-                tbody.appendChild(tr);
-            });
+            registerTableData('cashregisterhh-rows', displayList);
+            tableRenderers['cashregisterhh-rows'](displayList);
         }
 
         // Medians selection View Renderer
@@ -4942,24 +4703,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Fill table
             const tbody = document.getElementById('median-rows');
             tbody.innerHTML = '';
-            matching.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1000 
-                    ? (r.qps / 1000).toFixed(1) + 'K' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                const bounds = getComplexityBounds('Median', r.type, r.algorithm, r.operation);
-                tr.innerHTML = 
-                    '<td class="td-name">' + r.algorithm + '</td>' +
-                    '<td class="td-mono">' + r.params.size + ' elements</td>' +
-                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
-                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
-                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
-                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
-                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
-                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
-                tbody.appendChild(tr);
-            });
+            registerTableData('median-rows', matching);
+            tableRenderers['median-rows'](matching);
         }
 
         // Auxiliary Collections View Renderer
@@ -5023,13 +4768,269 @@ const htmlTemplate = `<!DOCTYPE html>
             // Table registry
             const tbody = document.getElementById('collection-rows');
             tbody.innerHTML = '';
-            collections.forEach(r => {
-                const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(1) + 'M' 
-                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+            registerTableData('collection-rows', collections);
+            tableRenderers['collection-rows'](collections);
+        }
 
-                tr.innerHTML = 
+        // ─── Unified sortable-table system ───────────────────────────────────
+        // Each table stores its current row data here so the sort function can
+        // re-render without needing a full view refresh.
+        const tableData = {};
+        const tableSortState = {}; // { tableId: { field, asc } }
+
+        // Call this from each render function to register/update the rows for a table.
+        function registerTableData(tableId, rows) {
+            tableData[tableId] = rows;
+        }
+
+        // Generic sort comparator
+        function sortComparator(a, b, field, asc) {
+            let valA = a[field];
+            let valB = b[field];
+            if (valA == null) valA = typeof valB === 'number' ? -Infinity : '';
+            if (valB == null) valB = typeof valA === 'number' ? -Infinity : '';
+            if (typeof valA === 'string') {
+                valA = valA.toLowerCase();
+                valB = String(valB).toLowerCase();
+            }
+            if (valA < valB) return asc ? -1 : 1;
+            if (valA > valB) return asc ? 1 : -1;
+            return 0;
+        }
+
+        // Update all th.sort-active / arrow states for a given table.
+        function updateSortHeaders(tableId, field, asc) {
+            const ths = document.querySelectorAll('th[data-table="' + tableId + '"]');
+            ths.forEach(th => {
+                const arrow = th.querySelector('.sort-arrow');
+                if (th.dataset.sort === field) {
+                    th.classList.add('sort-active');
+                    if (arrow) arrow.textContent = asc ? '▲' : '▼';
+                } else {
+                    th.classList.remove('sort-active');
+                    if (arrow) arrow.textContent = '▲';
+                }
+            });
+        }
+
+        // Main sort handler — called from onclick on every sortable <th>.
+        // tableId  : the id of the <tbody> to sort
+        // field    : the data field name on each row object
+        // thEl     : the <th> element that was clicked (for visual update)
+        function handleSort(tableId, field, thEl) {
+            const state = tableSortState[tableId] || { field: null, asc: true };
+            const asc = state.field === field ? !state.asc : true;
+            tableSortState[tableId] = { field, asc };
+
+            const rows = tableData[tableId];
+            if (!rows || rows.length === 0) return;
+
+            const sorted = [...rows].sort((a, b) => sortComparator(a, b, field, asc));
+            tableData[tableId] = sorted; // keep sorted order for next sort
+
+            updateSortHeaders(tableId, field, asc);
+            tableRenderers[tableId](sorted);
+        }
+
+        // Table row-renderer registry — maps tableId → function(rows) that
+        // (re)populates only the <tbody> without touching charts.
+        const tableRenderers = {};
+
+        // ─── Hash table renderer ─────────────────────────────────────────────
+        tableRenderers['hash-rows'] = function(rows) {
+            const tbody = document.getElementById('hash-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(1) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const bounds = getComplexityBounds('Hash', r.type, r.algorithm, r.operation);
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Sketch table renderer ───────────────────────────────────────────
+        tableRenderers['sketch-rows'] = function(rows) {
+            const tbody = document.getElementById('sketch-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                let paramString = r.mode === 'Fixed'
+                    ? 'w=' + r.params.width + ', d=' + r.params.depth + ', b=' + (r.params.base || r.params.k)
+                    : 'eps=' + r.params.eps + ', dlt=' + r.params.delta + ', b=' + (r.params.base || r.params.k);
+                const formattedAAE = r.aae >= 0 ? r.aae.toFixed(2) : '-';
+                const formattedARE = r.are >= 0 ? r.are.toFixed(4) : '-';
+                const spaceVal = calculateSketchSpace(r);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Sketch', r.type, r.algorithm, r.operation);
+                const typeMap = { CountMin:'Count-Min', CountSketch:'Count-Sketch', CountMedian:'Count-Median', SBF:'Spectral Bloom Filter', WavingSketch:'WavingSketch' };
+                tr.innerHTML =
+                    '<td class="td-name">' + (typeMap[r.type] || r.type) + '</td>' +
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedAAE + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + formattedARE + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Turnstile HH table renderer ─────────────────────────────────────
+        tableRenderers['hh-rows'] = function(rows) {
+            const tbody = document.getElementById('hh-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                let paramStr = '';
+                if (r.params) {
+                    paramStr = 'phi=' + (r.params.phi || '') + ' eps=' + (r.params.eps || '') +
+                               ' dlt=' + (r.params.delta || '') + ' b=' + (r.params.base || '') +
+                               ' u=' + (r.params.uni || '') + ' g=' + (r.params.gran || '');
+                }
+                const spaceBytes = r.space || (r.params && r.params.space ? parseInt(r.params.space) : 0);
+                let formattedSpace = spaceBytes + ' B';
+                if (spaceBytes >= 1024*1024) formattedSpace = (spaceBytes / (1024*1024)).toFixed(2) + ' MB';
+                else if (spaceBytes >= 1024) formattedSpace = (spaceBytes / 1024).toFixed(1) + ' KB';
+                const bounds = getComplexityBounds('HeavyHitter', r.type, r.algorithm, r.operation);
+                
+                let typeLabel = r.type;
+                if (typeLabel === 'HierarchicalGroupTesting') typeLabel = 'Group Testing';
+                else if (typeLabel === 'HierarchicalSparseRecovery') typeLabel = 'Sparse Recovery';
+                else if (typeLabel === 'HierarchicalConstant') typeLabel = 'Constant-Space HHH';
+                else if (typeLabel === 'Hierarchical') typeLabel = 'Standard HHH';
+                
+                let hashEngine = (r.type === 'HierarchicalGroupTesting' || r.type === 'HierarchicalSparseRecovery')
+                    ? '-'
+                    : (r.hash || r.params && r.params.sketch || '-');
+
+                tr.innerHTML =
+                    '<td class="td-name">' + typeLabel + '</td>' +
+                    '<td class="td-mono" style="font-size: 0.75rem;">' + hashEngine + '</td>' +
+                    '<td><span class="pill-tag pill-magenta">' + r.operation + '</span></td>' +
+                    '<td class="td-mono" style="font-size: 0.7rem;">' + paramStr + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose);">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Cash Register HH table renderer ────────────────────────────────
+        tableRenderers['cashregisterhh-rows'] = function(rows) {
+            const tbody = document.getElementById('cashregisterhh-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                let typeLabel = 'Deterministic Tracker';
+                let badgeClass = 'pill-cyan';
+                if (r.algorithm === 'GroupTesting' || r.algorithm === 'SparseRecovery') {
+                    typeLabel = 'Turnstile Tracker'; badgeClass = 'pill-indigo';
+                } else if (r.algorithm.startsWith('Hierarchical') || r.algorithm === 'CountMinHeap' || r.algorithm === 'CountMedianHeap' || r.algorithm === 'CountSketchHeap') {
+                    typeLabel = 'Approximate Range Tracker'; badgeClass = 'pill-indigo';
+                } else if (r.mode === 'Integer') {
+                    typeLabel = 'Deterministic Tracker (Adapted)'; badgeClass = 'pill-magenta';
+                }
+                const streamModel = (r.algorithm === 'GroupTesting' || r.algorithm === 'SparseRecovery' || r.algorithm.startsWith('Hierarchical')) ? 'Turnstile' : 'Cash Register';
+                const modelBadgeClass = streamModel === 'Turnstile' ? 'pill-indigo' : 'pill-cyan';
+                let spaceBytes = r.space || (r.params && r.params.space ? parseInt(r.params.space) : 0);
+                let formattedSpace = spaceBytes + ' B';
+                if (spaceBytes >= 1024*1024*1024) formattedSpace = (spaceBytes / (1024*1024*1024)).toFixed(2) + ' GB';
+                else if (spaceBytes >= 1024*1024) formattedSpace = (spaceBytes / (1024*1024)).toFixed(2) + ' MB';
+                else if (spaceBytes >= 1024) formattedSpace = (spaceBytes / 1024).toFixed(1) + ' KB';
+                let algDisplayName = r.algorithm
+                    .replace('SpaceSaving','Space Saving').replace('MisraGries','Misra-Gries')
+                    .replace('LossyCounting','Lossy Counting').replace('CountMinHeap','Count-Min Heap')
+                    .replace('CountMedianHeap','Count-Median Heap')
+                    .replace('HierarchicalStandardCM','Hierarchical HHH (Standard - CM)')
+                    .replace('HierarchicalStandardCD','Hierarchical HHH (Standard - CD)')
+                    .replace('HierarchicalConstantCM','Hierarchical HHH (Constant - CM)')
+                    .replace('HierarchicalConstantCD','Hierarchical HHH (Constant - CD)');
+                const bounds = getComplexityBounds('ComparableHH', r.type, r.algorithm, r.operation);
+                // attach computed fields for sorting
+                r._typeLabel = typeLabel;
+                r._streamModel = streamModel;
+                tr.innerHTML =
+                    '<td class="td-name">' + algDisplayName + '</td>' +
+                    '<td><span class="pill-tag ' + badgeClass + '">' + typeLabel + '</span></td>' +
+                    '<td><span class="pill-tag ' + modelBadgeClass + '">' + streamModel + '</span></td>' +
+                    '<td class="td-mono">' + r.mode + ' Mode (' + r.operation + ')</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-magenta);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + (r.recall >= 0 ? r.recall.toFixed(2) + '%' : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber);">' + (r.false_pos >= 0 ? r.false_pos : '-') + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + (r.actual_err >= 0 ? r.actual_err : '-') + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Median table renderer ───────────────────────────────────────────
+        tableRenderers['median-rows'] = function(rows) {
+            const tbody = document.getElementById('median-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1000
+                    ? (r.qps / 1000).toFixed(1) + 'K'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const bounds = getComplexityBounds('Median', r.type, r.algorithm, r.operation);
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td class="td-mono">' + (r.params && r.params.size ? r.params.size : '-') + ' elements</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Collection table renderer ───────────────────────────────────────
+        tableRenderers['collection-rows'] = function(rows) {
+            const tbody = document.getElementById('collection-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(1) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                tr.innerHTML =
                     '<td class="td-name">' + r.type + ' Container</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
@@ -5038,57 +5039,152 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>';
                 tbody.appendChild(tr);
             });
-        }
+        };
 
-        // Shared Sorting helper for registry tables
-        let currentSortField = '';
-        let currentSortAsc = true;
-        
-        function handleSort(field, category) {
-            if (currentSortField === field) {
-                currentSortAsc = !currentSortAsc;
-            } else {
-                currentSortField = field;
-                currentSortAsc = true;
-            }
-
-            let sorted = [];
-            let tbodyId = '';
-
-            if (category === 'uhash') {
-                sorted = BENCHMARK_DATA.filter(r => r.category === 'Hash');
-                tbodyId = 'hash-rows';
-            }
-
-            sorted.sort((a, b) => {
-                let valA = a[field];
-                let valB = b[field];
-                if (typeof valA === 'string') {
-                    valA = valA.toLowerCase();
-                    valB = valB.toLowerCase();
-                }
-                if (valA < valB) return currentSortAsc ? -1 : 1;
-                if (valA > valB) return currentSortAsc ? 1 : -1;
-                return 0;
-            });
-
-            const tbody = document.getElementById(tbodyId);
+        // ─── Bitvector table renderer ────────────────────────────────────────
+        tableRenderers['bitvector-rows'] = function(rows) {
+            const tbody = document.getElementById('bitvector-rows');
             tbody.innerHTML = '';
-            sorted.forEach(r => {
+            rows.forEach(r => {
                 const tr = document.createElement('tr');
-                const formattedQPS = r.qps >= 1e6 
-                    ? (r.qps / 1e6).toFixed(1) + 'M' 
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
-
-                tr.innerHTML = 
-                    '<td class="td-name">' + r.algorithm + '</td>' +
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Bitvector', r.type, r.algorithm, r.operation);
+                const impl = (r.type === 'Rank' || r.type === 'Select') ? r.algorithm : r.type;
+                tr.innerHTML =
+                    '<td class="td-name">' + impl + '</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Randomness table renderer ───────────────────────────────────────
+        tableRenderers['randomness-rows'] = function(rows) {
+            const tbody = document.getElementById('randomness-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-emerald">' + r.operation + '</span></td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + r.bytes_op + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>';
                 tbody.appendChild(tr);
             });
+        };
+
+        // ─── Sampling table renderer ─────────────────────────────────────────
+        tableRenderers['sampling-rows'] = function(rows) {
+            const tbody = document.getElementById('sampling-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
+                tr.innerHTML =
+                    '<td class="td-name">' + r.type + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // helper to calculate sketch space footprint
+        function calculateSketchSpace(r) {
+            if (!r) return 0;
+            if (r.space && r.space > 0) return r.space;
+            if (!r.params) return 0;
+            if (r.type === 'SBF') {
+                const eps = parseFloat(r.params.eps) || 0.1;
+                const delta = parseFloat(r.params.delta) || 0.05;
+                const b = parseFloat(r.params.base) || 2.718281828459;
+                const c = 1.0;
+                let w = Math.ceil((b * c) / eps);
+                let d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
+                if (r.name.includes('P2')) {
+                    const m = Math.ceil(Math.log2(w));
+                    w = Math.pow(2, m);
+                }
+                return w * d * 8;
+            }
+            if (r.type === 'WavingSketch') {
+                const eps = parseFloat(r.params.eps) || 0.1;
+                const delta = parseFloat(r.params.delta) || 0.05;
+                const b = parseFloat(r.params.base) || 3.0;
+                const c = 1.0;
+                let w = Math.ceil((b * c) / (eps * eps));
+                let d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * b))));
+                if (r.name.includes('P2')) {
+                    const m = Math.ceil(Math.log2(w));
+                    w = Math.pow(2, m);
+                }
+                return w * d * 24; // 24 bytes per bucket (Item, Count, Noise)
+            }
+
+            if (r.mode === 'Fixed') {
+                const w = parseInt(r.params.width) || 0;
+                const d = parseInt(r.params.depth) || 0;
+                return w * d * 8;
+            }
+            const eps = parseFloat(r.params.eps) || 0.1;
+            const delta = parseFloat(r.params.delta) || 0.05;
+            const baseVal = r.params.base || r.params.k;
+            const b = parseFloat(baseVal) || (r.type === 'CountMin' || r.type === 'CountMedian' ? 2.718281828459 : 3.0);
+            const c = 1.0;
+
+            let w = 0;
+            let d = 0;
+
+            if (r.type === 'CountMin' || r.type === 'CountMedian') {
+                w = Math.ceil((b * c) / eps);
+                d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
+                if (r.name.includes('P2')) {
+                    const m = Math.ceil(Math.log2(w));
+                    w = Math.pow(2, m);
+                }
+            } else { // CountSketch
+                const k = 3.0;
+                if (r.name.includes('L2')) {
+                    w = Math.ceil((k * c) / (eps * eps));
+                    d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * k))));
+                    if (r.name.includes('P2')) {
+                        const m = Math.ceil(Math.log2(w));
+                        w = Math.pow(2, m);
+                    }
+                } else { // T10 L1
+                    const epsScaled = Math.sqrt(eps);
+                    w = Math.ceil((k * c) / (epsScaled * epsScaled));
+                    d = Math.ceil(Math.log(1.0 / delta) / ((1.0 / 6.0) - (1.0 / (3.0 * k))));
+                    if (r.name.includes('P2')) {
+                        const m = Math.ceil(Math.log2(w));
+                        w = Math.pow(2, m);
+                    }
+                }
+            }
+            return w * d * 8;
         }
 
         // Theoretical Space and Time Complexity Bounds Lookup Helper

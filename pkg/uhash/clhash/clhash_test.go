@@ -116,6 +116,3 @@ func TestCLHASHHash(t *testing.T) {
 func TestCLHASHSign(t *testing.T) {
 	testSign(t, New(mwc.New(42)), 128, "CLHASH")
 }
-
-
-

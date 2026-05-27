@@ -484,8 +484,6 @@ func testCountSketchError(t *testing.T, h uhash.Uhash, k float64, epsilon float6
 	}
 }
 
-
-
 func TestCountSketchDepth(t *testing.T) {
 	cms := New()
 

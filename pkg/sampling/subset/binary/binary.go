@@ -8,9 +8,9 @@
 package binary
 
 import (
-	"unsafe"
-	"math/bits"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math/bits"
+	"unsafe"
 )
 
 // Binary implementation for independent subset sampling using a binary tree.

@@ -8,6 +8,7 @@
 package solitaire_test
 
 import (
+	"math"
 	"strconv"
 	"testing"
 
@@ -34,6 +35,15 @@ func BenchmarkLargeDistributions(b *testing.B) {
 		nStr := strconv.Itoa(n)
 		for _, dist := range distributions {
 			weights := generateWeights(n, dist)
+			var sum uint64
+			for _, w := range weights {
+				sum += w
+			}
+
+			expectedProbs := make([]float64, n)
+			for i, w := range weights {
+				expectedProbs[i] = float64(w) / float64(sum)
+			}
 
 			samplers := []struct {
 				name    string
@@ -54,12 +64,31 @@ func BenchmarkLargeDistributions(b *testing.B) {
 
 			for _, s := range samplers {
 				sampler := s.factory()
-				space := sampler.Space()
-				b.Run("N"+nStr+"/"+dist+"/"+s.name+"/space_"+strconv.FormatUint(space, 10), func(b *testing.B) {
+				b.Run("N"+nStr+"/"+dist+"/"+s.name, func(b *testing.B) {
 					b.ResetTimer()
-					for i := 0; i < b.N; i++ {
+					for i := 0; b.Loop(); i++ {
 						_ = sampler.Draw()
 					}
+					b.ReportMetric(float64(sampler.Space()), "Space")
+
+					b.StopTimer()
+					const iterations = 100000
+					counts := make([]int, n)
+					for i := 0; i < iterations; i++ {
+						res := sampler.Draw()
+						counts[res]++
+					}
+
+					maxErr := 0.0
+					for i, count := range counts {
+						actual := float64(count) / float64(iterations)
+						err := math.Abs(actual - expectedProbs[i])
+						if err > maxErr {
+							maxErr = err
+						}
+					}
+					b.ReportMetric(maxErr, "MaxErr")
+					b.StartTimer()
 				})
 			}
 		}

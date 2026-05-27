@@ -252,15 +252,3 @@ func TestCarterWegmanSeedAndReset(t *testing.T) {
 	h3.Reset()
 	h4.Reset()
 }
-
-
-
-
-
-
-
-
-
-
-
-

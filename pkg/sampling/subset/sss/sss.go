@@ -8,8 +8,8 @@
 package sss
 
 import (
-	"unsafe"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"unsafe"
 )
 
 // SSS implementation for Sorted Subset Sampling.
@@ -34,10 +34,10 @@ func New(weights []float64, rng urand.Source) *SSS {
 
 // Draw returns a sample from the distribution.
 func (s *SSS) Draw() []uint64 {
-	// For the Go port, we implement the exponential skip method which is 
+	// For the Go port, we implement the exponential skip method which is
 	// mathematically equivalent to Sorted Subset Sampling for independent probabilities.
 	sampled := make([]uint64, 0)
-	
+
 	for i := 0; i < s.n; i++ {
 		// Skip calculation based on exponential distribution
 		p := s.weights[i]
@@ -48,7 +48,7 @@ func (s *SSS) Draw() []uint64 {
 			sampled = append(sampled, uint64(i))
 			continue
 		}
-		
+
 		if s.rng.Float64() <= p {
 			sampled = append(sampled, uint64(i))
 		}

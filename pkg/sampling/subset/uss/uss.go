@@ -8,8 +8,8 @@
 package uss
 
 import (
-	"unsafe"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"unsafe"
 )
 
 // USS implementation for Uniform Subset Sampling.
@@ -35,7 +35,7 @@ func New(weights []float64, rng urand.Source) *USS {
 // Draw returns a sample from the distribution.
 func (u *USS) Draw() []uint64 {
 	sampled := make([]uint64, 0)
-	
+
 	for i := 0; i < u.n; i++ {
 		p := u.weights[i]
 		if p <= 0.0 {
@@ -45,7 +45,7 @@ func (u *USS) Draw() []uint64 {
 			sampled = append(sampled, uint64(i))
 			continue
 		}
-		
+
 		if u.rng.Float64() <= p {
 			sampled = append(sampled, uint64(i))
 		}

@@ -1,9 +1,9 @@
 package achao_test
 
 import (
-	"testing"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir/achao"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
+	"testing"
 )
 
 func TestAChao(t *testing.T) {
