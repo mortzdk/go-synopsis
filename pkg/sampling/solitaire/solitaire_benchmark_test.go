@@ -19,6 +19,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/guidetable"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/naive"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/nonsystematic"
+	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/quantized"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/succinct"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/systematic"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/venkatraman"
@@ -51,13 +52,14 @@ func BenchmarkLargeDistributions(b *testing.B) {
 			}{
 				{"Walkers", func() solitaire.Sampler { return walkers.New(weights, mwc.New(42)) }},
 				{"Vose", func() solitaire.Sampler { return vose.New(weights, mwc.New(42)) }},
+				{"Quantized", func() solitaire.Sampler { return quantized.New(weights, mwc.New(42)) }},
 				{"GuideTable", func() solitaire.Sampler { return guidetable.New(weights, mwc.New(42)) }},
 				{"Systematic", func() solitaire.Sampler { return systematic.New(weights, mwc.New(42)) }},
 				{"Venkatraman", func() solitaire.Sampler { return venkatraman.New(weights, mwc.New(42)) }},
 				{"Binary", func() solitaire.Sampler { return binary.New(weights, mwc.New(42)) }},
 				{"Succinct", func() solitaire.Sampler { return succinct.New(weights, mwc.New(42)) }},
 				{"Nonsystematic", func() solitaire.Sampler { return nonsystematic.New(weights, mwc.New(42)) }},
-				{"Additive", func() solitaire.Sampler { return additive.New(weights, 0.01, mwc.New(42)) }},
+				{"Additive", func() solitaire.Sampler { return additive.New(weights, 0.0001, mwc.New(42)) }},
 				{"FiveTable", func() solitaire.Sampler { return fivetable.New(weights, mwc.New(42)) }},
 				{"Naive", func() solitaire.Sampler { return naive.New(weights, mwc.New(42)) }},
 			}

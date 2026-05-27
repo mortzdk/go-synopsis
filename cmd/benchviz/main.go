@@ -29,6 +29,7 @@ type BenchmarkResult struct {
 	AAE        float64 `json:"aae"`
 	ARE        float64 `json:"are"`
 	Space      uint64  `json:"space"`
+	MaxErr     float64 `json:"max_err"`
 
 	// Parsed fields for filtering and graphing
 	Category  string            `json:"category"`  // "Sketch", "Hash", "Collection", "Median", "Other"
@@ -247,6 +248,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 			actualErr := -1
 			aae := -1.0
 			are := -1.0
+			maxErr := -1.0
 			var space uint64
 			parts := strings.Fields(line)
 			for i, p := range parts {
@@ -264,6 +266,9 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				} else if p == "ARE" && i > 0 {
 					val, _ := strconv.ParseFloat(parts[i-1], 64)
 					are = val
+				} else if p == "MaxErr" && i > 0 {
+					val, _ := strconv.ParseFloat(parts[i-1], 64)
+					maxErr = val
 				} else if p == "Space" && i > 0 {
 					valFloat, _ := strconv.ParseFloat(parts[i-1], 64)
 					space = uint64(valFloat)
@@ -288,6 +293,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 				ActualErr:  actualErr,
 				AAE:        aae,
 				ARE:        are,
+				MaxErr:     maxErr,
 				Space:      space,
 			}
 
@@ -2888,6 +2894,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                 <th data-sort="qps" data-table="sampling-rows" onclick="handleSort('sampling-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
                                 <th data-sort="bytes_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
                                 <th data-sort="allocs_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="max_err" data-table="sampling-rows" onclick="handleSort('sampling-rows','max_err',this)" class="text-right">Max Error<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
                             </tr>
@@ -5092,8 +5099,11 @@ const htmlTemplate = `<!DOCTYPE html>
                 const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
                 const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
                 const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
-                const modelType = r.type === 'Additive' ? 'Approximate' : 'Exact';
+                const modelType = (r.type === 'Additive' || r.type === 'Quantized') ? 'Approximate' : 'Exact';
                 const modelClass = modelType === 'Exact' ? 'pill-emerald' : 'pill-amber';
+                const formattedMaxErr = r.max_err !== undefined && r.max_err >= 0
+                    ? r.max_err.toFixed(6)
+                    : '-';
                 tr.innerHTML =
                     '<td class="td-name">' + r.type + '</td>' +
                     '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
@@ -5102,6 +5112,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + formattedSpace + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedMaxErr + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
                 tbody.appendChild(tr);
@@ -5241,7 +5252,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     else if (alg === 'EF') { space = 'N(2 + log(U/N)) bits'; }
                 }
             } else if (category === 'Sampling') {
-                if (alg === 'Walkers' || alg === 'Vose' || alg === 'FiveTable') {
+                if (alg === 'Walkers' || alg === 'Vose' || alg === 'FiveTable' || alg === 'Quantized') {
                     time = 'O(1)';
                     space = alg === 'FiveTable' ? 'O(2^b)' : 'O(N)';
                 } else if (alg === 'Binary' || alg === 'Systematic') {
