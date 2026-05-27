@@ -265,8 +265,8 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 					val, _ := strconv.ParseFloat(parts[i-1], 64)
 					are = val
 				} else if p == "Space" && i > 0 {
-					val, _ := strconv.ParseUint(parts[i-1], 10, 64)
-					space = val
+					valFloat, _ := strconv.ParseFloat(parts[i-1], 64)
+					space = uint64(valFloat)
 				} else if p == "B/op" && i > 0 {
 					val, _ := strconv.ParseUint(parts[i-1], 10, 64)
 					bytesOp = val
