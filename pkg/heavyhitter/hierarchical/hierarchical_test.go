@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequency"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
@@ -19,7 +19,7 @@ import (
 
 // MockInitErrSketch is a count-min sketch whose Init always fails
 type MockInitErrSketch struct {
-	frequencyestimation.Sketch
+	frequency.Sketch
 }
 
 func (m *MockInitErrSketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64) error {
@@ -57,7 +57,7 @@ func TestHierarchicalExtraCoverage(t *testing.T) {
 	}
 
 	// 6. Validation: sketch Init error
-	badFactory := func() frequencyestimation.Sketch {
+	badFactory := func() frequency.Sketch {
 		return &MockInitErrSketch{}
 	}
 	if _, err := New(badFactory, hash, fifoFactInt, fifoFactQuery, 0.05, 0.01, 0.2, 4.0, 512, 1); err == nil {
@@ -231,7 +231,7 @@ func TestHierarchicalExtensiveParameters(t *testing.T) {
 
 	sketches := []struct {
 		name    string
-		factory frequencyestimation.SketchFactory
+		factory frequency.SketchFactory
 	}{
 		{"CountMin", countmin.New},
 		{"CountSketch", countsketch.New},
@@ -318,7 +318,7 @@ func TestHierarchicalThesisMetrics(t *testing.T) {
 
 	sketches := []struct {
 		name    string
-		factory frequencyestimation.SketchFactory
+		factory frequency.SketchFactory
 	}{
 		{"CountMin", countmin.New},
 		{"CountSketch", countsketch.New},

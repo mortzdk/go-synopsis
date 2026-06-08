@@ -16,9 +16,9 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"

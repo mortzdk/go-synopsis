@@ -321,27 +321,29 @@ func (w *Wordvector) Uint8(offset uint64, width uint64) (uint8, error) {
 func (w *Wordvector) setUint(offset uint64, width uint64, value uint64) {
 	startIndex := offset / WordSize
 	endIndex := (offset + width - 1) / WordSize
-	startBit := offset % WordSize
-
 	if startIndex == endIndex {
-		var mask uint64
-		if width == 64 {
-			mask = math.MaxUint64
-		} else {
-			mask = (uint64(1) << width) - 1
-		}
-
-		if bitvector.NativeEndian == binary.BigEndian {
-			shift := WordSize - 1 - ((offset + width - 1) % WordSize)
-			mask <<= shift
-			w.data[startIndex] = (w.data[startIndex] & ^mask) | ((value << shift) & mask)
-		} else {
-			mask <<= startBit
-			w.data[startIndex] = (w.data[startIndex] & ^mask) | ((value << startBit) & mask)
-		}
-		return
+		w.setUintFast(startIndex, offset, width, value)
+	} else {
+		w.setUintSlow(startIndex, endIndex, offset%WordSize, width, value)
 	}
+}
 
+func (w *Wordvector) setUintFast(startIndex uint64, offset uint64, width uint64, value uint64) {
+	startBit := offset % WordSize
+	mask := ^uint64(0) >> (64 - width)
+
+	if bitvector.NativeEndian == binary.BigEndian {
+		shift := WordSize - 1 - ((offset + width - 1) % WordSize)
+		mask <<= shift
+		w.data[startIndex] = (w.data[startIndex] & ^mask) | ((value << shift) & mask)
+	} else {
+		mask <<= startBit
+		w.data[startIndex] = (w.data[startIndex] & ^mask) | ((value << startBit) & mask)
+	}
+}
+
+//go:noinline
+func (w *Wordvector) setUintSlow(startIndex, endIndex, startBit, width, value uint64) {
 	bitsInFirst := WordSize - startBit
 	bitsInSecond := width - bitsInFirst
 
@@ -522,4 +524,54 @@ func (w *Wordvector) String() string {
 		}
 	}
 	return strings.TrimSuffix(sb.String(), " ")
+}
+
+// Union computes the bitwise OR of this bitvector and another, returning a new Bitvector.
+func (w *Wordvector) Union(other bitvector.Bitvector) (bitvector.Bitvector, error) {
+	if w.bits != other.Bits() {
+		return nil, fmt.Errorf("bitvector sizes must match")
+	}
+	res := New(w.bits)
+
+	if ow, ok := other.(*Wordvector); ok {
+		for i := range res.data {
+			res.data[i] = w.data[i] | ow.data[i]
+		}
+		return res, nil
+	}
+
+	// General path fallback
+	copy(res.data, w.data)
+	for i := uint64(0); i < w.bits; i++ {
+		val, err := other.Uint8(i, 1)
+		if err == nil && val == 1 {
+			res.SetUint8(i, 1, 1)
+		}
+	}
+	return res, nil
+}
+
+// Intersection computes the bitwise AND of this bitvector and another, returning a new Bitvector.
+func (w *Wordvector) Intersection(other bitvector.Bitvector) (bitvector.Bitvector, error) {
+	if w.bits != other.Bits() {
+		return nil, fmt.Errorf("bitvector sizes must match")
+	}
+	res := New(w.bits)
+
+	if ow, ok := other.(*Wordvector); ok {
+		for i := range res.data {
+			res.data[i] = w.data[i] & ow.data[i]
+		}
+		return res, nil
+	}
+
+	// General path fallback
+	for i := uint64(0); i < w.bits; i++ {
+		val1, err1 := w.Uint8(i, 1)
+		val2, err2 := other.Uint8(i, 1)
+		if err1 == nil && err2 == nil && val1 == 1 && val2 == 1 {
+			res.SetUint8(i, 1, 1)
+		}
+	}
+	return res, nil
 }

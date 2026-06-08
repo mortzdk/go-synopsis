@@ -13,6 +13,8 @@ package heavyhitter
 import (
 	"strconv"
 	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 )
 
 // String tracks the most frequent elements in a deterministic stream of arbitrary strings.
@@ -108,3 +110,13 @@ func (a *deterministicInteger) Space() uint64 {
 func (a *deterministicInteger) L1() uint64 {
 	return a.tracker.L1()
 }
+
+// PrefixResult represents a hierarchical heavy hitter prefix and the level it resides at.
+type PrefixResult = hierarchical.PrefixResult
+
+// HierarchicalInteger extends the Integer interface to support full hierarchical path and subnet reporting.
+type HierarchicalInteger interface {
+	Integer
+	QueryHierarchical() []PrefixResult
+}
+

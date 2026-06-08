@@ -9,16 +9,17 @@ package systematic
 
 import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+
+	"unsafe"
 )
 
 // Systematic implementation of the systematic sampling method from Bringmann and Larsen (2013).
 type Systematic struct {
-	n       int
-	weights []uint64
-	a       []uint64
-	sum     float64
-	totalA  int
-	rng     urand.Source
+	weights  []uint64
+	a        []uint64
+	nOverSum float64
+	totalAF  float64
+	rng      urand.Source
 }
 
 // New creates a new Systematic sampler.
@@ -55,27 +56,24 @@ func New(weights []uint64, rng urand.Source) *Systematic {
 	}
 
 	return &Systematic{
-		n:       n,
-		weights: weights,
-		a:       a,
-		sum:     float64(sum),
-		totalA:  totalA,
-		rng:     rng,
+		weights:  weights,
+		a:        a,
+		nOverSum: nOverSum,
+		totalAF:  float64(totalA),
+		rng:      rng,
 	}
 }
 
 // Draw returns a sample from the distribution.
 func (s *Systematic) Draw() uint64 {
-	nOverSum := float64(s.n) / s.sum
-	totalAF := float64(s.totalA)
 	for {
-		rU1 := s.rng.Float64() * totalAF
+		rU1 := s.rng.Float64() * s.totalAF
 		k := int(rU1)
 		res := s.a[k]
 
 		if k == 0 || s.a[k-1] != res {
 			// First occurrence of this value in A
-			val := float64(s.weights[res]) * nOverSum
+			val := float64(s.weights[res]) * s.nOverSum
 			frac := val - float64(int(val))
 			if rU1 < float64(k)+1.0-frac {
 				continue
@@ -88,5 +86,5 @@ func (s *Systematic) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *Systematic) Space() uint64 {
-	return uint64(cap(s.a)) * 8
+	return uint64(cap(s.a))*8 + uint64(unsafe.Sizeof(*s)) + uint64(cap(s.weights))*8
 }

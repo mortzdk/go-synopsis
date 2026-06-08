@@ -1,0 +1,138 @@
+//
+// roaring.go
+// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+//
+// Distributed under terms of the MIT license.
+//
+
+package roaring
+
+import (
+	"fmt"
+
+	"github.com/RoaringBitmap/roaring"
+	"github.com/mortzdk/go-synopsis/pkg/bitmap"
+)
+
+// RoaringBitmap is a wrapper around github.com/RoaringBitmap/roaring.
+type RoaringBitmap struct {
+	rb *roaring.Bitmap
+}
+
+// New creates an empty RoaringBitmap.
+func New() *RoaringBitmap {
+	return &RoaringBitmap{
+		rb: roaring.New(),
+	}
+}
+
+// Add inserts an integer x into the bitmap. Returns true if added, false if already present.
+func (r *RoaringBitmap) Add(x uint64) bool {
+	if x > 0xFFFFFFFF {
+		return false
+	}
+	val := uint32(x)
+	if r.rb.Contains(val) {
+		return false
+	}
+	r.rb.Add(val)
+	return true
+}
+
+// Contains checks if the integer x is present.
+func (r *RoaringBitmap) Contains(x uint64) bool {
+	if x > 0xFFFFFFFF {
+		return false
+	}
+	return r.rb.Contains(uint32(x))
+}
+
+// Remove deletes the integer x from the bitmap. Returns true if removed, false if not present.
+func (r *RoaringBitmap) Remove(x uint64) bool {
+	if x > 0xFFFFFFFF {
+		return false
+	}
+	val := uint32(x)
+	if !r.rb.Contains(val) {
+		return false
+	}
+	r.rb.Remove(val)
+	return true
+}
+
+// Union computes the union of this bitmap and another, returning a new Bitmap.
+func (r *RoaringBitmap) Union(other bitmap.Bitmap) bitmap.Bitmap {
+	res := New()
+	if orb, ok := other.(*RoaringBitmap); ok {
+		res.rb = roaring.Or(r.rb, orb.rb)
+		return res
+	}
+
+	res.rb = r.rb.Clone()
+	other.ForEach(func(x uint64) {
+		res.Add(x)
+	})
+	return res
+}
+
+// Intersection computes the intersection of this bitmap and another, returning a new Bitmap.
+func (r *RoaringBitmap) Intersection(other bitmap.Bitmap) bitmap.Bitmap {
+	res := New()
+	if orb, ok := other.(*RoaringBitmap); ok {
+		res.rb = roaring.And(r.rb, orb.rb)
+		return res
+	}
+
+	other.ForEach(func(x uint64) {
+		if r.Contains(x) {
+			res.Add(x)
+		}
+	})
+	return res
+}
+
+// Cardinality returns the number of set bits in the bitmap.
+func (r *RoaringBitmap) Cardinality() uint64 {
+	return r.rb.GetCardinality()
+}
+
+// Reset clears all elements.
+func (r *RoaringBitmap) Reset() {
+	r.rb.Clear()
+}
+
+// ForEach calls f for each set bit in the bitmap.
+func (r *RoaringBitmap) ForEach(f func(uint64)) {
+	it := r.rb.Iterator()
+	for it.HasNext() {
+		f(uint64(it.Next()))
+	}
+}
+
+// Rank returns the number of elements in the bitmap that are <= x.
+func (r *RoaringBitmap) Rank(x uint64) uint64 {
+	if x > 0xFFFFFFFF {
+		return r.Cardinality()
+	}
+	return r.rb.Rank(uint32(x))
+}
+
+// Select returns the k-th smallest element (1-based).
+func (r *RoaringBitmap) Select(k uint64) (uint64, error) {
+	if k == 0 || k > r.Cardinality() {
+		return 0, fmt.Errorf("index out of bounds: %d", k)
+	}
+	val, err := r.rb.Select(uint32(k - 1))
+	if err != nil {
+		return 0, err
+	}
+	return uint64(val), nil
+}
+
+// Space returns the space (memory footprint) of the bitmap in bytes.
+func (r *RoaringBitmap) Space() uint64 {
+	if r.rb == nil {
+		return 0
+	}
+	return r.rb.GetSizeInBytes()
+}

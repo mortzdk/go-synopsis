@@ -13,10 +13,10 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmedian"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countmin"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequency"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmedian"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -31,14 +31,14 @@ type HeapNode struct {
 // SketchHeap implements the heavyhitter.HeavyHitter interface.
 type SketchHeap struct {
 	k       int
-	sketch  frequencyestimation.Sketch
+	sketch  frequency.Sketch
 	itemMap map[string]*HeapNode
 	heap    []*HeapNode
 	n       int64 // Sum of all stream update counts
 }
 
 // New creates a generic SketchHeap Top-K tracker with a pre-initialized Sketch.
-func New(k int, sk frequencyestimation.Sketch) *SketchHeap {
+func New(k int, sk frequency.Sketch) *SketchHeap {
 	if k <= 0 || sk == nil {
 		return nil
 	}

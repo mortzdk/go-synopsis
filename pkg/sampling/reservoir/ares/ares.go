@@ -74,8 +74,8 @@ func (a *ARes[T]) Update(item T, weight float64) {
 	}
 }
 
-// Sample returns the current reservoir.
-func (a *ARes[T]) Sample() []T {
+// Draw returns the current reservoir.
+func (a *ARes[T]) Draw() []T {
 	samples := make([]T, 0, a.pq.Len())
 	for _, it := range *a.pq {
 		samples = append(samples, it.item)

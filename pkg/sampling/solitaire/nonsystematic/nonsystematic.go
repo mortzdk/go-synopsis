@@ -8,11 +8,14 @@
 package nonsystematic
 
 import (
+	"math"
+
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
-	"math"
+
+	"unsafe"
 )
 
 // Nonsystematic implementation of the non-systematic sampling method from Bringmann and Larsen (2013).
@@ -22,12 +25,19 @@ type Nonsystematic struct {
 	w       uint8
 	t       bool // True if large sum case
 	sum     float64
-	weights bitvector.Bitvector // Compressed or plain weights
+	weights *wordvector.Wordvector // Compressed or plain weights
 	iBv     *wordvector.Wordvector
 	iRank   bitvector.Rank
 	bBv     *wordvector.Wordvector
 	bRank   bitvector.Rank
 	rng     urand.Source
+	// Cached fields
+	invTwoW  float64
+	nF       float64
+	w64      uint64
+	wc64     uint64
+	totalBF  float64
+	nOverSum float64
 }
 
 // New returns a new Nonsystematic sampler.
@@ -56,13 +66,23 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 	// t := sum >= 2^(w-c-1) * n
 	t := sumF >= float64(uint64(1)<<(wc-1))*float64(n)
 
+	// Precompute static constants
+	invTwoW := 1.0 / math.Max(1.0, math.Pow(2, float64(w)))
+	if w == 64 {
+		invTwoW = urand.MaxUint64Inv
+	}
+
 	ns := &Nonsystematic{
-		n:   n,
-		c:   c,
-		w:   w,
-		t:   t,
-		sum: sumF,
-		rng: rng,
+		n:       n,
+		c:       c,
+		w:       w,
+		t:       t,
+		sum:     sumF,
+		rng:     rng,
+		invTwoW: invTwoW,
+		nF:      float64(n),
+		w64:     uint64(w),
+		wc64:    uint64(wc),
 	}
 
 	if t {
@@ -104,6 +124,7 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		ns.iRank = rank9.New(iBv)
 
 		nOverSum := float64(n) / sumF
+		ns.nOverSum = nOverSum
 
 		var totalB uint64
 		for _, weight := range weights {
@@ -118,6 +139,7 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		}
 		ns.bBv = bBv
 		ns.bRank = rank9.New(bBv)
+		ns.totalBF = float64(bBv.Bits() - 1)
 	}
 
 	return ns
@@ -126,31 +148,19 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 // Draw returns a sample from the distribution.
 func (ns *Nonsystematic) Draw() uint64 {
 	if ns.t {
-		// twoW is 2^64 if w=64.
-		invTwoW := 1.0 / math.Max(1.0, math.Pow(2, float64(ns.w)))
-		if ns.w == 64 {
-			invTwoW = urand.MaxUint64Inv
-		}
-		nF := float64(ns.n)
-
 		for {
-			rU1 := ns.rng.Float64() * nF
+			rU1 := ns.rng.Float64() * ns.nF
 			i := uint64(rU1)
-			p, _ := ns.weights.Uint64(i*uint64(ns.w), uint64(ns.w))
+			p, _ := ns.weights.Uint64(i*ns.w64, ns.w64)
 
-			if rU1 < float64(i)+(1.0-float64(p)*invTwoW) {
+			if rU1 < float64(i)+(1.0-float64(p)*ns.invTwoW) {
 				continue
 			}
 			return i
 		}
 	} else {
-		wc := ns.w - ns.c
-		totalB := ns.bBv.Bits() - 1
-		totalBF := float64(totalB)
-		nOverSum := float64(ns.n) / ns.sum
-
 		for {
-			rU1 := ns.rng.Float64() * totalBF
+			rU1 := ns.rng.Float64() * ns.totalBF
 			k := uint64(rU1)
 
 			res := ns.bRank.Rank(k + 1)
@@ -158,17 +168,17 @@ func (ns *Nonsystematic) Draw() uint64 {
 			bit, _ := ns.bBv.Uint8(k+1, 1)
 			if k == 0 || bit == 1 {
 				countHigh := ns.iRank.Rank(res)
-				offset := countHigh*uint64(ns.w) + (res-countHigh)*uint64(wc)
+				offset := countHigh*ns.w64 + (res-countHigh)*ns.wc64
 
 				var p uint64
 				bitI, _ := ns.iBv.Uint8(res, 1)
 				if bitI == 1 {
-					p, _ = ns.weights.Uint64(offset, uint64(ns.w))
+					p, _ = ns.weights.Uint64(offset, ns.w64)
 				} else {
-					p, _ = ns.weights.Uint64(offset, uint64(wc))
+					p, _ = ns.weights.Uint64(offset, ns.wc64)
 				}
 
-				val := float64(p) * nOverSum
+				val := float64(p) * ns.nOverSum
 				frac := val - float64(int(val))
 				if rU1 < float64(k)+1.0-frac {
 					continue
@@ -181,7 +191,7 @@ func (ns *Nonsystematic) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (ns *Nonsystematic) Space() uint64 {
-	total := ns.weights.Space()
+	total := ns.weights.Space() + uint64(unsafe.Sizeof(*ns))
 	if !ns.t {
 		total += ns.iBv.Space() + ns.iRank.Space() + ns.bBv.Space() + ns.bRank.Space()
 	}

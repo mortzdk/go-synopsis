@@ -6,8 +6,9 @@ import (
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation"
-	"github.com/mortzdk/go-synopsis/pkg/frequencyestimation/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/frequency"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
@@ -16,8 +17,8 @@ import (
 type HierarchicalConstant struct {
 	branching   uint64
 	top         []int64
-	tree        []frequencyestimation.Sketch
-	sketch      frequencyestimation.Sketch
+	tree        []frequency.Sketch
+	sketch      frequency.Sketch
 	result      collection.FIFO[int64]
 	queue       collection.FIFO[*Query]
 	levels      uint8
@@ -35,7 +36,7 @@ type HierarchicalConstant struct {
 
 // New creates a new HierarchicalConstant instance according to error guaranteeing parameters.
 func New(
-	sketchFactory frequencyestimation.SketchFactory,
+	sketchFactory frequency.SketchFactory,
 	hash uhash.Uhash,
 	fifoFactoryInt64 collection.FIFOFactory[int64],
 	fifoFactoryQuery collection.FIFOFactory[*Query],
@@ -84,7 +85,7 @@ func New(
 
 	h := &HierarchicalConstant{
 		branching:   branching,
-		tree:        make([]frequencyestimation.Sketch, logm-levels),
+		tree:        make([]frequency.Sketch, logm-levels),
 		levels:      levels,
 		granularity: granularity,
 		phi:         phi,
@@ -108,7 +109,7 @@ func New(
 	deltaLevel := 0.5 / float64(branching)
 
 	for i := uint8(0); i < logm-levels; i++ {
-		var s frequencyestimation.Sketch
+		var s frequency.Sketch
 		if i == 0 {
 			s = s0
 		} else {
@@ -224,6 +225,91 @@ func (h *HierarchicalConstant) Query() []int64 {
 	}
 
 	return res
+}
+
+// QueryHierarchical finds all hierarchical heavy hitter prefix paths and their levels.
+func (h *HierarchicalConstant) QueryHierarchical() []hierarchical.PrefixResult {
+	if h.l1 == 0 {
+		return nil
+	}
+
+	var (
+		q         *Query
+		x         int64
+		threshold float64 = h.threshold * float64(h.l1)
+	)
+
+	type nodeKey struct {
+		key   int64
+		level uint8
+	}
+	type candNode struct {
+		key         int64
+		level       uint8
+		estimate    int64
+		conditioned int64
+		isHHH       bool
+	}
+
+	candidates := make(map[nodeKey]*candNode)
+
+	h.queue.PushBack(h.getQuery(0, 0))
+
+	for h.queue.Len() > 0 {
+		q = h.queue.Pop()
+		childLevel := q.level + 1
+
+		for i := uint64(0); i < h.branching; i++ {
+			x = (q.key << h.granularity) + int64(i)
+			var estimate int64
+
+			if childLevel < h.levels {
+				offset := ((uint64(1) << (childLevel * h.granularity)) - 1) / (h.branching - 1)
+				estimate = h.top[x+int64(offset)]
+			} else if childLevel < h.logm {
+				estimate = h.tree[childLevel-h.levels].Point(x)
+			} else {
+				estimate = h.sketch.Point(x)
+			}
+
+			if estimate >= int64(threshold) {
+				candidates[nodeKey{key: x, level: childLevel}] = &candNode{
+					key:         x,
+					level:       childLevel,
+					estimate:    estimate,
+					conditioned: estimate,
+				}
+				if childLevel < h.logm {
+					h.queue.PushBack(h.getQuery(x, childLevel))
+				}
+			}
+		}
+		h.putQuery(q)
+	}
+
+	// Bottom-up sweep to compute conditioned frequencies
+	var hhhList []hierarchical.PrefixResult
+	for lvl := h.logm; lvl >= 1; lvl-- {
+		for k, node := range candidates {
+			if k.level != lvl {
+				continue
+			}
+			if node.conditioned >= int64(threshold) {
+				node.isHHH = true
+				hhhList = append(hhhList, hierarchical.PrefixResult{Prefix: node.key, Level: node.level})
+
+				// Subtract conditioned count from all ancestors
+				for j := lvl - 1; j >= 1; j-- {
+					ancKey := node.key >> ((lvl - j) * h.granularity)
+					if ancestor, ok := candidates[nodeKey{key: ancKey, level: j}]; ok {
+						ancestor.conditioned -= node.conditioned
+					}
+				}
+			}
+		}
+	}
+
+	return hhhList
 }
 
 // Reset clears all tracked state.

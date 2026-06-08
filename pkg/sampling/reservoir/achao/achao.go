@@ -48,8 +48,8 @@ func (a *AChao[T]) Update(item T, weight float64) {
 	}
 }
 
-// Sample returns the current reservoir.
-func (a *AChao[T]) Sample() []T {
+// Draw returns the current reservoir.
+func (a *AChao[T]) Draw() []T {
 	return a.reservoir
 }
 

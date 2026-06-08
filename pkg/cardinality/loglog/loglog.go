@@ -1,0 +1,106 @@
+//
+// loglog.go
+//
+// LogLog cardinality estimator.
+// Grounded in: "LogLog: Practical Space-Efficient Estimates of Cardinality of Multisets" (Durand & Flajolet, 2003)
+//
+// Distributed under terms of the MIT license.
+//
+
+package loglog
+
+import (
+	"errors"
+	"math"
+	"math/bits"
+	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/cardinality"
+)
+
+// Sketch implements the cardinality.Estimator interface using the LogLog algorithm.
+type Sketch struct {
+	p         uint8   // Precision (number of bits used for register index)
+	m         uint32  // Number of registers (2^p)
+	registers []uint8 // Registers tracking max leading zeros
+	alpha     float64 // Durand-Flajolet constant
+}
+
+var _ cardinality.Estimator = (*Sketch)(nil)
+
+// New creates a new LogLog estimator.
+// p must be in the range [4, 16] (corresponding to 16 to 65536 registers).
+func New(p uint8) (*Sketch, error) {
+	if p < 4 || p > 16 {
+		return nil, errors.New("precision p must be between 4 and 16 inclusive")
+	}
+
+	m := uint32(1) << p
+	// Durand-Flajolet constant alpha_m
+	alpha := 0.39701
+
+	return &Sketch{
+		p:         p,
+		m:         m,
+		registers: make([]uint8, m),
+		alpha:     alpha,
+	}, nil
+}
+
+// Add adds a uint64 element to the estimator.
+func (s *Sketch) Add(item uint64) {
+	h := cardinality.HashUint64(item)
+
+	// Use top p bits for register index selection
+	idx := h >> (64 - s.p)
+
+	// Rest of the bits are checked for leading zeros
+	w := h << s.p
+	lz := uint8(bits.LeadingZeros64(w)) + 1
+
+	if lz > s.registers[idx] {
+		s.registers[idx] = lz
+	}
+}
+
+// AddBytes adds a byte slice element to the estimator.
+func (s *Sketch) AddBytes(item []byte) {
+	s.Add(cardinality.HashBytes(item))
+}
+
+// Estimate returns the estimated cardinality of unique elements.
+func (s *Sketch) Estimate(
+) uint64 {
+	var sum float64
+	var activeCount int
+
+	for _, val := range s.registers {
+		sum += float64(val)
+		if val > 0 {
+			activeCount++
+		}
+	}
+
+	if activeCount == 0 {
+		return 0
+	}
+
+	// Calculate arithmetic mean of registers
+	avg := sum / float64(s.m)
+
+	// Durand-Flajolet Estimate = alpha * m * 2^avg
+	rawEstimate := s.alpha * float64(s.m) * math.Pow(2.0, avg)
+	return uint64(math.Round(rawEstimate))
+}
+
+// Reset clears the estimator registers.
+func (s *Sketch) Reset() {
+	for i := range s.registers {
+		s.registers[i] = 0
+	}
+}
+
+// Space returns the memory footprint of the estimator in bytes.
+func (s *Sketch) Space() uint64 {
+	return uint64(unsafe.Sizeof(*s)) + uint64(len(s.registers))
+}

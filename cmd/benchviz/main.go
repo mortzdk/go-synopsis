@@ -308,6 +308,202 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 func parseBenchmarkMetadata(res *BenchmarkResult) {
 	res.Params = make(map[string]string)
 
+	if strings.HasPrefix(res.Name, "BenchmarkAdd/") ||
+		strings.HasPrefix(res.Name, "BenchmarkContains/") ||
+		strings.HasPrefix(res.Name, "BenchmarkUnion/") ||
+		strings.HasPrefix(res.Name, "BenchmarkIntersection/") ||
+		strings.HasPrefix(res.Name, "BenchmarkRank/") ||
+		strings.HasPrefix(res.Name, "BenchmarkSelect/") {
+		
+		res.Category = "Bitmap"
+		res.Mode = "Standard"
+		slashParts := strings.Split(res.Name, "/")
+		
+		if strings.HasPrefix(res.Name, "BenchmarkAdd/") {
+			if len(slashParts) >= 3 {
+				alg := slashParts[1]
+				typePart := slashParts[2]
+				if idx := strings.Index(typePart, "-"); idx != -1 {
+					typePart = typePart[:idx]
+				}
+				res.Algorithm = alg
+				res.Type = typePart
+				res.Operation = "Add (" + typePart + ")"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkContains/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if idx := strings.Index(alg, "-"); idx != -1 {
+					alg = alg[:idx]
+				}
+				res.Algorithm = alg
+				res.Type = alg
+				res.Operation = "Contains"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkUnion/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if idx := strings.Index(alg, "-"); idx != -1 {
+					alg = alg[:idx]
+				}
+				res.Algorithm = alg
+				res.Type = alg
+				res.Operation = "Union"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkIntersection/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if idx := strings.Index(alg, "-"); idx != -1 {
+					alg = alg[:idx]
+				}
+				res.Algorithm = alg
+				res.Type = alg
+				res.Operation = "Intersection"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkRank/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if len(slashParts) >= 3 {
+					typePart := slashParts[2]
+					if idx := strings.Index(typePart, "-"); idx != -1 {
+						typePart = typePart[:idx]
+					}
+					res.Algorithm = alg + "/" + typePart
+					res.Type = typePart
+				} else {
+					if idx := strings.Index(alg, "-"); idx != -1 {
+						alg = alg[:idx]
+					}
+					res.Algorithm = alg
+					res.Type = alg
+				}
+				res.Operation = "Rank"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkSelect/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if len(slashParts) >= 3 {
+					typePart := slashParts[2]
+					if idx := strings.Index(typePart, "-"); idx != -1 {
+						typePart = typePart[:idx]
+					}
+					res.Algorithm = alg + "/" + typePart
+					res.Type = typePart
+				} else {
+					if idx := strings.Index(alg, "-"); idx != -1 {
+						alg = alg[:idx]
+					}
+					res.Algorithm = alg
+					res.Type = alg
+				}
+				res.Operation = "Select"
+			}
+		}
+		return
+	}
+
+	if strings.HasPrefix(res.Name, "BenchmarkCardinalityEstimation/") {
+		res.Category = "Cardinality"
+		slashParts := strings.Split(res.Name, "/")
+		if len(slashParts) >= 4 {
+			configName := slashParts[1]
+			precision := configName
+			if strings.HasPrefix(configName, "LowPrecision") {
+				precision = "Low"
+			} else if strings.HasPrefix(configName, "MedPrecision") {
+				precision = "Medium"
+			} else if strings.HasPrefix(configName, "HighPrecision") {
+				precision = "High"
+			}
+			res.Params["precision"] = precision
+			res.Params["dist"] = slashParts[2]
+
+			algOp := slashParts[3]
+			if idx := strings.Index(algOp, "-"); idx != -1 {
+				algOp = algOp[:idx]
+			}
+
+			if strings.HasSuffix(algOp, "_Add") {
+				res.Operation = "Update"
+				algOp = strings.TrimSuffix(algOp, "_Add")
+			} else if strings.HasSuffix(algOp, "_Estimate") {
+				res.Operation = "Query"
+				algOp = strings.TrimSuffix(algOp, "_Estimate")
+			}
+
+			res.Algorithm = algOp
+			res.Type = algOp
+			res.Mode = "Standard"
+
+			// Parse sub parameters
+			subParts := strings.Split(configName, "_")
+			for _, sp := range subParts {
+				if strings.HasPrefix(sp, "p") {
+					res.Params["p"] = strings.TrimPrefix(sp, "p")
+				} else if strings.HasPrefix(sp, "k") {
+					res.Params["k"] = strings.TrimPrefix(sp, "k")
+				} else if strings.HasPrefix(sp, "m") {
+					res.Params["m"] = strings.TrimPrefix(sp, "m")
+				}
+			}
+		}
+		return
+	}
+
+	if strings.HasPrefix(res.Name, "BenchmarkSubsetSampling/") {
+		res.Category = "Subset"
+		slashParts := strings.Split(res.Name, "/")
+		if len(slashParts) >= 5 {
+			res.Type = slashParts[1]
+			res.Operation = "Draw"
+
+			if slashParts[1] == "Bernoulli" {
+				res.Params["n"] = strings.TrimPrefix(slashParts[2], "N")
+				res.Params["distribution"] = slashParts[3]
+				algPart := slashParts[4]
+				if idx := strings.Index(algPart, "-"); idx != -1 {
+					algPart = algPart[:idx]
+				}
+				res.Algorithm = algPart
+			}
+			res.Mode = res.Type
+		}
+		return
+	}
+
+	if strings.HasPrefix(res.Name, "BenchmarkReservoirSampling/") || strings.HasPrefix(res.Name, "BenchmarkOnlineReservoirSampling/") {
+		slashParts := strings.Split(res.Name, "/")
+		if len(slashParts) >= 6 {
+			res.Type = slashParts[1]
+			if slashParts[1] == "FixedSize" {
+				res.Category = "Reservoir"
+				res.Operation = "Draw"
+				res.Params["n"] = strings.TrimPrefix(slashParts[2], "N")
+				res.Params["k"] = strings.TrimPrefix(slashParts[3], "k")
+				res.Params["distribution"] = slashParts[4]
+				algPart := slashParts[5]
+				if idx := strings.Index(algPart, "-"); idx != -1 {
+					algPart = algPart[:idx]
+				}
+				res.Algorithm = algPart
+				res.Mode = res.Type
+			} else if slashParts[1] == "OnlineUnweighted" || slashParts[1] == "OnlineWeighted" {
+				res.Category = "OnlineReservoir"
+				res.Operation = "Update"
+				res.Params["n"] = strings.TrimPrefix(slashParts[2], "N")
+				res.Params["k"] = strings.TrimPrefix(slashParts[3], "k")
+				res.Params["distribution"] = slashParts[4]
+				algPart := slashParts[5]
+				if idx := strings.Index(algPart, "-"); idx != -1 {
+					algPart = algPart[:idx]
+				}
+				res.Algorithm = algPart
+				res.Mode = "Online"
+			}
+		}
+		return
+	}
+
 	if strings.HasPrefix(res.Name, "BenchmarkSketch/") || strings.HasPrefix(res.Name, "BenchmarkFrequencyEstimation/") {
 		res.Category = "Sketch"
 		slashParts := strings.Split(res.Name, "/")
@@ -1513,7 +1709,7 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
             <div class="nav-item" onclick="switchView('sketch', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                Frequency Estimation (frequencyestimation)
+                Frequency Estimation (frequency)
             </div>
             <div class="nav-item" onclick="switchView('heavyhitter', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
@@ -1535,9 +1731,33 @@ const htmlTemplate = `<!DOCTYPE html>
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM7 7h10M7 11h10M7 15h10"></path></svg>
                 Bit Manipulation (bitvector)
             </div>
+            <div class="nav-item" onclick="switchView('bitmap', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM9 4v16M15 4v16M4 9h16M4 15h16"></path></svg>
+                Bitmap Collections
+            </div>
             <div class="nav-item" onclick="switchView('sampling', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
                 Discrete Sampling (solitaire)
+            </div>
+            <div class="nav-item" onclick="switchView('subset', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6z"></path></svg>
+                Subset Sampling (subset)
+            </div>
+            <div class="nav-item" onclick="switchView('reservoir', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                Reservoir Sampling (reservoir)
+            </div>
+            <div class="nav-item" onclick="switchView('online-unweighted', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.306 7H19m0 0H15M19 4v5"></path></svg>
+                Online Reservoir (Unweighted)
+            </div>
+            <div class="nav-item" onclick="switchView('online-weighted', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.306 7H19m0 0H15M19 4v5"></path></svg>
+                Online Reservoir (Weighted)
+            </div>
+            <div class="nav-item" onclick="switchView('cardinality', this)">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 3.055A9.003 9.003 0 1020.945 13H11V3.055z"></path><path d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path></svg>
+                Distinct Count (cardinality)
             </div>
             <div class="nav-item" onclick="switchView('randomness', this)">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
@@ -1998,6 +2218,180 @@ const htmlTemplate = `<!DOCTYPE html>
                                 </tr>
                             </thead>
                             <tbody id="sketch-rows">
+                                <!-- JS populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Distinct Count (cardinality) View Pane -->
+        <div id="view-cardinality" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Distinct Count (cardinality) Estimation
+                    </h4>
+                    <p>
+                        A rigorous comparison between <strong>HyperLogLog</strong>, <strong>LinearCounting</strong>, <strong>HyperBitBit</strong>, <strong>FM Sketch</strong>, <strong>LogLog</strong>, <strong>AdaptiveCounting</strong>, and <strong>MinCount</strong> algorithms. Filter by parameters below to compare their speed, memory, and estimation accuracy.
+                    </p>
+                </div>
+                <div class="bounds-box emerald animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Limits & General Lower Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Complexity</th>
+                                <th>Lower Bound</th>
+                                <th>Synopsis Optimal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Space Complexity</strong></td>
+                                <td><span class="bounds-tag">Ω(log log N)</span> bits</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(log log N)</span> bits (HyperLogLog)</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Time (Update/Estimate)</strong></td>
+                                <td><span class="bounds-tag">Ω(1)</span> time</td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(1)</span> time (HyperLogLog / HyperBitBit)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Parameters Filtering Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Configuration Filters
+                </div>
+                <div class="filter-inputs">
+                    <select id="cardinality-precision-select" class="select-input" onchange="onCardinalityFilterChange()">
+                        <!-- Populated by JS -->
+                    </select>
+                    <select id="cardinality-dist-select" class="select-input" onchange="onCardinalityFilterChange()">
+                        <!-- Populated by JS -->
+                    </select>
+                    <select id="cardinality-op-select" class="select-input" onchange="onCardinalityFilterChange()">
+                        <option value="Update">Update (Add)</option>
+                        <option value="Query">Query (Estimate)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Scorecard Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; margin-bottom: 2rem;">
+                <div class="card card-cyan animate-slide stagger-1">
+                    <div class="card-title">Fastest Algorithm</div>
+                    <div class="card-metric" id="cardinality-fastest-val">-</div>
+                    <div class="card-sub" id="cardinality-fastest-sub">Scanning benchmarks...</div>
+                </div>
+                <div class="card card-emerald animate-slide stagger-2">
+                    <div class="card-title">Lowest Memory</div>
+                    <div class="card-metric" id="cardinality-lowest-mem-val">-</div>
+                    <div class="card-sub" id="cardinality-lowest-mem-sub">Scanning benchmarks...</div>
+                </div>
+                <div class="card card-magenta animate-slide stagger-3">
+                    <div class="card-title">Lowest Relative Error (ARE)</div>
+                    <div class="card-metric" id="cardinality-lowest-error-val">-</div>
+                    <div class="card-sub" id="cardinality-lowest-error-sub">Scanning benchmarks...</div>
+                </div>
+            </div>
+
+            <!-- Empty State Banner -->
+            <div id="cardinality-empty-state" class="empty-state" style="display: none;">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <h4>No Matching Cardinality Setups Found</h4>
+                <p>No benchmarks matching this parameter combination exist in the dataset. Try adjusting the filters above.</p>
+            </div>
+
+            <!-- Analytics Visualizations -->
+            <div id="cardinality-viz-area">
+                <div class="analytics-layout three-split animate-slide stagger-3">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Throughput Comparison</h3>
+                                <p>Operations per second (higher is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="cardinalityThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Latency Comparison</h3>
+                                <p>Nanoseconds per operation (lower is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="cardinalityLatencyChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Memory Footprint</h3>
+                                <p>Space footprint (Bytes - lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="cardinalitySpaceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="analytics-layout animate-slide stagger-3" style="margin-top: 2rem;">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Estimation Accuracy: ARE</h3>
+                                <p>Average Relative Error (lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="cardinalityAreChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card animate-slide stagger-4" style="margin-top: 2rem;">
+                    <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                        <div class="chart-title-area">
+                            <h3>Matching Algorithm Benchmarks</h3>
+                            <p>Raw performance metrics of matching cardinality estimation algorithms</p>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th data-sort="algorithm" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="operation" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                    <th>Parameters</th>
+                                    <th data-sort="ns_op" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="qps" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="aae" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','aae',this)" class="text-right">AAE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="are" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','are',this)" class="text-right">ARE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="space" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','space',this)" class="text-right">Memory<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="allocs_op" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                    <th>Time Bound</th>
+                                    <th>Space Bound</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cardinality-rows">
                                 <!-- JS populated -->
                             </tbody>
                         </table>
@@ -2685,6 +3079,130 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
         </div>
 
+        <!-- Bitmap Collections View Pane -->
+        <div id="view-bitmap" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box cyan animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Bitmap Collections
+                    </h4>
+                    <p>
+                        High-performance bitmap structures optimized for indexing, dense/sparse collections, and rank/select queries.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Parameters Filtering Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Configuration Filters
+                </div>
+                <div class="filter-inputs">
+                    <select id="bitmap-op-select" class="select-input" onchange="renderBitmapView()">
+                        <option value="All">All Operations</option>
+                        <option value="Add (Sequential)">Add (Sequential)</option>
+                        <option value="Add (Random)">Add (Random)</option>
+                        <option value="Contains">Contains</option>
+                        <option value="Union">Union</option>
+                        <option value="Intersection">Intersection</option>
+                        <option value="Rank">Rank</option>
+                        <option value="Select">Select</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Scorecard Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; margin-bottom: 2rem;">
+                <div class="card card-cyan animate-slide stagger-1">
+                    <div class="card-title">Fastest Algorithm</div>
+                    <div class="card-metric" id="bitmap-fastest-val">-</div>
+                    <div class="card-sub" id="bitmap-fastest-sub">Scanning benchmarks...</div>
+                </div>
+                <div class="card card-emerald animate-slide stagger-2">
+                    <div class="card-title">Lowest Memory</div>
+                    <div class="card-metric" id="bitmap-lowest-mem-val">-</div>
+                    <div class="card-sub" id="bitmap-lowest-mem-sub">Scanning benchmarks...</div>
+                </div>
+            </div>
+
+            <!-- Empty State Banner -->
+            <div id="bitmap-empty-state" class="empty-state" style="display: none;">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <h4>No Matching Bitmap Setups Found</h4>
+                <p>No benchmarks matching this parameter combination exist in the dataset. Try adjusting the filters above.</p>
+            </div>
+
+            <!-- Analytics Visualizations -->
+            <div id="bitmap-viz-area">
+                <div class="analytics-layout three-split animate-slide stagger-3">
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Throughput Comparison</h3>
+                                <p>Operations per second (higher is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="bitmapThroughputChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Latency Comparison</h3>
+                                <p>Nanoseconds per operation (lower is better) under selected parameters</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="bitmapLatencyChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card chart-box">
+                        <div class="chart-header">
+                            <div class="chart-title-area">
+                                <h3>Memory Footprint</h3>
+                                <p>Space metric footprint (Bytes - lower is better)</p>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="bitmapSpaceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card animate-slide stagger-4" style="margin-top: 2rem;">
+                    <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                        <div class="chart-title-area">
+                            <h3>Matching Algorithm Benchmarks</h3>
+                            <p>Raw performance metrics of matching bitmap algorithms</p>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th data-sort="algorithm" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="operation" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="ns_op" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="qps" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="space" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','space',this)" class="text-right">Memory Space<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="bytes_op" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="allocs_op" data-table="bitmap-rows" onclick="handleSort('bitmap-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                </tr>
+                            </thead>
+                            <tbody id="bitmap-rows">
+                                <!-- JS populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- 7.5 Randomness & Generators View Pane -->
         <div id="view-randomness" class="view-pane">
             <div class="theory-box emerald animate-slide stagger-1">
@@ -2889,6 +3407,7 @@ const htmlTemplate = `<!DOCTYPE html>
                             <tr>
                                 <th data-sort="type" data-table="sampling-rows" onclick="handleSort('sampling-rows','type',this)">Algorithm<span class="sort-arrow">▲</span></th>
                                 <th>Model</th>
+                                <th>Category</th>
                                 <th data-sort="operation" data-table="sampling-rows" onclick="handleSort('sampling-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
                                 <th data-sort="ns_op" data-table="sampling-rows" onclick="handleSort('sampling-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                 <th data-sort="qps" data-table="sampling-rows" onclick="handleSort('sampling-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
@@ -2907,7 +3426,666 @@ const htmlTemplate = `<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- 9. Raw Logs Pane -->
+        <!-- 9. Subset Sampling View Pane -->
+        <div id="view-subset" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Subset Sampling Registry
+                    </h4>
+                    <p>
+                        Subset sampling algorithms draw random subsets of elements. <strong>Bernoulli trial samplers</strong> select each element independently with probability $p_i$, preserving the strict mathematical invariants of SSS, USS, linear, binary, and Poisson models.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Complexity Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Bernoulli (Linear)</strong></td>
+                                <td><span class="bounds-tag">O(N)</span> worst-case</td>
+                                <td><span class="bounds-tag">O(N)</span> space</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Bernoulli (Binary/SSS/USS)</strong></td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(k log N)</span> expected</td>
+                                <td><span class="bounds-tag">O(N)</span> space</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Poisson (Skipping)</strong></td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(S)</span> expected</td>
+                                <td><span class="bounds-tag">O(N)</span> space</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Filters Panel -->
+            <div class="card animate-slide stagger-1" style="margin-bottom: 2rem;">
+                <div class="filter-row">
+                    <div class="filter-item">
+                        <label for="subset-size-select">Dataset Size (N)</label>
+                        <select id="subset-size-select" onchange="renderSubsetView()">
+                            <option value="1000" selected>1,000 Items</option>
+                            <option value="10000">10,000 Items</option>
+                            <option value="100000">100,000 Items</option>
+                            <option value="1000000">1,000,000 Items</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="subset-dist-select">Distribution</label>
+                        <select id="subset-dist-select" onchange="renderSubsetView()">
+                            <option value="uniform" selected>Uniform</option>
+                            <option value="skewed">Skewed</option>
+                            <option value="zipf">Zipfian</option>
+                            <option value="sparse">Sparse</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scorecards -->
+            <div class="summary-grid animate-slide stagger-2" style="margin-bottom: 2rem;">
+                <div class="card card-cyan">
+                    <div class="card-title">
+                        <span>Fastest Bernoulli</span>
+                        <span class="pill-tag pill-cyan">Bernoulli</span>
+                    </div>
+                    <div class="card-metric" id="best-bernoulli-name">-</div>
+                    <div class="card-sub" id="best-bernoulli-speed">-</div>
+                </div>
+                <div class="card card-magenta">
+                    <div class="card-title">
+                        <span>Lowest Memory</span>
+                        <span class="pill-tag pill-magenta">Space()</span>
+                    </div>
+                    <div class="card-metric" id="best-subset-mem-name">-</div>
+                    <div class="card-sub" id="best-subset-mem-val">-</div>
+                </div>
+                <div class="card card-amber">
+                    <div class="card-title">
+                        <span>Lowest Error</span>
+                        <span class="pill-tag pill-amber">MaxErr</span>
+                    </div>
+                    <div class="card-metric" id="best-subset-err-name">-</div>
+                    <div class="card-sub" id="best-subset-err-val">-</div>
+                </div>
+            </div>
+
+            <!-- Charts Split -->
+            <div class="grid-three animate-slide stagger-2" style="margin-bottom: 2.5rem;">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Draw Throughput</h3>
+                            <p>Draw operations per second (QPS, higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="subsetQpsChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Draw Latency</h3>
+                            <p>Average time per draw (ns/op, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="subsetLatencyChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Footprint</h3>
+                            <p>Allocated space (Space(), Bytes, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="subsetMemChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Tables -->
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Subset Sampling Registry</h3>
+                        <p>Performance breakdown across Bernoulli trial-based subset samplers</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th data-sort="type" data-table="subset-rows" onclick="handleSort('subset-rows','type',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th>Category</th>
+                                <th>Parameters</th>
+                                <th data-sort="ns_op" data-table="subset-rows" onclick="handleSort('subset-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="subset-rows" onclick="handleSort('subset-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="subset-rows" onclick="handleSort('subset-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="subset-rows" onclick="handleSort('subset-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="max_err" data-table="subset-rows" onclick="handleSort('subset-rows','max_err',this)" class="text-right">Max Error (MaxErr)<span class="sort-arrow">▲</span></th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody id="subset-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9b. Reservoir Sampling View Pane -->
+        <div id="view-reservoir" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Reservoir Sampling Registry
+                    </h4>
+                    <p>
+                        Reservoir sampling algorithms draw a fixed-size $k$-sample of elements without replacement. <strong>Offline algorithms</strong> pre-compute weights or build auxiliary structures, while <strong>online algorithms</strong> process streaming inputs one by one.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Complexity Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Exact (Walkers)</strong></td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(k)</span> expected</td>
+                                <td><span class="bounds-tag">O(N)</span> space</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Efraimidis</strong></td>
+                                <td><span class="bounds-tag">O(N log k)</span> expected</td>
+                                <td><span class="bounds-tag">O(k)</span> space</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Chao / Systematic</strong></td>
+                                <td><span class="bounds-tag">O(N)</span> expected</td>
+                                <td><span class="bounds-tag">O(k)</span> space</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Filters Panel -->
+            <div class="card animate-slide stagger-1" style="margin-bottom: 2rem;">
+                <div class="filter-row">
+                    <div class="filter-item">
+                        <label for="reservoir-size-select">Dataset Size (N)</label>
+                        <select id="reservoir-size-select" onchange="renderReservoirView()">
+                            <option value="1000" selected>1,000 Items</option>
+                            <option value="10000">10,000 Items</option>
+                            <option value="100000">100,000 Items</option>
+                            <option value="1000000">1,000,000 Items</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="reservoir-dist-select">Distribution</label>
+                        <select id="reservoir-dist-select" onchange="renderReservoirView()">
+                            <option value="uniform" selected>Uniform</option>
+                            <option value="skewed">Skewed</option>
+                            <option value="zipf">Zipfian</option>
+                            <option value="sparse">Sparse</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="reservoir-k-select">Sample Size (k)</label>
+                        <select id="reservoir-k-select" onchange="renderReservoirView()">
+                            <option value="10" selected>k = 10</option>
+                            <option value="100">k = 100</option>
+                            <option value="1000">k = 1000</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scorecards -->
+            <div class="summary-grid animate-slide stagger-2" style="margin-bottom: 2rem;">
+                <div class="card card-cyan">
+                    <div class="card-title">
+                        <span>Fastest Reservoir</span>
+                        <span class="pill-tag pill-cyan">FixedSize</span>
+                    </div>
+                    <div class="card-metric" id="best-reservoir-name">-</div>
+                    <div class="card-sub" id="best-reservoir-speed">-</div>
+                </div>
+                <div class="card card-magenta">
+                    <div class="card-title">
+                        <span>Lowest Memory</span>
+                        <span class="pill-tag pill-magenta">Space()</span>
+                    </div>
+                    <div class="card-metric" id="best-reservoir-mem-name">-</div>
+                    <div class="card-sub" id="best-reservoir-mem-val">-</div>
+                </div>
+                <div class="card card-amber">
+                    <div class="card-title">
+                        <span>Lowest Error</span>
+                        <span class="pill-tag pill-amber">MaxErr</span>
+                    </div>
+                    <div class="card-metric" id="best-reservoir-err-name">-</div>
+                    <div class="card-sub" id="best-reservoir-err-val">-</div>
+                </div>
+            </div>
+
+            <!-- Charts Split -->
+            <div class="grid-three animate-slide stagger-2" style="margin-bottom: 2.5rem;">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Draw Throughput</h3>
+                            <p>Draw operations per second (QPS, higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="reservoirQpsChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Draw Latency</h3>
+                            <p>Average time per draw (ns/op, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="reservoirLatencyChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Footprint</h3>
+                            <p>Allocated space (Space(), Bytes, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="reservoirMemChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Tables -->
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Reservoir Sampling Registry</h3>
+                        <p>Performance breakdown across Fixed-Size $k$-sampling algorithms</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th data-sort="type" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','type',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th>Category</th>
+                                <th>Parameters (k)</th>
+                                <th data-sort="ns_op" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="max_err" data-table="reservoir-rows" onclick="handleSort('reservoir-rows','max_err',this)" class="text-right">Max Error (MaxErr)<span class="sort-arrow">▲</span></th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reservoir-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9c. Online Reservoir Sampling (Unweighted) View Pane -->
+        <div id="view-online-unweighted" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Online Reservoir Sampling (Unweighted)
+                    </h4>
+                    <p>
+                        Online reservoir samplers process streaming inputs one by one, maintaining a random sample of size $k$ in memory without storing the entire stream. <strong>Unweighted samplers</strong> (Algorithm R, Algorithm L) draw uniformly, ensuring every element has equal probability of being selected.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Complexity Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Algorithm R</strong></td>
+                                <td><span class="bounds-tag">O(N)</span> expected</td>
+                                <td><span class="bounds-tag">O(k)</span> space</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Algorithm L</strong></td>
+                                <td><span class="bounds-tag" style="color: var(--accent-emerald);">O(k log(N/k))</span> expected</td>
+                                <td><span class="bounds-tag">O(k)</span> space</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Filters Panel -->
+            <div class="card animate-slide stagger-1" style="margin-bottom: 2rem;">
+                <div class="filter-row">
+                    <div class="filter-item">
+                        <label for="online-unweighted-size-select">Dataset Size (N)</label>
+                        <select id="online-unweighted-size-select" onchange="renderOnlineUnweightedView()">
+                            <option value="1000" selected>1,000 Items</option>
+                            <option value="10000">10,000 Items</option>
+                            <option value="100000">100,000 Items</option>
+                            <option value="1000000">1,000,000 Items</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="online-unweighted-dist-select">Distribution</label>
+                        <select id="online-unweighted-dist-select" onchange="renderOnlineUnweightedView()">
+                            <option value="uniform" selected>Uniform</option>
+                            <option value="skewed">Skewed</option>
+                            <option value="zipf">Zipfian</option>
+                            <option value="sparse">Sparse</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="online-unweighted-k-select">Sample Size (k)</label>
+                        <select id="online-unweighted-k-select" onchange="renderOnlineUnweightedView()">
+                            <option value="10" selected>k = 10</option>
+                            <option value="100">k = 100</option>
+                            <option value="1000">k = 1000</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scorecards -->
+            <div class="summary-grid animate-slide stagger-2" style="margin-bottom: 2rem;">
+                <div class="card card-cyan">
+                    <div class="card-title">
+                        <span>Fastest Online Sampler</span>
+                        <span class="pill-tag pill-cyan">Online</span>
+                    </div>
+                    <div class="card-metric" id="best-online-unweighted-name">-</div>
+                    <div class="card-sub" id="best-online-unweighted-speed">-</div>
+                </div>
+                <div class="card card-magenta">
+                    <div class="card-title">
+                        <span>Lowest Memory</span>
+                        <span class="pill-tag pill-magenta">Space()</span>
+                    </div>
+                    <div class="card-metric" id="best-online-unweighted-mem-name">-</div>
+                    <div class="card-sub" id="best-online-unweighted-mem-val">-</div>
+                </div>
+            </div>
+
+            <!-- Charts Split -->
+            <div class="grid-three animate-slide stagger-2" style="margin-bottom: 2.5rem;">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Stream Throughput</h3>
+                            <p>Stream updates per second (QPS, higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineUnweightedQpsChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Update Latency</h3>
+                            <p>Average time per update loop (ns/op, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineUnweightedLatencyChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Footprint</h3>
+                            <p>Allocated space (Space(), Bytes, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineUnweightedMemChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Tables -->
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Online Reservoir Sampling (Unweighted) Registry</h3>
+                        <p>Performance breakdown across unweighted streaming samplers</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th data-sort="algorithm" data-table="online-unweighted-rows" onclick="handleSort('online-unweighted-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th>Type</th>
+                                <th>Parameters (k)</th>
+                                <th data-sort="ns_op" data-table="online-unweighted-rows" onclick="handleSort('online-unweighted-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="online-unweighted-rows" onclick="handleSort('online-unweighted-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="online-unweighted-rows" onclick="handleSort('online-unweighted-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="online-unweighted-rows" onclick="handleSort('online-unweighted-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody id="online-unweighted-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9d. Online Reservoir Sampling (Weighted) View Pane -->
+        <div id="view-online-weighted" class="view-pane">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                <div class="theory-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Online Reservoir Sampling (Weighted)
+                    </h4>
+                    <p>
+                        Online reservoir samplers process streaming inputs one by one, maintaining a random sample of size $k$ in memory without storing the entire stream. <strong>Weighted samplers</strong> (A-Res, A-Chao) account for element weights in the stream, sampling elements with probability proportional to their weight.
+                    </p>
+                </div>
+                <div class="bounds-box indigo animate-slide stagger-1" style="margin-bottom: 0;">
+                    <h4>
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        Theoretical Complexity Bounds
+                    </h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>A-Res / A-Chao</strong></td>
+                                <td><span class="bounds-tag">O(N log k)</span> expected</td>
+                                <td><span class="bounds-tag">O(k)</span> space</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Filters Panel -->
+            <div class="card animate-slide stagger-1" style="margin-bottom: 2rem;">
+                <div class="filter-row">
+                    <div class="filter-item">
+                        <label for="online-weighted-size-select">Dataset Size (N)</label>
+                        <select id="online-weighted-size-select" onchange="renderOnlineWeightedView()">
+                            <option value="1000" selected>1,000 Items</option>
+                            <option value="10000">10,000 Items</option>
+                            <option value="100000">100,000 Items</option>
+                            <option value="1000000">1,000,000 Items</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="online-weighted-dist-select">Distribution</label>
+                        <select id="online-weighted-dist-select" onchange="renderOnlineWeightedView()">
+                            <option value="uniform" selected>Uniform</option>
+                            <option value="skewed">Skewed</option>
+                            <option value="zipf">Zipfian</option>
+                            <option value="sparse">Sparse</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label for="online-weighted-k-select">Sample Size (k)</label>
+                        <select id="online-weighted-k-select" onchange="renderOnlineWeightedView()">
+                            <option value="10" selected>k = 10</option>
+                            <option value="100">k = 100</option>
+                            <option value="1000">k = 1000</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scorecards -->
+            <div class="summary-grid animate-slide stagger-2" style="margin-bottom: 2rem;">
+                <div class="card card-cyan">
+                    <div class="card-title">
+                        <span>Fastest Online Sampler</span>
+                        <span class="pill-tag pill-cyan">Online</span>
+                    </div>
+                    <div class="card-metric" id="best-online-weighted-name">-</div>
+                    <div class="card-sub" id="best-online-weighted-speed">-</div>
+                </div>
+                <div class="card card-magenta">
+                    <div class="card-title">
+                        <span>Lowest Memory</span>
+                        <span class="pill-tag pill-magenta">Space()</span>
+                    </div>
+                    <div class="card-metric" id="best-online-weighted-mem-name">-</div>
+                    <div class="card-sub" id="best-online-weighted-mem-val">-</div>
+                </div>
+            </div>
+
+            <!-- Charts Split -->
+            <div class="grid-three animate-slide stagger-2" style="margin-bottom: 2.5rem;">
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Stream Throughput</h3>
+                            <p>Stream updates per second (QPS, higher is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineWeightedQpsChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Update Latency</h3>
+                            <p>Average time per update loop (ns/op, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineWeightedLatencyChart"></canvas>
+                    </div>
+                </div>
+                <div class="card chart-box">
+                    <div class="chart-header">
+                        <div class="chart-title-area">
+                            <h3>Memory Footprint</h3>
+                            <p>Allocated space (Space(), Bytes, lower is better)</p>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="onlineWeightedMemChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Tables -->
+            <div class="card table-card animate-slide stagger-3">
+                <div class="chart-header" style="padding: 1.5rem 1.5rem 0.5rem 1.5rem;">
+                    <div class="chart-title-area">
+                        <h3>Online Reservoir Sampling (Weighted) Registry</h3>
+                        <p>Performance breakdown across weighted streaming samplers</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th data-sort="algorithm" data-table="online-weighted-rows" onclick="handleSort('online-weighted-rows','algorithm',this)">Algorithm<span class="sort-arrow">▲</span></th>
+                                <th>Type</th>
+                                <th>Parameters (k)</th>
+                                <th data-sort="ns_op" data-table="online-weighted-rows" onclick="handleSort('online-weighted-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="qps" data-table="online-weighted-rows" onclick="handleSort('online-weighted-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
+                                <th data-sort="bytes_op" data-table="online-weighted-rows" onclick="handleSort('online-weighted-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="allocs_op" data-table="online-weighted-rows" onclick="handleSort('online-weighted-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
+                                <th>Time Bound</th>
+                                <th>Space Bound</th>
+                            </tr>
+                        </thead>
+                        <tbody id="online-weighted-rows">
+                            <!-- JS populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 10. Raw Logs Pane -->
         <div id="view-raw" class="view-pane">
             <div class="terminal-panel animate-slide stagger-1">
                 <div class="terminal-header">
@@ -3016,6 +4194,30 @@ const htmlTemplate = `<!DOCTYPE html>
                 titleEl.innerText = 'Discrete Sampling';
                 subEl.innerText = 'Comparison of exact and approximate discrete distribution sampling algorithms';
                 renderSamplingView();
+            } else if (viewName === 'subset') {
+                titleEl.innerText = 'Subset Sampling';
+                subEl.innerText = 'Comparison of Bernoulli trial-based independent subset sampling algorithms across size N and distributions';
+                renderSubsetView();
+            } else if (viewName === 'reservoir') {
+                titleEl.innerText = 'Reservoir Sampling';
+                subEl.innerText = 'Comparison of fixed-size reservoir sampling algorithms across size N, sample size k, and distributions';
+                renderReservoirView();
+            } else if (viewName === 'online-unweighted') {
+                titleEl.innerText = 'Online Reservoir Sampling (Unweighted)';
+                subEl.innerText = 'Comparison of streaming unweighted (Algorithm R, L) reservoir sampling algorithms';
+                renderOnlineUnweightedView();
+            } else if (viewName === 'online-weighted') {
+                titleEl.innerText = 'Online Reservoir Sampling (Weighted)';
+                subEl.innerText = 'Comparison of streaming weighted (A-Res, A-Chao) reservoir sampling algorithms';
+                renderOnlineWeightedView();
+            } else if (viewName === 'cardinality') {
+                titleEl.innerText = 'Distinct Count (cardinality)';
+                subEl.innerText = 'Comparative performance of cardinality estimation algorithms under varying precisions and distributions';
+                renderCardinalityView();
+            } else if (viewName === 'bitmap') {
+                titleEl.innerText = 'Bitmap Collections';
+                subEl.innerText = 'Performance comparing different operations across Bitmap implementations';
+                renderBitmapView();
             } else if (viewName === 'randomness') {
                 titleEl.innerText = 'Randomness & Generators';
                 subEl.innerText = 'Performance comparing random number generators (RNGs) under the urand package';
@@ -3070,7 +4272,7 @@ const htmlTemplate = `<!DOCTYPE html>
             }
 
             // 4. Memory Alloc Score
-            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter' || r.category === 'Bitvector' || r.category === 'Sampling');
+            const allocationChecks = BENCHMARK_DATA.filter(r => r.category === 'Hash' || r.category === 'Sketch' || r.category === 'HeavyHitter' || r.category === 'Bitvector' || r.category === 'Sampling' || r.category === 'Reservoir' || r.category === 'OnlineReservoir');
             const zeroAllocs = allocationChecks.filter(r => r.allocs_op === 0);
             const score = allocationChecks.length > 0 ? (zeroAllocs.length / allocationChecks.length) * 100 : 100.0;
             document.getElementById('alloc-efficiency-val').innerText = score.toFixed(0) + '%';
@@ -3083,6 +4285,7 @@ const htmlTemplate = `<!DOCTYPE html>
             populateSketchDropdowns();
             populateHHDropdowns();
             populateMedianDropdowns();
+            populateCardinalityDropdowns();
         }
 
         function getUniqueValues(category, paramKey) {
@@ -3176,6 +4379,15 @@ const htmlTemplate = `<!DOCTYPE html>
                         if (first.params.uni) document.getElementById('hh-uni-select').value = first.params.uni;
                     }
                 }
+            } else if (category === 'Cardinality') {
+                const cardBenches = BENCHMARK_DATA.filter(r => r.category === 'Cardinality');
+                if (cardBenches.length > 0) {
+                    const first = cardBenches[0];
+                    if (first.params) {
+                        if (first.params.precision) document.getElementById('cardinality-precision-select').value = first.params.precision;
+                        if (first.params.dist) document.getElementById('cardinality-dist-select').value = first.params.dist;
+                    }
+                }
             }
         }
 
@@ -3239,6 +4451,25 @@ const htmlTemplate = `<!DOCTYPE html>
             const select = document.getElementById('median-size-select');
             select.innerHTML = '';
             sizes.forEach(v => select.innerHTML += '<option value="' + v + '">Array size: ' + v + '</option>');
+        }
+
+        function populateCardinalityDropdowns() {
+            const precisions = getUniqueValues('Cardinality', 'precision');
+            const dists = getUniqueValues('Cardinality', 'dist');
+            
+            const precSelect = document.getElementById('cardinality-precision-select');
+            if (precSelect) {
+                precSelect.innerHTML = '';
+                precisions.forEach(v => precSelect.innerHTML += '<option value="' + v + '">' + v + ' Precision</option>');
+            }
+            
+            const distSelect = document.getElementById('cardinality-dist-select');
+            if (distSelect) {
+                distSelect.innerHTML = '';
+                dists.forEach(v => distSelect.innerHTML += '<option value="' + v + '">' + v + ' Distribution</option>');
+            }
+            
+            preselectValidCombination('Cardinality');
         }
 
         // Global Overview View Renderer
@@ -3356,7 +4587,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         succinctFilter: r => r.algorithm !== 'Zobrist' && r.algorithm !== 'Tabulation'
                     },
                     {
-                        name: 'Frequency Estimation (frequencyestimation)',
+                        name: 'Frequency Estimation (frequency)',
                         category: 'Sketch',
                         color: 'emerald',
                         bestFilter: r => r.type === 'CountMin',
@@ -3374,7 +4605,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         category: 'ComparableHH',
                         color: 'indigo',
                         bestFilter: r => r.algorithm === 'SpaceSaving' || r.algorithm === 'MisraGries' || r.algorithm === 'LossyCounting',
-                        succinctFilter: r => r.algorithm === 'HierarchicalConstantCM' || r.algorithm === 'HierarchicalConstantCD'
+                        succinctFilter: r => r.algorithm === 'HierarchicalConstantCM' || r.algorithm === 'HierarchicalConstantCD' || r.algorithm === 'HierarchicalConstantCS'
                     },
                     {
                         name: 'Median Selection (selection)',
@@ -3751,6 +4982,602 @@ const htmlTemplate = `<!DOCTYPE html>
             body.innerHTML = '';
             registerTableData('sampling-rows', sorted);
             tableRenderers['sampling-rows'](sorted);
+        }
+
+        // Subset View Renderer
+        function renderSubsetView() {
+            destroyAllCharts();
+
+            const n = document.getElementById('subset-size-select')?.value || '1000';
+            const dist = document.getElementById('subset-dist-select')?.value || 'uniform';
+            
+            const subsetBenches = BENCHMARK_DATA.filter(r => {
+                if (r.category !== 'Subset') return false;
+                if (!r.params) return false;
+                return r.params.n === n && r.params.distribution === dist && r.type === 'Bernoulli';
+            });
+            
+            // Sort by speed descending (fastest first)
+            const sorted = [...subsetBenches].sort((a, b) => a.ns_op - b.ns_op);
+            
+            const labels = sorted.map(r => r.algorithm + ' (' + r.type + ')');
+            const qpsData = sorted.map(r => r.qps / 1e3);
+            const latData = sorted.map(r => r.ns_op);
+            const memData = sorted.map(r => {
+                if (r.space && r.space > 0) return r.space;
+                if (r.params && r.params.space) {
+                    return parseInt(r.params.space, 10);
+                }
+                return r.bytes_op || 0;
+            });
+
+            // Find best Bernoulli
+            const bestBernoulli = sorted.length > 0 ? sorted[0] : null;
+            if (bestBernoulli) {
+                document.getElementById('best-bernoulli-name').innerText = bestBernoulli.algorithm;
+                document.getElementById('best-bernoulli-speed').innerText = (bestBernoulli.qps / 1e3).toFixed(2) + 'K QPS (' + bestBernoulli.ns_op.toFixed(1) + ' ns)';
+            } else {
+                document.getElementById('best-bernoulli-name').innerText = '-';
+                document.getElementById('best-bernoulli-speed').innerText = '-';
+            }
+
+            // Find best Mem
+            let bestMem = null;
+            let minMem = Infinity;
+            sorted.forEach(r => {
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op) || 0;
+                if (spaceVal < minMem) {
+                    minMem = spaceVal;
+                    bestMem = r;
+                }
+            });
+            if (bestMem) {
+                document.getElementById('best-subset-mem-name').innerText = bestMem.algorithm + ' (' + bestMem.type + ')';
+                const formattedSpace = minMem >= 1024 ? (minMem / 1024).toFixed(1) + ' KB' : minMem + ' B';
+                document.getElementById('best-subset-mem-val').innerText = formattedSpace;
+            } else {
+                document.getElementById('best-subset-mem-name').innerText = '-';
+                document.getElementById('best-subset-mem-val').innerText = '-';
+            }
+
+            // Find best Error
+            let bestErr = null;
+            let minErr = Infinity;
+            sorted.forEach(r => {
+                if (r.max_err !== undefined && r.max_err >= 0 && r.max_err < minErr) {
+                    minErr = r.max_err;
+                    bestErr = r;
+                }
+            });
+            if (bestErr) {
+                document.getElementById('best-subset-err-name').innerText = bestErr.algorithm + ' (' + bestErr.type + ')';
+                document.getElementById('best-subset-err-val').innerText = minErr.toFixed(6);
+            } else {
+                document.getElementById('best-subset-err-name').innerText = '-';
+                document.getElementById('best-subset-err-val').innerText = '-';
+            }
+
+            const ctxTh = document.getElementById('subsetQpsChart').getContext('2d');
+            activeCharts.subsetTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (Thousand ops/sec)',
+                        data: qpsData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Thousand Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('subsetLatencyChart').getContext('2d');
+            activeCharts.subsetLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Latency (ns/op)',
+                        data: latData,
+                        backgroundColor: chartColors.rose,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            const ctxMem = document.getElementById('subsetMemChart').getContext('2d');
+            activeCharts.subsetMem = new Chart(ctxMem, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Memory Footprint (Bytes)',
+                        data: memData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Memory footprint in bytes (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('subset-rows');
+            body.innerHTML = '';
+            registerTableData('subset-rows', sorted);
+            tableRenderers['subset-rows'](sorted);
+        }
+
+        // Reservoir View Renderer
+        function renderReservoirView() {
+            destroyAllCharts();
+
+            const n = document.getElementById('reservoir-size-select')?.value || '1000';
+            const dist = document.getElementById('reservoir-dist-select')?.value || 'uniform';
+            const kVal = document.getElementById('reservoir-k-select')?.value || '10';
+            
+            const reservoirBenches = BENCHMARK_DATA.filter(r => {
+                if (r.category !== 'Reservoir') return false;
+                if (!r.params) return false;
+                return r.params.n === n && r.params.distribution === dist && r.params.k === kVal;
+            });
+            
+            // Sort by speed descending (fastest first)
+            const sorted = [...reservoirBenches].sort((a, b) => a.ns_op - b.ns_op);
+            
+            const labels = sorted.map(r => r.algorithm + ' (k=' + r.params.k + ')');
+            const qpsData = sorted.map(r => r.qps / 1e3);
+            const latData = sorted.map(r => r.ns_op);
+            const memData = sorted.map(r => {
+                if (r.space && r.space > 0) return r.space;
+                if (r.params && r.params.space) {
+                    return parseInt(r.params.space, 10);
+                }
+                return r.bytes_op || 0;
+            });
+
+            // Find best Reservoir
+            const bestRes = sorted.length > 0 ? sorted[0] : null;
+            if (bestRes) {
+                document.getElementById('best-reservoir-name').innerText = bestRes.algorithm;
+                document.getElementById('best-reservoir-speed').innerText = (bestRes.qps / 1e3).toFixed(2) + 'K QPS (' + bestRes.ns_op.toFixed(1) + ' ns)';
+            } else {
+                document.getElementById('best-reservoir-name').innerText = '-';
+                document.getElementById('best-reservoir-speed').innerText = '-';
+            }
+
+            // Find best Mem
+            let bestMem = null;
+            let minMem = Infinity;
+            sorted.forEach(r => {
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op) || 0;
+                if (spaceVal < minMem) {
+                    minMem = spaceVal;
+                    bestMem = r;
+                }
+            });
+            if (bestMem) {
+                document.getElementById('best-reservoir-mem-name').innerText = bestMem.algorithm + ' (k=' + bestMem.params.k + ')';
+                const formattedSpace = minMem >= 1024 ? (minMem / 1024).toFixed(1) + ' KB' : minMem + ' B';
+                document.getElementById('best-reservoir-mem-val').innerText = formattedSpace;
+            } else {
+                document.getElementById('best-reservoir-mem-name').innerText = '-';
+                document.getElementById('best-reservoir-mem-val').innerText = '-';
+            }
+
+            // Find best Error
+            let bestErr = null;
+            let minErr = Infinity;
+            sorted.forEach(r => {
+                if (r.max_err !== undefined && r.max_err >= 0 && r.max_err < minErr) {
+                    minErr = r.max_err;
+                    bestErr = r;
+                }
+            });
+            if (bestErr) {
+                document.getElementById('best-reservoir-err-name').innerText = bestErr.algorithm + ' (k=' + bestErr.params.k + ')';
+                document.getElementById('best-reservoir-err-val').innerText = minErr.toFixed(6);
+            } else {
+                document.getElementById('best-reservoir-err-name').innerText = '-';
+                document.getElementById('best-reservoir-err-val').innerText = '-';
+            }
+
+            const ctxTh = document.getElementById('reservoirQpsChart').getContext('2d');
+            activeCharts.reservoirTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (Thousand ops/sec)',
+                        data: qpsData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Thousand Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('reservoirLatencyChart').getContext('2d');
+            activeCharts.reservoirLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Latency (ns/op)',
+                        data: latData,
+                        backgroundColor: chartColors.rose,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            const ctxMem = document.getElementById('reservoirMemChart').getContext('2d');
+            activeCharts.reservoirMem = new Chart(ctxMem, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Memory Footprint (Bytes)',
+                        data: memData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Memory footprint in bytes (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('reservoir-rows');
+            body.innerHTML = '';
+            registerTableData('reservoir-rows', sorted);
+            tableRenderers['reservoir-rows'](sorted);
+        }
+
+        // Online Reservoir (Unweighted) View Renderer
+        function renderOnlineUnweightedView() {
+            destroyAllCharts();
+
+            const n = document.getElementById('online-unweighted-size-select')?.value || '1000';
+            const dist = document.getElementById('online-unweighted-dist-select')?.value || 'uniform';
+            const kVal = document.getElementById('online-unweighted-k-select')?.value || '10';
+            
+            const benches = BENCHMARK_DATA.filter(r => {
+                if (r.category !== 'OnlineReservoir') return false;
+                if (r.type !== 'OnlineUnweighted') return false;
+                if (!r.params) return false;
+                return r.params.n === n && r.params.distribution === dist && r.params.k === kVal;
+            });
+            
+            // Sort by speed descending (fastest first)
+            const sorted = [...benches].sort((a, b) => a.ns_op - b.ns_op);
+            
+            const labels = sorted.map(r => r.algorithm + ' (k=' + r.params.k + ')');
+            const qpsData = sorted.map(r => r.qps / 1e3);
+            const latData = sorted.map(r => r.ns_op);
+            const memData = sorted.map(r => {
+                if (r.space && r.space > 0) return r.space;
+                if (r.params && r.params.space) {
+                    return parseInt(r.params.space, 10);
+                }
+                return r.bytes_op || 0;
+            });
+
+            // Find best Online Reservoir
+            const bestRes = sorted.length > 0 ? sorted[0] : null;
+            if (bestRes) {
+                document.getElementById('best-online-unweighted-name').innerText = bestRes.algorithm;
+                document.getElementById('best-online-unweighted-speed').innerText = (bestRes.qps / 1e3).toFixed(2) + 'K QPS (' + bestRes.ns_op.toFixed(1) + ' ns)';
+            } else {
+                document.getElementById('best-online-unweighted-name').innerText = '-';
+                document.getElementById('best-online-unweighted-speed').innerText = '-';
+            }
+
+            // Find best Mem
+            let bestMem = null;
+            let minMem = Infinity;
+            sorted.forEach(r => {
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op) || 0;
+                if (spaceVal < minMem) {
+                    minMem = spaceVal;
+                    bestMem = r;
+                }
+            });
+            if (bestMem) {
+                document.getElementById('best-online-unweighted-mem-name').innerText = bestMem.algorithm + ' (k=' + bestMem.params.k + ')';
+                const formattedSpace = minMem >= 1024 ? (minMem / 1024).toFixed(1) + ' KB' : minMem + ' B';
+                document.getElementById('best-online-unweighted-mem-val').innerText = formattedSpace;
+            } else {
+                document.getElementById('best-online-unweighted-mem-name').innerText = '-';
+                document.getElementById('best-online-unweighted-mem-val').innerText = '-';
+            }
+
+            const ctxTh = document.getElementById('onlineUnweightedQpsChart').getContext('2d');
+            activeCharts.onlineUnweightedTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (Thousand ops/sec)',
+                        data: qpsData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Thousand Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('onlineUnweightedLatencyChart').getContext('2d');
+            activeCharts.onlineUnweightedLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Latency (ns/op)',
+                        data: latData,
+                        backgroundColor: chartColors.rose,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            const ctxMem = document.getElementById('onlineUnweightedMemChart').getContext('2d');
+            activeCharts.onlineUnweightedMem = new Chart(ctxMem, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Memory Footprint (Bytes)',
+                        data: memData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Memory footprint in bytes (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('online-unweighted-rows');
+            body.innerHTML = '';
+            registerTableData('online-unweighted-rows', sorted);
+            tableRenderers['online-unweighted-rows'](sorted);
+        }
+
+        // Online Reservoir (Weighted) View Renderer
+        function renderOnlineWeightedView() {
+            destroyAllCharts();
+
+            const n = document.getElementById('online-weighted-size-select')?.value || '1000';
+            const dist = document.getElementById('online-weighted-dist-select')?.value || 'uniform';
+            const kVal = document.getElementById('online-weighted-k-select')?.value || '10';
+            
+            const benches = BENCHMARK_DATA.filter(r => {
+                if (r.category !== 'OnlineReservoir') return false;
+                if (r.type !== 'OnlineWeighted') return false;
+                if (!r.params) return false;
+                return r.params.n === n && r.params.distribution === dist && r.params.k === kVal;
+            });
+            
+            // Sort by speed descending (fastest first)
+            const sorted = [...benches].sort((a, b) => a.ns_op - b.ns_op);
+            
+            const labels = sorted.map(r => r.algorithm + ' (k=' + r.params.k + ')');
+            const qpsData = sorted.map(r => r.qps / 1e3);
+            const latData = sorted.map(r => r.ns_op);
+            const memData = sorted.map(r => {
+                if (r.space && r.space > 0) return r.space;
+                if (r.params && r.params.space) {
+                    return parseInt(r.params.space, 10);
+                }
+                return r.bytes_op || 0;
+            });
+
+            // Find best Online Reservoir
+            const bestRes = sorted.length > 0 ? sorted[0] : null;
+            if (bestRes) {
+                document.getElementById('best-online-weighted-name').innerText = bestRes.algorithm;
+                document.getElementById('best-online-weighted-speed').innerText = (bestRes.qps / 1e3).toFixed(2) + 'K QPS (' + bestRes.ns_op.toFixed(1) + ' ns)';
+            } else {
+                document.getElementById('best-online-weighted-name').innerText = '-';
+                document.getElementById('best-online-weighted-speed').innerText = '-';
+            }
+
+            // Find best Mem
+            let bestMem = null;
+            let minMem = Infinity;
+            sorted.forEach(r => {
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op) || 0;
+                if (spaceVal < minMem) {
+                    minMem = spaceVal;
+                    bestMem = r;
+                }
+            });
+            if (bestMem) {
+                document.getElementById('best-online-weighted-mem-name').innerText = bestMem.algorithm + ' (k=' + bestMem.params.k + ')';
+                const formattedSpace = minMem >= 1024 ? (minMem / 1024).toFixed(1) + ' KB' : minMem + ' B';
+                document.getElementById('best-online-weighted-mem-val').innerText = formattedSpace;
+            } else {
+                document.getElementById('best-online-weighted-mem-name').innerText = '-';
+                document.getElementById('best-online-weighted-mem-val').innerText = '-';
+            }
+
+            const ctxTh = document.getElementById('onlineWeightedQpsChart').getContext('2d');
+            activeCharts.onlineWeightedTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Throughput (Thousand ops/sec)',
+                        data: qpsData,
+                        backgroundColor: chartColors.indigo,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Thousand Operations / Sec (higher is better)')
+            });
+
+            const ctxLat = document.getElementById('onlineWeightedLatencyChart').getContext('2d');
+            activeCharts.onlineWeightedLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Latency (ns/op)',
+                        data: latData,
+                        backgroundColor: chartColors.rose,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Nanoseconds / Op (lower is better)')
+            });
+
+            const ctxMem = document.getElementById('onlineWeightedMemChart').getContext('2d');
+            activeCharts.onlineWeightedMem = new Chart(ctxMem, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Memory Footprint (Bytes)',
+                        data: memData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 6
+                    }]
+                },
+                options: getStandardOptions('Memory footprint in bytes (lower is better)')
+            });
+
+            // Fill Table
+            const body = document.getElementById('online-weighted-rows');
+            body.innerHTML = '';
+            registerTableData('online-weighted-rows', sorted);
+            tableRenderers['online-weighted-rows'](sorted);
+        }
+
+        // Bitmap View Renderer
+        function renderBitmapView() {
+            destroyAllCharts();
+
+            const opSelect = document.getElementById('bitmap-op-select');
+            if (!opSelect) return;
+
+            const selectedOp = opSelect.value;
+
+            // Filter for Bitmap category
+            const bitmapBenches = BENCHMARK_DATA.filter(r => r.category === 'Bitmap');
+
+            // Apply operation filter if not 'All'
+            const filtered = selectedOp === 'All' ? bitmapBenches : bitmapBenches.filter(r => r.operation === selectedOp);
+
+            const emptyState = document.getElementById('bitmap-empty-state');
+            const vizArea = document.getElementById('bitmap-viz-area');
+
+            if (filtered.length === 0) {
+                emptyState.style.display = 'block';
+                vizArea.style.display = 'none';
+                return;
+            } else {
+                emptyState.style.display = 'none';
+                vizArea.style.display = 'block';
+            }
+
+            // Populate Scorecards
+            let fastest = null;
+            filtered.forEach(r => {
+                if (!fastest || r.ns_op < fastest.ns_op) {
+                    fastest = r;
+                }
+            });
+            if (fastest) {
+                document.getElementById('bitmap-fastest-val').innerText = fastest.algorithm;
+                document.getElementById('bitmap-fastest-sub').innerText = fastest.ns_op.toFixed(1) + ' ns/op (' + (fastest.qps / 1e6).toFixed(2) + 'M ops/s)';
+            } else {
+                document.getElementById('bitmap-fastest-val').innerText = '-';
+                document.getElementById('bitmap-fastest-sub').innerText = 'N/A';
+            }
+
+            let lowestMem = null;
+            filtered.forEach(r => {
+                if (r.space > 0 && (!lowestMem || r.space < lowestMem.space)) {
+                    lowestMem = r;
+                }
+            });
+            if (lowestMem) {
+                document.getElementById('bitmap-lowest-mem-val').innerText = lowestMem.algorithm;
+                const memString = lowestMem.space >= 1024 ? (lowestMem.space / 1024).toFixed(1) + ' KB' : lowestMem.space + ' B';
+                document.getElementById('bitmap-lowest-mem-sub').innerText = memString;
+            } else {
+                document.getElementById('bitmap-lowest-mem-val').innerText = '-';
+                document.getElementById('bitmap-lowest-mem-sub').innerText = 'N/A';
+            }
+
+            // Prepare chart data (sorted by algorithm to keep consistent bars)
+            const algorithms = Array.from(new Set(filtered.map(r => r.algorithm))).sort();
+            const thData = [];
+            const latData = [];
+            const memData = [];
+
+            algorithms.forEach(alg => {
+                const r = filtered.find(x => x.algorithm === alg);
+                thData.push(r ? r.qps / 1e6 : 0);
+                latData.push(r ? r.ns_op : 0);
+                memData.push(r ? r.space : 0);
+            });
+
+            // Draw Throughput Chart
+            const ctxTh = document.getElementById('bitmapThroughputChart').getContext('2d');
+            activeCharts.bitmapTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: selectedOp + ' Throughput',
+                        data: thData,
+                        backgroundColor: chartColors.cyan,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Throughput (Million ops/sec)')
+            });
+
+            // Draw Latency Chart
+            const ctxLat = document.getElementById('bitmapLatencyChart').getContext('2d');
+            activeCharts.bitmapLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: selectedOp + ' Latency',
+                        data: latData,
+                        backgroundColor: chartColors.magenta,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Latency (ns/op)')
+            });
+
+            // Draw Memory Space Chart
+            const ctxSpace = document.getElementById('bitmapSpaceChart').getContext('2d');
+            activeCharts.bitmapSpace = new Chart(ctxSpace, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: 'Memory Space',
+                        data: memData,
+                        backgroundColor: chartColors.emerald,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Bytes')
+            });
+
+            // Populate Registry Table
+            const tbody = document.getElementById('bitmap-rows');
+            tbody.innerHTML = '';
+            registerTableData('bitmap-rows', filtered);
+            tableRenderers['bitmap-rows'](filtered);
         }
 
         // Randomness View Renderer
@@ -4287,6 +6114,178 @@ const htmlTemplate = `<!DOCTYPE html>
             tableRenderers['sketch-rows'](matching);
         }
 
+        // Cardinality Controller
+        function onCardinalityFilterChange() {
+            renderCardinalityView();
+        }
+
+        function renderCardinalityView() {
+            destroyAllCharts();
+
+            const precisionSelect = document.getElementById('cardinality-precision-select');
+            const distSelect = document.getElementById('cardinality-dist-select');
+            const opSelect = document.getElementById('cardinality-op-select');
+
+            if (!precisionSelect || !distSelect || !opSelect) return;
+
+            const precision = precisionSelect.value;
+            const dist = distSelect.value;
+            const op = opSelect.value;
+
+            // All matching results for precision/dist (to populate the table and scorecards)
+            const matching = BENCHMARK_DATA.filter(r => {
+                return r.category === 'Cardinality' &&
+                       r.params &&
+                       r.params.precision === precision &&
+                       r.params.dist === dist;
+            });
+
+            const emptyState = document.getElementById('cardinality-empty-state');
+            const vizArea = document.getElementById('cardinality-viz-area');
+
+            if (matching.length === 0) {
+                emptyState.style.display = 'block';
+                vizArea.style.display = 'none';
+                return;
+            } else {
+                emptyState.style.display = 'none';
+                vizArea.style.display = 'block';
+            }
+
+            // Populate Scorecards
+            const matchingOp = matching.filter(r => r.operation === op);
+            let fastest = null;
+            matchingOp.forEach(r => {
+                if (!fastest || r.ns_op < fastest.ns_op) {
+                    fastest = r;
+                }
+            });
+            if (fastest) {
+                document.getElementById('cardinality-fastest-val').innerText = fastest.algorithm;
+                document.getElementById('cardinality-fastest-sub').innerText = fastest.ns_op.toFixed(1) + ' ns/op (' + (fastest.qps / 1e6).toFixed(2) + 'M ops/s)';
+            } else {
+                document.getElementById('cardinality-fastest-val').innerText = '-';
+                document.getElementById('cardinality-fastest-sub').innerText = 'N/A';
+            }
+
+            let lowestMem = null;
+            matchingOp.forEach(r => {
+                if (r.space > 0 && (!lowestMem || r.space < lowestMem.space)) {
+                    lowestMem = r;
+                }
+            });
+            if (lowestMem) {
+                document.getElementById('cardinality-lowest-mem-val').innerText = lowestMem.algorithm;
+                const memString = lowestMem.space >= 1024 ? (lowestMem.space / 1024).toFixed(1) + ' KB' : lowestMem.space + ' B';
+                document.getElementById('cardinality-lowest-mem-sub').innerText = memString;
+            } else {
+                document.getElementById('cardinality-lowest-mem-val').innerText = '-';
+                document.getElementById('cardinality-lowest-mem-sub').innerText = 'N/A';
+            }
+
+            const queryMatches = matching.filter(r => r.operation === 'Query' && r.are >= 0);
+            let lowestError = null;
+            queryMatches.forEach(r => {
+                if (!lowestError || r.are < lowestError.are) {
+                    lowestError = r;
+                }
+            });
+            if (lowestError) {
+                document.getElementById('cardinality-lowest-error-val').innerText = lowestError.algorithm;
+                document.getElementById('cardinality-lowest-error-sub').innerText = (lowestError.are * 100).toFixed(4) + '% ARE';
+            } else {
+                document.getElementById('cardinality-lowest-error-val').innerText = '-';
+                document.getElementById('cardinality-lowest-error-sub').innerText = 'N/A';
+            }
+
+            // Prepare charts data
+            const algorithms = Array.from(new Set(matchingOp.map(r => r.algorithm)));
+            const thData = [];
+            const latData = [];
+            const memData = [];
+            const areData = [];
+
+            algorithms.forEach(alg => {
+                const r = matchingOp.find(x => x.algorithm === alg);
+                thData.push(r ? r.qps / 1e6 : 0);
+                latData.push(r ? r.ns_op : 0);
+                memData.push(r ? r.space : 0);
+
+                const rq = queryMatches.find(x => x.algorithm === alg);
+                areData.push(rq ? rq.are : 0);
+            });
+
+            // Draw Throughput Comparison
+            const ctxTh = document.getElementById('cardinalityThroughputChart').getContext('2d');
+            activeCharts.cardinalityTh = new Chart(ctxTh, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: op + ' Throughput',
+                        data: thData,
+                        backgroundColor: chartColors.cyan,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Throughput (Million ops/sec)')
+            });
+
+            // Draw Latency Comparison
+            const ctxLat = document.getElementById('cardinalityLatencyChart').getContext('2d');
+            activeCharts.cardinalityLat = new Chart(ctxLat, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: op + ' Latency',
+                        data: latData,
+                        backgroundColor: chartColors.magenta,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Latency (ns/op)')
+            });
+
+            // Draw Memory Footprint
+            const ctxSpace = document.getElementById('cardinalitySpaceChart').getContext('2d');
+            activeCharts.cardinalitySpace = new Chart(ctxSpace, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: 'Memory Space',
+                        data: memData,
+                        backgroundColor: chartColors.emerald,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('Bytes')
+            });
+
+            // Draw ARE Chart
+            const ctxAre = document.getElementById('cardinalityAreChart').getContext('2d');
+            activeCharts.cardinalityAre = new Chart(ctxAre, {
+                type: 'bar',
+                data: {
+                    labels: algorithms,
+                    datasets: [{
+                        label: 'Average Relative Error (ARE)',
+                        data: areData,
+                        backgroundColor: chartColors.amber,
+                        borderRadius: 4
+                    }]
+                },
+                options: getStandardOptions('ARE')
+            });
+
+            // Populate Registry Table
+            const tbody = document.getElementById('cardinality-rows');
+            tbody.innerHTML = '';
+            registerTableData('cardinality-rows', matching);
+            tableRenderers['cardinality-rows'](matching);
+        }
+
         // Heavy Hitters Controller
         function onHHFilterChange() {
             renderHeavyHitterView();
@@ -4501,8 +6500,10 @@ const htmlTemplate = `<!DOCTYPE html>
                 { name: "Group Testing", key: "GroupTesting" },
                 { name: "Sparse Recovery", key: "SparseRecovery" },
                 { name: "Hierarchical Standard (CM)", key: "HierarchicalStandardCM" },
+                { name: "Hierarchical Standard (CS)", key: "HierarchicalStandardCS" },
                 { name: "Hierarchical Standard (CD)", key: "HierarchicalStandardCD" },
                 { name: "Hierarchical Constant (CM)", key: "HierarchicalConstantCM" },
+                { name: "Hierarchical Constant (CS)", key: "HierarchicalConstantCS" },
                 { name: "Hierarchical Constant (CD)", key: "HierarchicalConstantCD" }
             ];
 
@@ -4836,6 +6837,30 @@ const htmlTemplate = `<!DOCTYPE html>
         // (re)populates only the <tbody> without touching charts.
         const tableRenderers = {};
 
+        // ─── Bitmap table renderer ───────────────────────────────────────────
+        tableRenderers['bitmap-rows'] = function(rows) {
+            const tbody = document.getElementById('bitmap-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space;
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const formattedBytesOp = r.bytes_op >= 1024 ? (r.bytes_op / 1024).toFixed(1) + ' KB' : r.bytes_op + ' B';
+                tr.innerHTML =
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + formattedBytesOp + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>';
+                tbody.appendChild(tr);
+            });
+        };
+
         // ─── Hash table renderer ─────────────────────────────────────────────
         tableRenderers['hash-rows'] = function(rows) {
             const tbody = document.getElementById('hash-rows');
@@ -4879,6 +6904,48 @@ const htmlTemplate = `<!DOCTYPE html>
                 const typeMap = { CountMin:'Count-Min', CountSketch:'Count-Sketch', CountMedian:'Count-Median', SBF:'Spectral Bloom Filter', WavingSketch:'WavingSketch' };
                 tr.innerHTML =
                     '<td class="td-name">' + (typeMap[r.type] || r.type) + '</td>' +
+                    '<td class="td-mono">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
+                    '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedAAE + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-amber); font-weight: bold;">' + formattedARE + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-emerald);">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Cardinality table renderer ──────────────────────────────────────
+        tableRenderers['cardinality-rows'] = function(rows) {
+            const tbody = document.getElementById('cardinality-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                let paramString = 'N/A';
+                if (r.params) {
+                    if (r.algorithm === 'HyperLogLog' || r.algorithm === 'LogLog' || r.algorithm === 'FM_Sketch' || r.algorithm === 'AdaptiveCounting') {
+                        paramString = 'p=' + (r.params.p || 'N/A');
+                    } else if (r.algorithm === 'MinCount') {
+                        paramString = 'k=' + (r.params.k || 'N/A');
+                    } else if (r.algorithm === 'LinearCounting') {
+                        paramString = 'm=' + (r.params.m || 'N/A');
+                    } else {
+                        paramString = 'N/A';
+                    }
+                }
+                const formattedAAE = r.aae >= 0 ? r.aae.toFixed(2) : '-';
+                const formattedARE = r.are >= 0 ? r.are.toFixed(4) : '-';
+                const spaceVal = r.space;
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Cardinality', r.type, r.algorithm, r.operation);
+                tr.innerHTML =
                     '<td class="td-mono">' + r.algorithm + '</td>' +
                     '<td><span class="pill-tag pill-cyan">' + r.operation + '</span></td>' +
                     '<td class="td-mono" style="font-size: 0.7rem;">' + paramString + '</td>' +
@@ -4973,8 +7040,10 @@ const htmlTemplate = `<!DOCTYPE html>
                     .replace('LossyCounting','Lossy Counting').replace('CountMinHeap','Count-Min Heap')
                     .replace('CountMedianHeap','Count-Median Heap')
                     .replace('HierarchicalStandardCM','Hierarchical HHH (Standard - CM)')
+                    .replace('HierarchicalStandardCS','Hierarchical HHH (Standard - CS)')
                     .replace('HierarchicalStandardCD','Hierarchical HHH (Standard - CD)')
                     .replace('HierarchicalConstantCM','Hierarchical HHH (Constant - CM)')
+                    .replace('HierarchicalConstantCS','Hierarchical HHH (Constant - CS)')
                     .replace('HierarchicalConstantCD','Hierarchical HHH (Constant - CD)');
                 const bounds = getComplexityBounds('ComparableHH', r.type, r.algorithm, r.operation);
                 // attach computed fields for sorting
@@ -5101,18 +7170,149 @@ const htmlTemplate = `<!DOCTYPE html>
                 const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
                 const modelType = (r.type === 'Additive' || r.type === 'Quantized') ? 'Approximate' : 'Exact';
                 const modelClass = modelType === 'Exact' ? 'pill-emerald' : 'pill-amber';
+                const catType = (r.type === 'Systematic' || r.type === 'Succinct') ? 'Systematic' : 'Non-Systematic';
+                const catClass = catType === 'Systematic' ? 'pill-indigo' : 'pill-cyan';
                 const formattedMaxErr = r.max_err !== undefined && r.max_err >= 0
                     ? r.max_err.toFixed(6)
                     : '-';
                 tr.innerHTML =
                     '<td class="td-name">' + r.type + '</td>' +
                     '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
+                    '<td><span class="pill-tag ' + catClass + '">' + catType + '</span></td>' +
                     '<td><span class="pill-tag pill-indigo">' + r.operation + '</span></td>' +
                     '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
                     '<td class="td-mono text-right">' + formattedSpace + '</td>' +
                     '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedMaxErr + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Subset table renderer ─────────────────────────────────────────
+        tableRenderers['subset-rows'] = function(rows) {
+            const tbody = document.getElementById('subset-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Subset', r.type, r.algorithm, r.operation);
+                const modelType = r.type; // Bernoulli
+                const modelClass = 'pill-emerald';
+                const catType = 'N/A';
+                const catClass = 'pill-cyan';
+                const formattedMaxErr = r.max_err !== undefined && r.max_err >= 0
+                    ? r.max_err.toFixed(6)
+                    : '-';
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
+                    '<td><span class="pill-tag ' + catClass + '">' + catType + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedMaxErr + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Reservoir table renderer ───────────────────────────────────────
+        tableRenderers['reservoir-rows'] = function(rows) {
+            const tbody = document.getElementById('reservoir-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('Reservoir', r.type, r.algorithm, r.operation);
+                const modelType = r.type; // FixedSize
+                const modelClass = 'pill-amber';
+                const catType = 'k=' + r.params.k;
+                const catClass = 'pill-indigo';
+                const formattedMaxErr = r.max_err !== undefined && r.max_err >= 0
+                    ? r.max_err.toFixed(6)
+                    : '-';
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
+                    '<td><span class="pill-tag ' + catClass + '">' + catType + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-rose); font-weight: bold;">' + formattedMaxErr + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Online Reservoir (Unweighted) table renderer ───────────────────
+        tableRenderers['online-unweighted-rows'] = function(rows) {
+            const tbody = document.getElementById('online-unweighted-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('OnlineReservoir', r.type, r.algorithm, r.operation);
+                const modelType = 'Unweighted';
+                const modelClass = 'pill-cyan';
+                const catType = 'k=' + r.params.k;
+                const catClass = 'pill-magenta';
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
+                    '<td><span class="pill-tag ' + catClass + '">' + catType + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
+                    '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
+                    '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
+                tbody.appendChild(tr);
+            });
+        };
+
+        // ─── Online Reservoir (Weighted) table renderer ─────────────────────
+        tableRenderers['online-weighted-rows'] = function(rows) {
+            const tbody = document.getElementById('online-weighted-rows');
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const formattedQPS = r.qps >= 1e6
+                    ? (r.qps / 1e6).toFixed(2) + 'M'
+                    : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
+                const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
+                const bounds = getComplexityBounds('OnlineReservoir', r.type, r.algorithm, r.operation);
+                const modelType = 'Weighted';
+                const modelClass = 'pill-indigo';
+                const catType = 'k=' + r.params.k;
+                const catClass = 'pill-magenta';
+                tr.innerHTML =
+                    '<td class="td-name">' + r.algorithm + '</td>' +
+                    '<td><span class="pill-tag ' + modelClass + '">' + modelType + '</span></td>' +
+                    '<td><span class="pill-tag ' + catClass + '">' + catType + '</span></td>' +
+                    '<td class="td-mono text-right">' + r.ns_op.toFixed(1) + '</td>' +
+                    '<td class="td-mono text-right" style="color: var(--accent-cyan); font-weight: bold;">' + formattedQPS + '</td>' +
+                    '<td class="td-mono text-right">' + formattedSpace + '</td>' +
+                    '<td class="td-mono text-right">' + r.allocs_op + '</td>' +
                     '<td><span class="pill-tag pill-indigo">' + bounds.time + '</span></td>' +
                     '<td><span class="pill-tag pill-cyan">' + bounds.space + '</span></td>';
                 tbody.appendChild(tr);
@@ -5202,6 +7402,29 @@ const htmlTemplate = `<!DOCTYPE html>
             if (category === 'Hash') {
                 if (alg === 'Tabulation') { space = 'O(Σ 2^b)'; }
                 else if (alg === 'Zobrist') { space = 'O(U)'; }
+            } else if (category === 'Cardinality') {
+                if (alg === 'HyperLogLog') {
+                    time = 'O(1)';
+                    space = 'O(m log log N)';
+                } else if (alg === 'LinearCounting') {
+                    time = 'O(1)';
+                    space = 'O(m) bits';
+                } else if (alg === 'HyperBitBit') {
+                    time = 'O(1)';
+                    space = 'O(1) (succinct)';
+                } else if (alg === 'FM_Sketch') {
+                    time = 'O(1)';
+                    space = 'O(m log U)';
+                } else if (alg === 'LogLog') {
+                    time = 'O(1)';
+                    space = 'O(m log log N)';
+                } else if (alg === 'AdaptiveCounting') {
+                    time = 'O(1)';
+                    space = 'O(m)';
+                } else if (alg === 'MinCount') {
+                    time = 'O(log k)';
+                    space = 'O(k)';
+                }
             } else if (category === 'Sketch') {
                 time = 'O(ln(1/δ))';
                 if (type === 'CountSketch') {
@@ -5273,6 +7496,42 @@ const htmlTemplate = `<!DOCTYPE html>
                 } else if (alg === 'Additive') {
                     time = 'O(1) avg';
                     space = 'O(N)';
+                }
+            } else if (category === 'Subset') {
+                if (alg === 'Linear') {
+                    time = 'O(N)';
+                    space = 'O(N)';
+                } else if (alg === 'Poisson') {
+                    time = 'O(S) avg';
+                    space = 'O(N)';
+                } else if (alg === 'Binary' || alg === 'SSS' || alg === 'USS') {
+                    time = 'O(k log N)';
+                    space = 'O(N)';
+                }
+            } else if (category === 'Reservoir') {
+                if (alg === 'Exact' || alg === 'ExactWalkers') {
+                    time = 'O(k)';
+                    space = 'O(N)';
+                } else if (alg === 'RSTree') {
+                    time = 'O(k log N)';
+                    space = 'O(N)';
+                } else if (alg === 'Efraimidis') {
+                    time = 'O(N log k)';
+                    space = 'O(k)';
+                } else if (alg === 'Chao' || alg === 'Systematic') {
+                    time = 'O(N)';
+                    space = 'O(k)';
+                }
+            } else if (category === 'OnlineReservoir') {
+                if (alg === 'AlgorithmR') {
+                    time = 'O(N)';
+                    space = 'O(k)';
+                } else if (alg === 'AlgorithmL' || alg === 'AlgorithmZ' || alg === 'AExpJ') {
+                    time = 'O(k log(N/k))';
+                    space = 'O(k)';
+                } else if (alg === 'ARes' || alg === 'AChao' || alg === 'Varopt') {
+                    time = 'O(N log k)';
+                    space = 'O(k)';
                 }
             }
 

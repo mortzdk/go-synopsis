@@ -5,25 +5,35 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package reservoir provides algorithms for sampling from a data stream.
+// Package reservoir provides algorithms for streaming and offline reservoir sampling.
 package reservoir
 
-// Sampler is an interface for reservoir sampling.
-type Sampler[T any] interface {
+// OnlineSampler is an interface for online/streaming reservoir sampling.
+type OnlineSampler[T any] interface {
 	// Update adds an item to the reservoir.
 	Update(item T)
-	// Sample returns the current reservoir.
-	Sample() []T
+	// Draw returns the current reservoir.
+	Draw() []T
 	// Reset clears the reservoir.
 	Reset()
 }
 
-// WeightedSampler is an interface for weighted reservoir sampling.
-type WeightedSampler[T any] interface {
+// OnlineWeightedSampler is an interface for online/streaming weighted reservoir sampling.
+type OnlineWeightedSampler[T any] interface {
 	// Update adds an item to the reservoir with a given weight.
 	Update(item T, weight float64)
-	// Sample returns the current reservoir.
-	Sample() []T
+	// Draw returns the current reservoir.
+	Draw() []T
 	// Reset clears the reservoir.
 	Reset()
 }
+
+// OfflineSampler is an interface for offline (non-streaming) reservoir sampling.
+type OfflineSampler interface {
+	// Draw returns a sample of k unique indices.
+	Draw() []uint64
+	// Space returns the memory usage in bytes of the data structure.
+	Space() uint64
+}
+
+

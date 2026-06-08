@@ -196,8 +196,8 @@ This file records technical insights, pitfalls, and patterns discovered during d
 
 ### 40. Backward-Compatible Type Aliases for Interface Refactoring
 - **Context**: Renaming `SketchFactory` or introducing `Factory` during an interface restructuring that other packages already consume.
-- **Problem**: The `pkg/heavyhitter` benchmarks referenced `frequencyestimation.Factory` which no longer existed after the refactor, causing a build failure only caught at test time.
-- **Lesson**: When restructuring interfaces consumed by other packages, always add a `type NewName = OldName` (or vice versa) alias to maintain backward compatibility. Search for all callers with `grep -r "frequencyestimation\." ./pkg` before finalizing a rename. The alias costs nothing and prevents cross-package breakage.
+- **Problem**: The `pkg/heavyhitter` benchmarks referenced `frequency.Factory` which no longer existed after the refactor, causing a build failure only caught at test time.
+- **Lesson**: When restructuring interfaces consumed by other packages, always add a `type NewName = OldName` (or vice versa) alias to maintain backward compatibility. Search for all callers with `grep -r "frequency\." ./pkg` before finalizing a rename. The alias costs nothing and prevents cross-package breakage.
 
 ### 41. Empirical Correctness Metrics in Benchmarks
 - **Context**: Adding Recall, FP Rate, and Actual Errors to heavy hitter benchmarks; adding AAE and ARE to frequency estimation benchmarks.
@@ -242,4 +242,36 @@ This file records technical insights, pitfalls, and patterns discovered during d
 ### 49. Hardware 128-bit Product Scaling for Floating-Point Free Sampling
 - **Problem**: When scaling a 64-bit random number `r` to a bucket index in $[0, N-1]$, standard integer multiplication `r * N` discards the high 64 bits. Attempting to shift `(r * N) >> 64` always yields `0`, breaking index selection.
 - **Lesson**: Use Go's standard library `math/bits.Mul64(r, N)` to calculate the high 64 bits of the 128-bit product. This compiles directly to a single hardware assembly instruction (like `MULX`), allowing blazing-fast, floating-point-free bucket selection in $\mathcal{O}(1)$ time.
+
+### 50. Reusing Sibling Interfaces under Parent Package Namespaces
+- **Insight**: When refactoring duplicated internal types or helper algorithms (e.g. an internal `linearSampler` inside SSS) to reuse existing subpackages (e.g. `linear`), we can also reuse sibling interfaces (e.g. `subset.Sampler`) defined in the parent package.
+- **Lesson**: Since the parent package does not import the subpackage, the subpackage importing the parent package to use its interfaces will never create an import cycle. This allows us to delete local duplicate interfaces (like `BucketSampler`) and use the unified parent interface (`subset.Sampler`), bringing strict consistency and strong type safety without structural cycle errors.
+
+### 51. Expected-Size Slice Capacity Pre-Allocation in Discrete Samplers
+- **Insight**: When drawing random subsets using independent Bernoulli trials (e.g. in linear, binary, SSS, USS, or Poisson subset/reservoir samplers), the hot draw path returns a dynamic slice.
+- **Problem**: Dynamically appending to a slice initialized with zero capacity (`make([]byte, 0)`) results in repeated slice extensions and heap allocations in Go's runtime during `append` loops.
+- **Lesson**: Calculate the mathematical expected subset size $\mu = \sum p_i$ during initialization or retrieve it from struct trackers (such as the tree root `b.tree[1]` in Binary samplers). Pre-allocate the result slice capacity to `int(sum + 0.5)` (or the bound size `len(pHatSampled)` in USS). This completely eliminates intermediate slice extensions and reallocations on the hot `Draw` path, resulting in massive speedups and minimal GC overhead.
+
+### 52. Universal Hashing Selection Completeness (Carter-Wegman)
+- **Problem**: Leaving out classical, theoretically proven hash families (like Carter-Wegman) from selection guides misses a critical implementation class.
+- **Lesson**: Always document Carter-Wegman and its specific variations. Emphasize that its power-of-two (P2) variants over Mersenne primes (such as $2^{61}-1$) completely bypass slow CPU modulo divisions in favor of bitwise operations, making it highly competitive for power-of-two sized sketches and filters.
+
+### 53. Stream Model Correctness for Heavy Hitter Trackers (Constant-Space HHH)
+- **Problem**: Misclassifying the stream model of an algorithm (such as labeling Constant-Space HHH as Cash-Register instead of Turnstile) leads to mathematical inaccuracy in design documentation and dashboards.
+- **Lesson**: Carefully trace the update pathways of algorithms before documenting their stream model. Constant-Space HHH uses level sketches that support both insertions and deletions, making it a Turnstile model algorithm. Update guides and dashboards to reflect this behavior.
+
+### 54. Structural Approximation in Hierarchical Heavy Hitter Algorithms
+- **Problem**: Categorizing Standard HHH as a precise/exact tracker while labeling Constant-Space HHH as approximate is mathematically incorrect. Both algorithms utilize frequency estimation sketches (e.g. Count-Min or Count-Median) under the hood to store element frequency estimates.
+- **Lesson**: Explicitly document that both Standard HHH and Constant-Space HHH are approximate range trackers. Distinguish them clearly by their structural memory allocation strategies—Standard HHH dynamically scales trie nodes for all active paths in a tree, whereas Constant-Space HHH maintains strict memory boundaries.
+
+### 55. Expected-Size Metrics in Random Subset Benchmarking
+- **Insight**: In random subset sampling (Bernoulli trial-based independent subset draws), the size of the returned subset is a random variable with expected value $\mu = \sum p_i$.
+- **Problem**: When comparing samplers across different distributions (e.g. uniform vs. sparse), performance (throughput/latency) varies widely. Without seeing the expected size of the drawn subset, it is hard to explain why a skipping algorithm (like SSS/USS) is slower than a simple linear scan on dense workloads, but 15x faster on sparse workloads.
+- **Lesson**: Proactively calculate the expected size $\mu = \sum p_i$ on setup and report it as a custom benchmark metric (e.g. `b.ReportMetric(expectedSize, "ExpectedSize")`). This makes it immediately clear that SSS/USS throughput is tied to the density ($\mu$) of the selected items, rather than just the total array size $N$.
+
+### 56. Structural HTML Tag Balance in Complex Go Templates
+- **Problem**: When embedding large HTML/CSS/JS files inside Go multi-line string templates (such as `cmd/benchviz/main.go`), missing a single closing `</div>` tag for a view pane (e.g., `view-sketch`) can cause subsequent sibling containers (e.g., `view-cardinality`, `view-heavyhitter`, etc.) to nest inside the unclosed element. When the dashboard toggles pane active states, these nested views remain hidden because their parent has `display: none` or is inactive.
+- **Lesson**: Ensure all div tags are correctly balanced. Perform DOM structure validation or simple hierarchy checks (e.g., listing child nodes of containers in JSDOM) to verify elements are correctly structured as siblings.
+
+
 

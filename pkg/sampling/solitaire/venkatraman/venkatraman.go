@@ -8,8 +8,10 @@
 package venkatraman
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"sort"
+	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
 // Venkatraman implementation of Venkatraman's method for sampling.
@@ -83,5 +85,5 @@ func (v *Venkatraman) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (v *Venkatraman) Space() uint64 {
-	return uint64(cap(v.perm))*8 + uint64(cap(v.probs))*8
+	return uint64(cap(v.perm))*8 + uint64(cap(v.probs))*8 + uint64(unsafe.Sizeof(*v))
 }

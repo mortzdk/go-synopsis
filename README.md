@@ -49,6 +49,7 @@ This project maintains a strong connection to its theoretical foundations.
 - Original research papers are available in the `papers/` directory.
 - See `papers/REFERENCES.md` for a full bibliography and implementation mapping.
 - See `GEMINI.md` for project architecture and engineering standards.
+- See [docs/SELECTION_GUIDE.md](file:///home/mortz/Workspace/Synopsis/docs/SELECTION_GUIDE.md) for a comprehensive algorithm selection guide and trade-offs.
 
 ## Usage Example
 

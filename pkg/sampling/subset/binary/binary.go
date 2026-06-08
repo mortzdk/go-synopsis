@@ -52,7 +52,8 @@ func New(weights []float64, rng urand.Source) *Binary {
 
 // Draw returns a sample of indices from the distribution.
 func (b *Binary) Draw() []uint64 {
-	sampled := make([]uint64, 0)
+	expectedSize := int(b.tree[1] + 0.5)
+	sampled := make([]uint64, 0, expectedSize)
 	b.recursiveSample(1, 1.0, &sampled)
 	return sampled
 }

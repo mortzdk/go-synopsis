@@ -80,6 +80,12 @@ type Bitvector interface {
 	// SetRange sets a given range of the bitvector and dynamically extends it if
 	// neccessary
 	SetRange(offset uint64, width uint64, data []byte) (Bitvector, error)
+
+	// Union computes the bitwise OR of this bitvector and another, returning a new Bitvector.
+	Union(other Bitvector) (Bitvector, error)
+
+	// Intersection computes the bitwise AND of this bitvector and another, returning a new Bitvector.
+	Intersection(other Bitvector) (Bitvector, error)
 }
 
 // Rank defines a data structure that answers rank queries on a bitvector.

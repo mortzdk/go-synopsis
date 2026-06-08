@@ -426,3 +426,58 @@ func (b *Bytevector) Reset() {
 func (b *Bytevector) Space() uint64 {
 	return uint64(unsafe.Sizeof(*b)) + uint64(cap(b.data))
 }
+
+// Data returns the underlying byte slice of the Bytevector.
+func (b *Bytevector) Data() []byte {
+	return b.data
+}
+
+// Union computes the bitwise OR of this bitvector and another, returning a new Bitvector.
+func (b *Bytevector) Union(other bitvector.Bitvector) (bitvector.Bitvector, error) {
+	if b.bits != other.Bits() {
+		return nil, errors.New("bitvector sizes must match")
+	}
+	res := New(b.bits)
+
+	if ob, ok := other.(*Bytevector); ok {
+		for i := range res.data {
+			res.data[i] = b.data[i] | ob.data[i]
+		}
+		return res, nil
+	}
+
+	// General path fallback
+	copy(res.data, b.data)
+	for i := uint64(0); i < b.bits; i++ {
+		val, err := other.Uint8(i, 1)
+		if err == nil && val == 1 {
+			res.SetUint8(i, 1, 1)
+		}
+	}
+	return res, nil
+}
+
+// Intersection computes the bitwise AND of this bitvector and another, returning a new Bitvector.
+func (b *Bytevector) Intersection(other bitvector.Bitvector) (bitvector.Bitvector, error) {
+	if b.bits != other.Bits() {
+		return nil, errors.New("bitvector sizes must match")
+	}
+	res := New(b.bits)
+
+	if ob, ok := other.(*Bytevector); ok {
+		for i := range res.data {
+			res.data[i] = b.data[i] & ob.data[i]
+		}
+		return res, nil
+	}
+
+	// General path fallback
+	for i := uint64(0); i < b.bits; i++ {
+		val1, err1 := b.Uint8(i, 1)
+		val2, err2 := other.Uint8(i, 1)
+		if err1 == nil && err2 == nil && val1 == 1 && val2 == 1 {
+			res.SetUint8(i, 1, 1)
+		}
+	}
+	return res, nil
+}

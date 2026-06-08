@@ -23,7 +23,7 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 ### 3. Interface Consistency
 - **Generic Foundation**: Use Go 1.25 generics to eliminate interface boxing in performance-critical collections.
 - All hash functions **must** implement the `uhash.Uhash` interface.
-- All frequency estimation algorithms **must** implement the `frequencyestimation.Query` interface. Sketch-based algorithms that support error-bound initialization additionally implement `frequencyestimation.Sketch` (which embeds `Query`).
+- All frequency estimation algorithms **must** implement the `frequency.Query` interface. Sketch-based algorithms that support error-bound initialization additionally implement `frequency.Sketch` (which embeds `Query`).
 - All samplers **must** implement the `solitaire.Sampler` interface.
 - **Interface Layering**: Separate execution contracts from configuration contracts. `Query` covers the hot-path methods (`Update`, `Point`, `RangeSum`, `Reset`, `Space`). `Sketch` extends it with initialization and dimension accessors (`Init`, `InitFixed`, `Depth`, `Width`, `Epsilon`, `Delta`, `Base`). Paper-native structures like Spectral Bloom Filters and WavingSketch implement `Query` directly without mimicking sketch initialization APIs.
 - **Generics for Performance**: Use Go generics (`[T any]`, `[T cmp.Ordered]`) for high-performance collections and selection algorithms to eliminate `interface{}` boxing and runtime type assertion overhead. This is the primary mechanism for achieving high throughput in reusable structures.
@@ -52,7 +52,7 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 - Include "Fixed" size benchmarks to measure raw algorithm performance independent of initialization overhead.
 - **Balanced Benchmark Loops**: Divide benchmark suites based on complexity:
   - Use traditional loops `for i := 0; i < b.N; i++` for low-level, high-frequency packages (`pkg/urand`, `pkg/uhash`, `pkg/bitvector`) to ensure full compiler inlining, instruction registers alignment, and absolute nanosecond precision.
-  - Use modern range-over-func iterators `for i := 0; b.Loop(); i++` for high-setup packages (`pkg/heavyhitter`, `pkg/frequencyestimation`, `pkg/sampling`) to execute dataset loading and matrix allocations exactly once, eliminating scaling calibration overhead.
+  - Use modern range-over-func iterators `for i := 0; b.Loop(); i++` for high-setup packages (`pkg/heavyhitter`, `pkg/frequency`, `pkg/sampling`) to execute dataset loading and matrix allocations exactly once, eliminating scaling calibration overhead.
 
 ### 3. Proof of Correctness
 - Sketch tests must verify that theoretical error bounds ($\epsilon, \delta$) hold across multiple runs with different seeds.

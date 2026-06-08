@@ -19,7 +19,7 @@ func TestARes(t *testing.T) {
 		s.Update(i, 1.0) // Uniform weights for basic test
 	}
 
-	sample := s.Sample()
+	sample := s.Draw()
 	if len(sample) != k {
 		t.Errorf("Expected sample size %d, got %d", k, len(sample))
 	}
@@ -31,7 +31,7 @@ func TestARes(t *testing.T) {
 	}
 
 	s.Reset()
-	if len(s.Sample()) != 0 {
+	if len(s.Draw()) != 0 {
 		t.Error("Reservoir not empty after reset")
 	}
 }

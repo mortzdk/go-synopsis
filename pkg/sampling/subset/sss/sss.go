@@ -8,55 +8,189 @@
 package sss
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math"
+	"math/bits"
+	"sort"
 	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/sampling/subset"
+	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/linear"
+	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
-// SSS implementation for Sorted Subset Sampling.
-// A simplified high-performance Go port of the C implementation.
+var powLookup = []uint64{
+	1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384,
+	32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608,
+	16777216, 33554432, 67108864, 134217728, 268435456, 536870912, 1073741824,
+	2147483648, 4294967296, 8589934592, 17179869184, 34359738368, 68719476736,
+	137438953472, 274877906944, 549755813888, 1099511627776, 2199023255552,
+	4398046511104, 8796093022208, 17592186044416, 35184372088832, 70368744177664,
+	140737488355328, 281474976710656, 562949953421312, 1125899906842624,
+	2251799813685248, 4503599627370496, 9007199254740992, 18014398509481984,
+	36028797018963968, 72057594037927936, 144115188075855872, 288230376151711744,
+	576460752303423488, 1152921504606846976, 2305843009213693952,
+	4611686018427387904,
+}
+
+// SSS implements Sorted Subset Sampling.
 type SSS struct {
-	n       int
-	weights []float64
-	rng     urand.Source
+	n             int
+	weights       []float64 // Sorted weights internally
+	reverseMap    []int     // Maps sorted index back to original index
+	rng           urand.Source
+	Q             []float64
+	P             []float64
+	bucketSampler subset.Sampler
+	sum           float64
+}
+
+type pair struct {
+	w   float64
+	idx int
 }
 
 // New creates a new SSS sampler.
 func New(weights []float64, rng urand.Source) *SSS {
-	if len(weights) == 0 {
+	n := len(weights)
+	if n == 0 {
 		return nil
 	}
+
+	// Sort input weights in descending order to fulfill SSS invariant
+	pairs := make([]pair, n)
+	for i, w := range weights {
+		pairs[i] = pair{w: w, idx: i}
+	}
+	sort.Slice(pairs, func(i, j int) bool {
+		return pairs[i].w > pairs[j].w
+	})
+
+	sortedWeights := make([]float64, n)
+	reverseMap := make([]int, n)
+	for i, p := range pairs {
+		sortedWeights[i] = p.w
+		reverseMap[i] = p.idx
+	}
+
+	L := bits.Len(uint(n))
+	Q := make([]float64, L)
+	P := make([]float64, L)
+
+	for i := 0; i < L; i++ {
+		j := powLookup[i]
+		po2 := powLookup[i+1]
+		idx := int(j - 1)
+
+		bucketSize := int(po2 - j)
+		if bucketSize+idx > n {
+			bucketSize = n - idx
+		}
+
+		if idx < n {
+			Q[i] = 1.0 - math.Pow(1.0-sortedWeights[idx], float64(bucketSize))
+			P[i] = sortedWeights[idx]
+		}
+	}
+
+	sum := 0.0
+	for _, w := range weights {
+		sum += w
+	}
+
 	return &SSS{
-		n:       len(weights),
-		weights: weights,
-		rng:     rng,
+		n:             n,
+		weights:       sortedWeights,
+		reverseMap:    reverseMap,
+		rng:           rng,
+		Q:             Q,
+		P:             P,
+		bucketSampler: linear.New(Q, rng),
+		sum:           sum,
 	}
 }
 
 // Draw returns a sample from the distribution.
 func (s *SSS) Draw() []uint64 {
-	// For the Go port, we implement the exponential skip method which is
-	// mathematically equivalent to Sorted Subset Sampling for independent probabilities.
-	sampled := make([]uint64, 0)
+	A := s.bucketSampler.Draw()
+	expectedSize := int(s.sum + 0.5)
+	if expectedSize < len(A) {
+		expectedSize = len(A)
+	}
+	if expectedSize > s.n {
+		expectedSize = s.n
+	}
+	sampled := make([]uint64, 0, expectedSize)
 
-	for i := 0; i < s.n; i++ {
-		// Skip calculation based on exponential distribution
-		p := s.weights[i]
-		if p <= 0.0 {
-			continue
-		}
-		if p >= 1.0 {
-			sampled = append(sampled, uint64(i))
-			continue
+	for _, idx := range A {
+		po2 := powLookup[idx]
+		nextPower := powLookup[idx+1] - 1
+		if nextPower > uint64(s.n) {
+			nextPower = uint64(s.n)
 		}
 
-		if s.rng.Float64() <= p {
-			sampled = append(sampled, uint64(i))
+		p2k := s.P[idx]
+		j := po2 - 1
+		first := true
+
+		denom := math.Log(1.0 - p2k)
+		for {
+			v := 0.0
+			if p2k < 1.0 {
+				randVal := s.rng.Float64()
+				if first {
+					first = false
+					randVal = 1.0 - randVal*s.Q[idx]
+				}
+
+				num := math.Log(randVal)
+				if math.IsNaN(num) || math.IsInf(num, 0) {
+					num = 0.0
+				}
+
+				if denom != 0 {
+					v = math.Floor(num / denom)
+				}
+				j += uint64(v)
+			}
+
+			if j >= nextPower {
+				break
+			}
+
+			sampled = append(sampled, j)
+			j++
 		}
 	}
-	return sampled
+
+	i := 0
+	for j := 0; j < len(sampled); j++ {
+		val := sampled[j]
+		inner := bits.Len(uint(val+1)) - 1
+		if inner < 0 {
+			inner = 0
+		}
+
+		a := s.weights[val]
+		b := s.P[inner]
+
+		if s.rng.Float64() <= a/b {
+			sampled[i] = uint64(s.reverseMap[val])
+			i++
+		}
+	}
+	return sampled[:i]
 }
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *SSS) Space() uint64 {
-	return uint64(unsafe.Sizeof(*s)) + uint64(len(s.weights))*8
+	samplerSpace := uint64(0)
+	if s.bucketSampler != nil {
+		samplerSpace = s.bucketSampler.Space()
+	}
+	return uint64(unsafe.Sizeof(*s)) +
+		uint64(len(s.weights))*8 +
+		uint64(len(s.reverseMap))*8 +
+		uint64(len(s.Q))*8 +
+		uint64(len(s.P))*8 +
+		samplerSpace
 }

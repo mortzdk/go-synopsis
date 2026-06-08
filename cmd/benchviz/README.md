@@ -19,7 +19,7 @@
 |------|---------|-------------|
 | **Global Overview** | all | Fastest algorithm scorecard per package, latency and allocation bar charts |
 | **Hash Engines** | `uhash` | Throughput and latency comparison across all universal hash families |
-| **Frequency Estimation** | `frequencyestimation` | Count-Min, Count-Sketch, Count-Median, SBF, and WavingSketch — throughput, latency, space, AAE, and ARE |
+| **Frequency Estimation** | `frequency` | Count-Min, Count-Sketch, Count-Median, SBF, and WavingSketch — throughput, latency, space, AAE, and ARE |
 | **Turn-stile Heavy Hitters** | `heavyhitter` | Standard HHH, Constant HHH, Group Testing, Sparse Recovery — Update/Query throughput, latency, space, recall, FP rate, actual errors |
 | **Cash Register Heavy Hitters** | `heavyhitter` | Space Saving, Misra-Gries, Lossy Counting, SketchHeap — comparable benchmarks |
 | **Median Search** | `median` | Selection algorithm comparison (QuickSelect, Floyd-Rivest, Wirth) |

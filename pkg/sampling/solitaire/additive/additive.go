@@ -8,8 +8,11 @@
 package additive
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"math"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
+
+	"unsafe"
 )
 
 // Additive implementation of the additive epsilon approximation method for sampling.
@@ -77,5 +80,5 @@ func (ad *Additive) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (ad *Additive) Space() uint64 {
-	return uint64(16) + uint64(cap(ad.a))*8 // Approximate
+	return uint64(unsafe.Sizeof(*ad)) + uint64(cap(ad.a))*8 // Approximate
 }

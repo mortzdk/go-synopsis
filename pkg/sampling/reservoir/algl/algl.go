@@ -63,8 +63,8 @@ func (r *AlgorithmL[T]) Update(item T) {
 	}
 }
 
-// Sample returns the current reservoir.
-func (r *AlgorithmL[T]) Sample() []T {
+// Draw returns the current reservoir.
+func (r *AlgorithmL[T]) Draw() []T {
 	return r.reservoir
 }
 

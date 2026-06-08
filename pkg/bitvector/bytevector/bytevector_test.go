@@ -266,3 +266,59 @@ func TestBytevectorMethods(t *testing.T) {
 		t.Errorf("Reset: expected 0 ones, got %d", ones)
 	}
 }
+
+func TestBytevectorUnionIntersection(t *testing.T) {
+	bv1 := New(10)
+	bv2 := New(10)
+
+	bv1.SetUint8(1, 1, 1)
+	bv1.SetUint8(3, 1, 1)
+
+	bv2.SetUint8(3, 1, 1)
+	bv2.SetUint8(5, 1, 1)
+
+	// Union
+	u, err := bv1.Union(bv2)
+	if err != nil {
+		t.Fatalf("Union failed: %v", err)
+	}
+	if u.Bits() != 10 {
+		t.Errorf("Union Bits: expected 10, got %d", u.Bits())
+	}
+	// Expected bits set: 1, 3, 5
+	for _, idx := range []uint64{1, 3, 5} {
+		val, _ := u.Uint8(idx, 1)
+		if val != 1 {
+			t.Errorf("Union: expected bit %d to be set", idx)
+		}
+	}
+	val0, _ := u.Uint8(0, 1)
+	val2, _ := u.Uint8(2, 1)
+	if val0 != 0 || val2 != 0 {
+		t.Error("Union: unexpected bit set")
+	}
+
+	// Intersection
+	intersect, err := bv1.Intersection(bv2)
+	if err != nil {
+		t.Fatalf("Intersection failed: %v", err)
+	}
+	// Expected bits set: 3
+	val3, _ := intersect.Uint8(3, 1)
+	if val3 != 1 {
+		t.Error("Intersection: expected bit 3 to be set")
+	}
+	ones, _ := intersect.OnesInRange(0, 10)
+	if ones != 1 {
+		t.Errorf("Intersection: expected 1 bit set, got %d", ones)
+	}
+
+	// Test size mismatch error
+	bv3 := New(11)
+	if _, err := bv1.Union(bv3); err == nil {
+		t.Error("Union: expected error for size mismatch")
+	}
+	if _, err := bv1.Intersection(bv3); err == nil {
+		t.Error("Intersection: expected error for size mismatch")
+	}
+}

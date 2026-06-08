@@ -12,6 +12,8 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
+
+	"unsafe"
 )
 
 // Succinct implementation of the succinct systematic sampling method from Bringmann and Larsen (2013).
@@ -93,5 +95,5 @@ func (s *Succinct) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *Succinct) Space() uint64 {
-	return s.bv.Space() + s.rank.Space()
+	return s.bv.Space() + s.rank.Space() + uint64(unsafe.Sizeof(*s)) + uint64(cap(s.weights))*8
 }
