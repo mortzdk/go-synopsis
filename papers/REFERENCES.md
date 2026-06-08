@@ -98,6 +98,20 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/uhash/pmplus/pmplus.go`
 - **Note**: Highly optimized for Mersenne prime 2^61-1.
 
+## Bitmap Indexes
+
+### Roaring Bitmaps
+- **Paper**: [Consistently faster and smaller compressed bitmaps with Roaring](https://arxiv.org/abs/1603.06543)
+- **Authors**: Daniel Lemire, Gregory Ssi-Yan-Kai, and Owen Kaser
+- **Year**: 2016
+- **Implementation**: `pkg/bitmap/roaring/roaring.go`
+
+### WAH Bitmap (Word-Aligned Hybrid)
+- **Paper**: [An Efficient Compression Scheme for Bitmap Indices](https://ieeexplore.ieee.org/document/1339893)
+- **Authors**: Kesheng Wu, Ekow J. Otoo, and Arie Shoshani
+- **Year**: 2004
+- **Implementation**: `pkg/bitmap/wah/wah.go`
+
 ## Theses
 
 ### Estimating Frequencies and Finding Heavy Hitters
