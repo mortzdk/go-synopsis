@@ -8,6 +8,7 @@
 package venkatraman
 
 import (
+	"math/bits"
 	"sort"
 	"unsafe"
 
@@ -23,8 +24,9 @@ type Venkatraman struct {
 }
 
 type probItem struct {
-	id   uint64
-	prob float64
+	id     uint64
+	prob   float64
+	weight uint64
 }
 
 // New creates a new Venkatraman sampler.
@@ -45,8 +47,9 @@ func New(weights []uint64, rng urand.Source) *Venkatraman {
 	items := make([]probItem, n)
 	for i, w := range weights {
 		items[i] = probItem{
-			id:   uint64(i),
-			prob: float64(w) / float64(sum),
+			id:     uint64(i),
+			prob:   float64(w) / float64(sum),
+			weight: w,
 		}
 	}
 
@@ -57,14 +60,17 @@ func New(weights []uint64, rng urand.Source) *Venkatraman {
 
 	perm := make([]uint64, n)
 	probs := make([]uint64, n)
-	cumulative := 0.0
+	var currentSum uint64
 	for i, item := range items {
 		perm[i] = item.id
-		cumulative += item.prob
+		currentSum += item.weight
 		if i == n-1 {
 			probs[i] = ^uint64(0)
 		} else {
-			probs[i] = uint64(cumulative * 18446744073709551616.0)
+			// Exact fixed-point rescale, see naive.go for why this must not
+			// go through a float64 (currentSum/sum)*2^64 computation.
+			hi, lo := bits.Mul64(currentSum, ^uint64(0))
+			probs[i], _ = bits.Div64(hi, lo, sum)
 		}
 	}
 

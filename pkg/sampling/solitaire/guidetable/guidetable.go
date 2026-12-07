@@ -37,11 +37,24 @@ func New(weights []uint64, rng urand.Source) *GuideTable {
 		return nil
 	}
 
+	// cdfF is an approximate (float64) CDF used only to seed the guide
+	// table's starting search index below; small rounding error there just
+	// means the subsequent linear scan in Draw() starts a step or two off,
+	// which it self-corrects. The exact, fixed-point cdf used for the
+	// actual draw-time comparison is built separately below via integer
+	// arithmetic - see naive.go for why it must not be derived from cdfF.
 	cdfF := make([]float64, n)
+	cdf := make([]uint64, n)
 	var currentSum uint64
 	for i, w := range weights {
 		currentSum += w
 		cdfF[i] = float64(currentSum) / float64(sum)
+		if i == n-1 {
+			cdf[i] = ^uint64(0)
+		} else {
+			hi, lo := bits.Mul64(currentSum, ^uint64(0))
+			cdf[i], _ = bits.Div64(hi, lo, sum)
+		}
 	}
 	cdfF[n-1] = 1.0
 
@@ -55,12 +68,6 @@ func New(weights []uint64, rng urand.Source) *GuideTable {
 		}
 		guide[j] = idx
 	}
-
-	cdf := make([]uint64, n)
-	for i := 0; i < n-1; i++ {
-		cdf[i] = uint64(cdfF[i] * 18446744073709551616.0)
-	}
-	cdf[n-1] = ^uint64(0)
 
 	return &GuideTable{
 		n:     n,
