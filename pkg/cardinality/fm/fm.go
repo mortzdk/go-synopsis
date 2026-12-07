@@ -2,7 +2,7 @@
 // fm.go
 //
 // Flajolet-Martin (FM) cardinality estimator with Stochastic Averaging (PCSA).
-// Grounded in: "Probabilistic Counting Algorithms for Data Base Applications" (Flajolet & Martin, 1985)
+// Grounded in: "Probabilistic Counting Algorithms for Data Base Applications" (Flajolet & Martin, JCSS 1985)
 //
 // Distributed under terms of the MIT license.
 //

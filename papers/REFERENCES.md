@@ -124,6 +124,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/cardinality/loglog/loglog.go`
 - **Note**: The source file's previous "Grounded in" comment cited an incorrect title. Implementation matches the paper's basic LogLog algorithm exactly: registers store the max leading-zero-run+1 per bucket, and the estimate is `E = alpha_m * m * 2^avg`, with `alpha_infinity = 0.39701` (the paper's own constant, usable in place of the exact `alpha_m` "without much detectable bias").
 
+### FM Sketch (Flajolet-Martin, PCSA)
+- **Paper**: [Probabilistic Counting Algorithms for Data Base Applications](https://www.gwern.net/doc/cs/algorithm/1985-flajolet.pdf)
+- **Authors**: Philippe Flajolet and G. Nigel Martin
+- **Year**: 1985
+- **Venue**: Journal of Computer and System Sciences, Vol. 31, pp. 182-209
+- **Local Copy**: `papers/flajolet_martin_1985.pdf`
+- **Implementation**: `pkg/cardinality/fm/fm.go`
+- **Note**: This citation was already essentially correct. Implementation is a precise match for the paper's "PCSA" algorithm (Fig. 1): bucket selection from part of the hash, `p(y)` (position of the first 1-bit) sets a bit in that bucket's bitmap, and the estimate reads `R` (position of the first 0-bit) per bucket and computes `E = trunc(m/phi * 2^(S/m))` with the paper's own magic constant `phi = 0.77351`.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
