@@ -37,7 +37,11 @@ func New(epsilon float64) (*LossyCounting, error) {
 	if epsilon <= 0.0 || epsilon >= 1.0 {
 		return nil, errors.New("epsilon must be strictly between 0 and 1")
 	}
-	w := int64(math.Ceil(1.0 / epsilon))
+	invEpsilon := 1.0 / epsilon
+	if invEpsilon >= float64(math.MaxInt64) {
+		return nil, errors.New("epsilon too small: implies a bucket width that overflows int64")
+	}
+	w := int64(math.Ceil(invEpsilon))
 	return &LossyCounting{
 		epsilon: epsilon,
 		w:       w,

@@ -24,6 +24,12 @@ func TestNewValidation(t *testing.T) {
 		{-0.1, true},
 		{1.0, true},
 		{1.5, true},
+		// epsilon small enough that 1/epsilon overflows int64 when the
+		// bucket width is computed, which previously silently produced a
+		// negative garbage width (math.MinInt64) instead of an error,
+		// permanently disabling the sweep/eviction mechanism.
+		{1e-20, true},
+		{5e-300, true},
 	}
 
 	for _, tc := range tests {
