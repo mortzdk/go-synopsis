@@ -19,6 +19,10 @@ import (
 
 // Sparse is an Elias-Fano based select implementation.
 // It is highly space-efficient for sparse bitvectors.
+//
+// Grounded in: Elias, "Efficient Storage and Retrieval by Content and Address of Static
+// Files" (JACM, 1974), and Fano, "On the Number of Bits Required to Implement an
+// Associative Memory" (MIT CSL memo, 1971). Same high/low bit split as pkg/bitvector/rank/ef.
 type Sparse struct {
 	bv          bitvector.Bitvector
 	lowerBits   bitvector.Bitvector

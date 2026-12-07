@@ -16,6 +16,9 @@ import (
 
 // Broadword is a sequential scan implementation of Select that uses
 // BMI2 hardware acceleration for the final bit selection within a word.
+//
+// Grounded in: "Broadword Implementation of Rank/Select Queries" (Vigna, WEA 2008), whose
+// broadword word-select technique this accelerates with the BMI2 PDEP/TZCNT instructions.
 type Broadword struct {
 	bv bitvector.Bitvector
 }

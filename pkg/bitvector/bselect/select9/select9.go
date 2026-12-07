@@ -16,6 +16,9 @@ import (
 )
 
 // Select9 is a space-efficient data structure for answering select queries.
+//
+// Grounded in: "Broadword Implementation of Rank/Select Queries" (Vigna, WEA 2008). The
+// 512-one sampling interval matches the paper's select9 construction.
 // It stores the absolute position of every 512th 1-bit to allow fast scanning.
 type Select9 struct {
 	bv   bitvector.Bitvector

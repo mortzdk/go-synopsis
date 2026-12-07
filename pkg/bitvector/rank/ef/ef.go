@@ -19,6 +19,12 @@ import (
 )
 
 // EF (Elias-Fano) is a succinct data structure for representing monotone sequences.
+//
+// Grounded in: Elias, "Efficient Storage and Retrieval by Content and Address of Static
+// Files" (JACM, 1974), and Fano, "On the Number of Bits Required to Implement an
+// Associative Memory" (MIT CSL memo, 1971). The split of each position into high bits
+// stored in unary (upper) and L = floor(log2(n/m)) low bits stored packed (lower) matches
+// the Elias-Fano encoding both papers independently describe.
 type EF struct {
 	upper           bitvector.Bitvector
 	lower           bitvector.Bitvector

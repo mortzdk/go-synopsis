@@ -6,6 +6,10 @@
 //
 
 // Package rank9 provides an implementation of Vigna's Rank9 data structure.
+//
+// Grounded in: "Broadword Implementation of Rank/Select Queries" (Vigna, WEA 2008). The
+// 8-word (512-bit) basic block with 7 interleaved 9-bit relative counts packed into one
+// 64-bit word matches the paper's rank9 construction exactly.
 package rank9
 
 import (

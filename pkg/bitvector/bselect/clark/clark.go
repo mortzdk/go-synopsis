@@ -25,7 +25,11 @@ const (
 	MaxSpan = 65536 // 2^16
 )
 
-// Clark is a constant-time select implementation as described by David Clark (1998).
+// Clark is a constant-time select implementation as described by David Clark (1996).
+//
+// Grounded in: "Compact Pat Trees" (Clark, PhD thesis, University of Waterloo, 1996),
+// Theorem 2.2. The every-1024th-one sampling, and the sparse/dense sub-block split at
+// MaxSpan, match the thesis's constant-time select directory.
 type Clark struct {
 	bv        bitvector.Bitvector
 	l1        []uint64 // sampled absolute positions

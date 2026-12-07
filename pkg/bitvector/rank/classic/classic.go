@@ -18,6 +18,9 @@ import (
 
 // Classic is a constant-time rank implementation as described by Jacobson (1988).
 // It uses two-level directories and a lookup table for all permutations of small blocks.
+//
+// Grounded in: "Succinct Static Data Structures" (Jacobson, PhD thesis, CMU, 1988). The
+// b = log(N)/2, s = b*log(N) two-level directory sizing matches the thesis's construction.
 type Classic struct {
 	bv bitvector.Bitvector
 	rs []uint64 // Superblock directory

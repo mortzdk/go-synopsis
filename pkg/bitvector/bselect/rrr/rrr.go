@@ -34,6 +34,11 @@ func init() {
 }
 
 // RRR is a succinct dictionary implementation using Raman, Raman, and Rao (2002).
+//
+// Grounded in: "Succinct Indexable Dictionaries with Applications to Encoding k-ary Trees,
+// Prefix Sums and Multisets" (Raman, Raman & Rao, SODA 2002). Each block is stored as a
+// (class, offset) pair via the standard combinatorial number system, matching the paper's
+// construction.
 type RRR struct {
 	bv      bitvector.Bitvector
 	classes []uint8  // popcount of each block

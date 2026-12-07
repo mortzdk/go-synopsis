@@ -22,6 +22,13 @@ const (
 )
 
 // Interleaved is a rank implementation that interleaves absolute and relative counts.
+//
+// Grounded in: "Practical Implementation of Rank and Select Queries" (González, Grabowski,
+// Mäkinen & Navarro, 2005), which recommends word-aligned relative counts over exactly
+// log(n)-bit ones because the latter can cross word boundaries and force extra memory
+// reads. This structure packs the four 256-bit block counts of a 1024-bit superblock as
+// word-aligned 16-bit fields in a single 64-bit word, a direct instance of that
+// recommendation, applied at a four-block granularity rather than per block.
 type Interleaved struct {
 	bv   bitvector.Bitvector
 	data []uint64 // Interleaved Rs (absolute) and 4xRb (relative)

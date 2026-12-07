@@ -270,8 +270,53 @@ This folder contains the original research papers for the algorithms implemented
 - **Authors**: Rodrigo González, Szymon Grabowski, Veli Mäkinen, and Gonzalo Navarro
 - **Year**: 2005
 - **Local Copy**: `papers/practical_implementation_of_rank_and_select_queries.pdf`
-- **Implementation**: `pkg/bitvector/rank/popcount/popcount.go`
-- **Note**: Describes the two-level (superblock/block) directory structure this rank implementation is built on.
+- **Implementation**: `pkg/bitvector/rank/popcount/popcount.go`, `pkg/bitvector/rank/interleaved/interleaved.go`
+- **Note**: Describes the two-level (superblock/block) directory structure `popcount.go` is built on, and recommends word-aligned relative counts over exactly `log(n)`-bit ones since the latter can cross word boundaries. `interleaved.go` packs four 256-bit block counts of a 1024-bit superblock as word-aligned 16-bit fields in one 64-bit word, a direct instance of that recommendation.
+
+### Succinct Static Data Structures
+- **Paper**: [Succinct Static Data Structures](https://gwern.net/doc/cs/algorithm/information/compression/1988-jacobson.pdf) (PhD thesis)
+- **Authors**: Guy Joseph Jacobson
+- **Institution**: Carnegie Mellon University
+- **Year**: 1988
+- **Local Copy**: `papers/jacobson_1988.pdf`
+- **Implementation**: `pkg/bitvector/rank/classic/classic.go`
+- **Note**: The classic two-level directory with `b = log(N)/2`, `s = b*log(N)`, and a full lookup table of all `2^b` block permutations matches this thesis's foundational rank construction, the starting point of the field.
+
+### Broadword Implementation of Rank/Select Queries
+- **Paper**: [Broadword Implementation of Rank/Select Queries](https://vigna.di.unimi.it/ftp/papers/Broadword.pdf)
+- **Authors**: Sebastiano Vigna
+- **Year**: 2008 (WEA); author-revised 2023
+- **Local Copy**: `papers/vigna_broadword_2008.pdf`
+- **Implementation**: `pkg/bitvector/rank/rank9/rank9.go`, `pkg/bitvector/bselect/select9/select9.go`, `pkg/bitvector/bselect/broadword/broadword.go`
+- **Note**: `rank9.go`'s 8-word (512-bit) basic block with 7 interleaved 9-bit relative counts packed into one 64-bit word (`count[pos+1] |= (c-count[pos]) << (63-9*j)`) matches the paper's rank9 construction exactly. `select9.go`'s 512-one sampling interval matches the paper's select9. `broadword.go`'s BMI2-accelerated in-word selection matches the paper's broadword word-select technique.
+
+### Succinct Indexable Dictionaries with Applications to Encoding k-ary Trees, Prefix Sums and Multisets
+- **Paper**: [Succinct Indexable Dictionaries with Applications to Encoding k-ary Trees, Prefix Sums and Multisets](https://arxiv.org/abs/0705.0552)
+- **Authors**: Rajeev Raman, Venkatesh Raman, and S. Srinivasa Rao
+- **Year**: 2002 (SODA); extended arXiv version
+- **Local Copy**: `papers/raman_raman_rao_2002.pdf`
+- **Implementation**: `pkg/bitvector/rank/rrr/rrr.go`, `pkg/bitvector/bselect/rrr/rrr.go`
+- **Note**: The RRR (Raman-Raman-Rao) construction: each block is stored as a `(class, offset)` pair, where `class` is the block's popcount and `offset` is its combinatorial rank among all blocks of that class, via the standard combinatorial number system (`computeOffset`/`decodeOffset` using a binomial-coefficient table). `BlockSize = 15` is the standard practical choice (keeps offsets within 16 bits).
+
+### Space-Efficient, High-Performance Rank & Select Structures on Uncompressed Bit Sequences
+- **Paper**: [Space-Efficient, High-Performance Rank & Select Structures on Uncompressed Bit Sequences](https://www.cs.cmu.edu/~dga/papers/zhou-sea2013.pdf)
+- **Authors**: Dong Zhou, David G. Andersen, and Michael Kaminsky
+- **Year**: 2013
+- **Venue**: SEA 2013 (12th International Symposium on Experimental Algorithms)
+- **Local Copy**: `papers/zhou_andersen_kaminsky_2013.pdf`
+- **Implementation**: `pkg/bitvector/rank/poppy/poppy.go`
+- **Note**: The prior implementation did not actually implement Poppy: it stored one full 64-bit absolute counter per 512-bit basic block, which is exactly the paper's own rejected "strawman design" (12.5% space overhead) - the `L0Step`/`L1Step` constants implying the real multi-level structure were declared but never used. Reimplemented per the paper's actual design (its "Optimization II", Fig. 4): an L0 array of 64-bit absolute counts per `2^32`-bit upper block, and an interleaved `l1l2` array with one 64-bit word per 2048-bit lower block, packing a 32-bit L1 count (cumulative within the upper block) with three 10-bit L2 counts (raw popcount of the lower block's first three 512-bit basic blocks) - the same interleaving technique as Vigna's rank9, which this paper explicitly credits. Measured space overhead at n=1,000,000 bits: 3.19%, matching the paper's claimed ~3.1-3.2% (vs. the prior code's ~12.5%).
+
+### David Clark's Select Structure
+- **Reference**: Clark, D., *Compact Pat Trees*, PhD thesis, University of Waterloo, 1996 (Theorem 2.2: constant-time select via a multi-level auxiliary directory)
+- **Local Copy**: `papers/clark_1996.pdf`
+- **Implementation**: `pkg/bitvector/bselect/clark/clark.go`
+- **Note**: Samples every 1024th one-bit position (`L1Step`); within a sampled range, stores either explicit absolute positions ("sparse", when the span exceeds `MaxSpan`) or relative offsets every 64 positions ("dense"). Matches the thesis's Theorem 2.2 constant-time select construction. The source file's inline comment said "(1998)"; corrected to 1996, the thesis's own title-page year (UWSpace's catalog record lists 1997 as the deposit year).
+
+### Efficient Storage and Retrieval by Content and Address of Static Files / On the Number of Bits Required to Implement an Associative Memory
+- **Papers**: "Efficient Storage and Retrieval by Content and Address of Static Files" (Elias, JACM 21(2), 1974); "On the Number of Bits Required to Implement an Associative Memory" (Fano, MIT Computer Structures Group Memo 61, 1971)
+- **Implementation**: `pkg/bitvector/rank/ef/ef.go`, `pkg/bitvector/bselect/sparse/sparse.go`
+- **Note**: No freely-accessible copy of either found (JACM-paywalled / unpublished MIT memo; no local PDF). The standard Elias-Fano split (`L = floor(log2(n/m))`, high bits unary-coded, low `L` bits packed) matches both files' constructions exactly.
 
 ## Sampling Algorithms
 
