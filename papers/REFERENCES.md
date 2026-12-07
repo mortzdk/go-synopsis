@@ -222,12 +222,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Authors**: J. Lawrence Carter and Mark N. Wegman
 - **Year**: 1979
 - **Implementation**: `pkg/uhash/carterwegman/carter_wegman.go`
+- **Note**: No freely-accessible copy found (ACM-paywalled; no local PDF). Four variants are implemented, two universality classes each over a prime-field (`New1Uni`/`New2Uni`, modulus `p=2^63-25`) and a Mersenne-prime power-of-two-bins fast path (`New1UniP2`/`New2UniP2`, modulus `2^61-1`): the `1Uni` pair is the classic affine `h(x)=(ax+b) mod p`, the `2Uni` pair is the simpler multiplicative-only `h(x)=ax mod p` (no `b`). Verified by exhaustive brute force over small prime fields (`p` in `{13,17,23,31}`, `m` in `{2,3,4,5}`) that the multiplicative-only family's true worst-case collision probability, while not always tight, never exceeds the claimed `Universal()=2.0` (`c<=2/m`); the affine family's `c=1.0` claim is the standard, well-established Carter-Wegman strict-2-universality result for `h(x)=(ax+b) mod p`.
 
 ### Multiply-Shift Hashing
-- **Paper**: [A Reliable Randomized Algorithm for the Closest-Pair Problem](https://math.mit.edu/~goemans/18434S06/dietzfelbinger.pdf)
+- **Paper**: [A Reliable Randomized Algorithm for the Closest-Pair Problem](https://cglab.ca/~morin/teaching/484/notes/universal.pdf)
 - **Authors**: Martin Dietzfelbinger, Torben Hagerup, Jyrki Katajainen, and Martti Penttonen
-- **Year**: 1997
+- **Year**: 1997 (Journal of Algorithms 25(1), pp. 19-51)
+- **Local Copy**: `papers/dietzfelbinger_hagerup_katajainen_penttonen_1997.pdf`
 - **Implementation**: `pkg/uhash/multiplyshift/multiply_shift.go`
+- **Note**: The previous URL (math.mit.edu mirror) 404s; replaced with a working mirror and added a local copy. The paper's own Lemma 2.4 defines exactly `New2Uni`'s construction: `h_a(x) = (ax mod 2^k) div 2^(k-l)` for a single random odd multiplier `a` (no additive term), proving `Pr[collision] <= 1/2^(l-1) = 2/m` - matching `Universal()=2.0` exactly. The paper does not itself present an affine (`+b`) variant; `New1Uni`'s claimed `Universal()=1.0` for `h_{a,b}(x)=(ax+b mod 2^w)>>(w-l)` (single-width `a,b`, both odd/random, no width-doubling) was independently verified by exhaustive brute force (several `(w,l)` pairs up to `w=7`) to be exactly `1/m` in the worst case, confirming the standard "multiply-add-shift" strengthening is correctly labeled even though it is not the specific construction this cited paper analyzes.
 
 ### Tabulation Hashing
 - **Paper**: [Tabulation-based 5-independent hashing](https://arxiv.org/abs/1011.5200)
