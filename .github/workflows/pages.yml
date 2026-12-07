@@ -1,0 +1,55 @@
+name: Deploy Benchmark Report to Pages
+
+# Publishes the benchmark_report.html already committed to the repo (generated
+# locally via `make report`) as a GitHub Pages site. Does not run benchmarks
+# in CI: this repo's benchmark suite takes many minutes, shared GitHub-hosted
+# runners give noisy/inconsistent performance numbers compared to a fixed
+# local machine, and the PMU hardware-counter instrumentation (pkg/pmu) is
+# unlikely to have the required perf_event access in CI anyway. Regenerate
+# the report locally with `make report`, commit it, and this workflow
+# publishes whatever is committed.
+#
+# Requires, one-time, in repo Settings > Pages: Source = "GitHub Actions".
+# Also requires the repository (or GitHub Pages specifically, on a paid
+# plan) to be public for the published site to be publicly reachable.
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'benchmark_report.html'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Avoid overlapping deployments; let the latest push win.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Pages site
+        run: |
+          mkdir -p _site
+          cp benchmark_report.html _site/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
