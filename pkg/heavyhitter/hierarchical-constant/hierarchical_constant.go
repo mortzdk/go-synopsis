@@ -15,10 +15,20 @@ import (
 // HierarchicalConstant holds the data structures used to facilitate the
 // Hierarchical Heavy Hitter algorithm with a constant-sized sketch per level.
 //
-// Grounded in: Jonas Nicolai Hovmand & Morten Houmøller Nygaard's thesis
-// (Aarhus University, 2016) for the constant-width-per-level construction
-// (see Theses section of papers/REFERENCES.md); QueryHierarchical's
-// top-down discounting search otherwise follows the same Section 4.1
+// Grounded in: "Heavy Hitters via Cluster-Preserving Clustering" (Larsen,
+// Nelson, Nguyễn & Thorup, FOCS 2016), Appendix B (the "b-tree"/Hierarchical
+// CountSketch analysis), as identified by Jonas Nicolai Hovmand & Morten
+// Houmøller Nygaard's thesis (Aarhus University, 2016), §4.6 "Hierarchical
+// Constant-Min Structure" (Theorem 5), which attributes this data structure
+// directly to that paper. Internal (non-leaf) levels use a *constant*
+// failure probability per level (deltaLevel = 0.5/branching, generalizing
+// the paper's k=2 case of delta=1/4 - see AGENTS.md's "HHH-Constant Bound
+// Rules"), trading worst-case per-query guarantees for expected-case query
+// time; a separately, more precisely error-scaled sketch at the leaf level
+// (the `sketch` field) performs final verification to discard the
+// false-positive paths the constant-probability internal levels let
+// through. QueryHierarchical's top-down discounting search otherwise
+// follows the same Section 4.1 Cormode-Korn-Muthukrishnan-Srivastava
 // "Search Algorithm" as `pkg/heavyhitter/hierarchical` - see that
 // package's doc comment for the full grounding and generalization notes,
 // which apply here identically.
