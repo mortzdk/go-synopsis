@@ -8,10 +8,13 @@
 package sparse
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math/bits"
 	"sort"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
+	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
@@ -191,13 +194,27 @@ func (sb *SparseBitmap) recomputeCardinality() {
 
 // ForEach calls f for each set bit in the bitmap.
 func (sb *SparseBitmap) ForEach(f func(uint64)) {
-	for k, v := range sb.segments {
+	keys := make([]uint64, 0, len(sb.segments))
+	for k := range sb.segments {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+
+	for _, k := range keys {
+		v := sb.segments[k]
 		base := k * SegmentSize
-		for offset := uint64(0); offset < SegmentSize; offset++ {
-			val, err := v.Uint8(offset, 1)
-			if err == nil && val == 1 {
-				f(base + offset)
+		offset := uint64(0)
+		for offset < SegmentSize {
+			zeros, err := v.LeadingZerosInRange(offset, SegmentSize-offset)
+			if err != nil {
+				break
 			}
+			idx := offset + zeros
+			if idx >= SegmentSize {
+				break
+			}
+			f(base + idx)
+			offset = idx + 1
 		}
 	}
 }
@@ -233,29 +250,37 @@ func (sb *SparseBitmap) Select(k uint64) (uint64, error) {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 
+	isBE := bitvector.NativeEndian == binary.BigEndian
 	var accumulated uint64
 	for _, key := range keys {
 		bv := sb.segments[key]
 		ones, _ := bv.OnesInRange(0, SegmentSize)
 		if accumulated+ones >= k {
 			targetK := k - accumulated
-			// Binary search within this segment
-			low, high := uint64(0), uint64(SegmentSize-1)
-			resOffset := uint64(0)
-			for low <= high {
-				mid := low + (high-low)/2
-				midOnes, _ := bv.OnesInRange(0, mid+1)
-				if midOnes >= targetK {
-					resOffset = mid
-					if mid == 0 {
-						break
+			data := bv.Data()
+			segAccumulated := uint64(0)
+			for i, w := range data {
+				wOnes := uint64(bits.OnesCount64(w))
+				if segAccumulated+wOnes >= targetK {
+					remK := targetK - segAccumulated
+					temp := w
+					var offset uint64
+					if !isBE {
+						for j := uint64(0); j < remK-1; j++ {
+							temp &= temp - 1
+						}
+						offset = uint64(bits.TrailingZeros64(temp))
+					} else {
+						for j := uint64(0); j < remK-1; j++ {
+							lz := bits.LeadingZeros64(temp)
+							temp &= ^(uint64(1) << (63 - lz))
+						}
+						offset = uint64(bits.LeadingZeros64(temp))
 					}
-					high = mid - 1
-				} else {
-					low = mid + 1
+					return key*SegmentSize + uint64(i)*64 + offset, nil
 				}
+				segAccumulated += wOnes
 			}
-			return key*SegmentSize + resOffset, nil
 		}
 		accumulated += ones
 	}

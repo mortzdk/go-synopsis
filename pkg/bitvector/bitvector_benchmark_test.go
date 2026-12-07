@@ -13,6 +13,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bytevector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
 func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
@@ -22,6 +23,8 @@ func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvec
 		_, _ = bv.SetUint64(i, 64, 0xAAAAAAAAAAAAAAAA)
 	}
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.OnesInRange(0, size)
 	}
@@ -31,6 +34,8 @@ func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvec
 func runBenchmarkUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
 	bv := factory(size)
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.Uint64(0, 64)
 	}
@@ -40,6 +45,8 @@ func runBenchmarkUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, 
 func runBenchmarkSetUint64(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
 	bv := factory(size)
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.SetUint64(0, 64, 0xDEADBEEFCAFEBABE)
 	}
@@ -51,6 +58,8 @@ func runBenchmarkLeadingZeros(b *testing.B, factory func(uint64) bitvector.Bitve
 	// Set a bit at the end
 	_, _ = bv.SetUint8(size-1, 1, 1)
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.LeadingZerosInRange(0, size)
 	}
@@ -64,6 +73,8 @@ func runBenchmarkSetRange(b *testing.B, factory func(uint64) bitvector.Bitvector
 		data[i] = 0xAA
 	}
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_, _ = bv.SetRange(0, size, data)
 	}

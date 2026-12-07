@@ -22,6 +22,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/rrr"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/interleaved"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
 func newBitmap(name string) bitmap.Bitmap {
@@ -48,6 +49,8 @@ func BenchmarkAdd(b *testing.B) {
 		b.Run(fmt.Sprintf("%s/Sequential", impl), func(b *testing.B) {
 			bm := newBitmap(impl)
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				bm.Add(uint64(i))
 			}
@@ -66,6 +69,8 @@ func BenchmarkAdd(b *testing.B) {
 			}
 
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				// Use modulo to loop over pre-generated keys
 				bm.Add(keys[i%len(keys)])
@@ -89,6 +94,8 @@ func BenchmarkContains(b *testing.B) {
 
 		b.Run(impl, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				// Query both present and absent elements
 				bm.Contains(uint64(i) % (size * 2))
@@ -116,6 +123,8 @@ func BenchmarkUnion(b *testing.B) {
 
 		b.Run(impl, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				_ = bm1.Union(bm2)
 			}
@@ -142,6 +151,8 @@ func BenchmarkIntersection(b *testing.B) {
 
 		b.Run(impl, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				_ = bm1.Intersection(bm2)
 			}
@@ -168,6 +179,8 @@ func BenchmarkRank(b *testing.B) {
 
 		b.Run(impl, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				_ = rs.Rank(uint64(i) % (size * 2))
 			}
@@ -179,6 +192,8 @@ func BenchmarkRank(b *testing.B) {
 			r9 := rank9.New(bv)
 			b.Run(fmt.Sprintf("%s/BV_Rank9", impl), func(b *testing.B) {
 				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
 					_ = r9.Rank(uint64(i) % (size * 2))
 				}
@@ -187,6 +202,8 @@ func BenchmarkRank(b *testing.B) {
 			il := interleaved.New(bv)
 			b.Run(fmt.Sprintf("%s/BV_Interleaved", impl), func(b *testing.B) {
 				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
 					_ = il.Rank(uint64(i) % (size * 2))
 				}
@@ -216,6 +233,8 @@ func BenchmarkSelect(b *testing.B) {
 
 		b.Run(impl, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				k := uint64(i)%card + 1
 				_, _ = rs.Select(k)
@@ -228,6 +247,8 @@ func BenchmarkSelect(b *testing.B) {
 			cl := clark.New(bv)
 			b.Run(fmt.Sprintf("%s/BV_Clark", impl), func(b *testing.B) {
 				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
 					k := uint64(i)%card + 1
 					_ = cl.Select(k)
@@ -237,6 +258,8 @@ func BenchmarkSelect(b *testing.B) {
 			rr := rrr.New(bv)
 			b.Run(fmt.Sprintf("%s/BV_RRR", impl), func(b *testing.B) {
 				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
 					k := uint64(i)%card + 1
 					_ = rr.Select(k)
@@ -293,6 +316,33 @@ func TestPrintSpaceUsage(t *testing.T) {
 			dist.fill(bm)
 			fmt.Printf("%-15s | %-12d | %-12d\n", impl, bm.Cardinality(), bm.Space())
 		}
-		fmt.Println("=======================================================")
 	}
 }
+
+// BenchmarkForEach benchmarks the ForEach operation.
+func BenchmarkForEach(b *testing.B) {
+	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	size := uint64(50000)
+
+	for _, impl := range implementations {
+		bm := newBitmap(impl)
+		for i := uint64(0); i < size; i++ {
+			if i%2 == 0 {
+				bm.Add(i)
+			}
+		}
+
+		b.Run(impl, func(b *testing.B) {
+			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
+			for i := 0; i < b.N; i++ {
+				var count uint64
+				bm.ForEach(func(x uint64) {
+					count++
+				})
+			}
+		})
+	}
+}
+

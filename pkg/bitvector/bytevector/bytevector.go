@@ -163,11 +163,18 @@ func (b *Bytevector) Uint64(offset, length uint64) (uint64, error) {
 	var lo, hi uint64
 	numBytes := endByte - startByte + 1
 
-	for i := uint64(0); i < numBytes; i++ {
-		if i < 8 {
-			lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
-		} else {
-			hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+	if startByte+8 <= uint64(len(b.data)) {
+		lo = binary.LittleEndian.Uint64(b.data[startByte : startByte+8])
+		if numBytes > 8 {
+			hi = uint64(b.data[startByte+8])
+		}
+	} else {
+		for i := uint64(0); i < numBytes; i++ {
+			if i < 8 {
+				lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
+			} else {
+				hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+			}
 		}
 	}
 
@@ -215,11 +222,18 @@ func (b *Bytevector) SetUint64(offset, length uint64, val uint64) (bitvector.Bit
 	var lo, hi uint64
 	numBytes := endByte - startByte + 1
 
-	for i := uint64(0); i < numBytes; i++ {
-		if i < 8 {
-			lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
-		} else {
-			hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+	if startByte+8 <= uint64(len(b.data)) {
+		lo = binary.LittleEndian.Uint64(b.data[startByte : startByte+8])
+		if numBytes > 8 {
+			hi = uint64(b.data[startByte+8])
+		}
+	} else {
+		for i := uint64(0); i < numBytes; i++ {
+			if i < 8 {
+				lo |= uint64(b.data[startByte+i]) << (i * ByteSize)
+			} else {
+				hi |= uint64(b.data[startByte+i]) << ((i - 8) * ByteSize)
+			}
 		}
 	}
 
@@ -238,11 +252,18 @@ func (b *Bytevector) SetUint64(offset, length uint64, val uint64) (bitvector.Bit
 	}
 
 	// Write back
-	for i := uint64(0); i < numBytes; i++ {
-		if i < 8 {
-			b.data[startByte+i] = uint8(lo >> (i * ByteSize))
-		} else {
-			b.data[startByte+i] = uint8(hi >> ((i - 8) * ByteSize))
+	if startByte+8 <= uint64(len(b.data)) {
+		binary.LittleEndian.PutUint64(b.data[startByte:startByte+8], lo)
+		if numBytes > 8 {
+			b.data[startByte+8] = uint8(hi)
+		}
+	} else {
+		for i := uint64(0); i < numBytes; i++ {
+			if i < 8 {
+				b.data[startByte+i] = uint8(lo >> (i * ByteSize))
+			} else {
+				b.data[startByte+i] = uint8(hi >> ((i - 8) * ByteSize))
+			}
 		}
 	}
 
@@ -297,8 +318,9 @@ func (b *Bytevector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	endBit := end % ByteSize
 
 	// Fast path: bulk count whole bytes
-	for i := startByte; i < endByte; i++ {
-		count += uint64(bits.OnesCount8(b.data[i]))
+	middleSlice := b.data[startByte:endByte]
+	for _, val := range middleSlice {
+		count += uint64(bits.OnesCount8(val))
 	}
 
 	if endBit != 7 || startByte > endByte {
@@ -325,13 +347,35 @@ func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 		return 0, nil
 	}
 
+	startIndex := offset / ByteSize
+	startBit := offset % ByteSize
+
 	var leading uint64
-	for i := uint64(0); i < width; i++ {
-		bit, _ := b.Uint8(offset+i, 1)
-		if bit == 1 {
+	remainingWidth := width
+	slice := b.data[startIndex:]
+
+	for i := 0; i < len(slice) && remainingWidth > 0; i++ {
+		val := slice[i]
+		currentWidth := ByteSize - startBit
+		if currentWidth > remainingWidth {
+			currentWidth = remainingWidth
+		}
+
+		shifted := val >> startBit
+		mask := uint8((1 << currentWidth) - 1)
+
+		zeros := uint64(bits.TrailingZeros8(shifted & mask))
+		if zeros > currentWidth {
+			zeros = currentWidth
+		}
+
+		leading += zeros
+		if zeros < currentWidth {
 			return leading, nil
 		}
-		leading++
+
+		remainingWidth -= currentWidth
+		startBit = 0
 	}
 	return leading, nil
 }
@@ -345,14 +389,39 @@ func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 		return 0, nil
 	}
 
+	endIndex := (offset + width - 1) / ByteSize
+	endBit := (offset + width - 1) % ByteSize
+
 	var trailing uint64
-	for i := int64(width - 1); i >= 0; i-- {
-		bit, _ := b.Uint8(offset+uint64(i), 1)
-		if bit == 1 {
+	remainingWidth := width
+	slice := b.data[:endIndex+1]
+
+	for i := int64(len(slice)) - 1; i >= 0 && remainingWidth > 0; i-- {
+		val := slice[i]
+
+		currentEndBit := endBit
+		currentWidth := currentEndBit + 1
+		if currentWidth > remainingWidth {
+			currentWidth = remainingWidth
+		}
+
+		shifted := val << (7 - endBit)
+		mask := ^((uint8(1) << (ByteSize - currentWidth)) - 1)
+
+		zeros := uint64(bits.LeadingZeros8(shifted & mask))
+		if zeros > currentWidth {
+			zeros = currentWidth
+		}
+
+		trailing += zeros
+		if zeros < currentWidth {
 			return trailing, nil
 		}
-		trailing++
+
+		remainingWidth -= currentWidth
+		endBit = ByteSize - 1
 	}
+
 	return trailing, nil
 }
 

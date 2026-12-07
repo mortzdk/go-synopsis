@@ -21,6 +21,7 @@ import (
 // It uses interleaved superblocks and blocks to achieve O(1) query time.
 type Rank9 struct {
 	bv    bitvector.Bitvector
+	data  []uint64
 	isBE  bool
 	count []uint64
 }
@@ -55,8 +56,16 @@ func New(bv bitvector.Bitvector) *Rank9 {
 	}
 	count[numCount] = c
 
+	var data []uint64
+	if wv, ok := bv.(*wordvector.Wordvector); ok {
+		data = wv.Data()
+	} else if sv, ok := bv.(*wordvector.Simdvector); ok {
+		data = sv.Data()
+	}
+
 	return &Rank9{
 		bv:    bv,
+		data:  data,
 		isBE:  bitvector.NativeEndian == binary.BigEndian,
 		count: count,
 	}
@@ -87,16 +96,9 @@ func (r *Rank9) Rank(i uint64) uint64 {
 		bitsInWord = 64
 	}
 
-	var data []uint64
-	if wv, ok := r.bv.(*wordvector.Wordvector); ok {
-		data = wv.Data()
-	} else if sv, ok := r.bv.(*wordvector.Simdvector); ok {
-		data = sv.Data()
-	}
-
 	var remainder uint64
-	if data != nil {
-		val := data[wordIdx]
+	if r.data != nil {
+		val := r.data[wordIdx]
 		if r.isBE {
 			val >>= (64 - bitsInWord)
 		} else {

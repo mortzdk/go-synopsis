@@ -20,6 +20,7 @@ import (
 	bselect9 "github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/select9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/bselect/sparse"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
 func BenchmarkSelectImplementations(b *testing.B) {
@@ -50,6 +51,8 @@ func BenchmarkSelectImplementations(b *testing.B) {
 	for _, impl := range implementations {
 		b.Run(impl.name, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				b.StopTimer()
 				target := uint64(i%len(ones)) + 1

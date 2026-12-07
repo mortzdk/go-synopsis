@@ -9,6 +9,7 @@ package wah
 
 import (
 	"fmt"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
@@ -41,17 +42,97 @@ func (w *WAHBitmap) Add(x uint64) bool {
 	if w.Contains(x) {
 		return false
 	}
-	bv := w.Decompress()
-	if x >= bv.Bits() {
-		newBv := bytevector.New(x + 1)
-		copy(newBv.Data(), bv.Data())
-		bv = newBv
+
+	w.cardinality++
+
+	if x >= w.numBits {
+		// Append path
+		currentBlocks := (w.numBits + 30) / 31
+		blockIdx := x / 31
+		bitIdx := x % 31
+
+		if blockIdx >= currentBlocks {
+			gapBlocks := blockIdx - currentBlocks
+			if gapBlocks > 0 {
+				// Try to merge with the last word if it's a 0-fill
+				merged := false
+				if len(w.words) > 0 {
+					lastWord := w.words[len(w.words)-1]
+					if (lastWord & (1 << 31)) != 0 && (lastWord & (1 << 30)) == 0 {
+						lastLen := uint64(lastWord & 0x3FFFFFFF)
+						if lastLen+gapBlocks <= 0x3FFFFFFF {
+							w.words[len(w.words)-1] += uint32(gapBlocks)
+							merged = true
+						}
+					}
+				}
+				if !merged {
+					w.words = append(w.words, (1 << 31)|uint32(gapBlocks))
+				}
+			}
+			w.words = append(w.words, uint32(1<<bitIdx))
+		} else {
+			// This means blockIdx == currentBlocks - 1.
+			// The last block already exists, so we just set the bit in the last word.
+			// Since we know it exists, it must be the last word in w.words.
+			lastIdx := len(w.words) - 1
+			lastWord := w.words[lastIdx]
+			if (lastWord & (1 << 31)) == 0 {
+				// It's a literal word, just set the bit
+				w.words[lastIdx] |= (1 << bitIdx)
+			} else {
+				// It's a fill word (must be a 0-fill, since Contains(x) was false).
+				fillLen := uint64(lastWord & 0x3FFFFFFF)
+				if fillLen > 1 {
+					w.words[lastIdx] = (1 << 31) | uint32(fillLen-1)
+					w.words = append(w.words, uint32(1<<bitIdx))
+				} else {
+					w.words[lastIdx] = uint32(1 << bitIdx)
+				}
+			}
+		}
 		w.numBits = x + 1
+		return true
 	}
 
-	bv.SetUint8(x, 1, 1)
-	w.Compress(bv.Data(), w.numBits)
-	w.cardinality++
+	// Insert path (x < w.numBits)
+	blockIdx := x / 31
+	bitIdx := x % 31
+	var currentBlock uint64
+
+	for i, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word: covers 1 block
+			if currentBlock == blockIdx {
+				w.words[i] |= (1 << bitIdx)
+				return true
+			}
+			currentBlock++
+		} else {
+			// Fill word: covers fillLen blocks
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if blockIdx >= currentBlock && blockIdx < currentBlock+fillLen {
+				// Since Contains(x) was false, this must be a 0-fill.
+				var replacement []uint32
+				beforeLen := blockIdx - currentBlock
+				if beforeLen > 0 {
+					replacement = append(replacement, (1 << 31)|uint32(beforeLen))
+				}
+				replacement = append(replacement, uint32(1<<bitIdx))
+
+				afterLen := currentBlock + fillLen - 1 - blockIdx
+				if afterLen > 0 {
+					replacement = append(replacement, (1 << 31)|uint32(afterLen))
+				}
+
+				// Replace w.words[i] with replacement
+				w.words = append(w.words[:i], append(replacement, w.words[i+1:]...)...)
+				return true
+			}
+			currentBlock += fillLen
+		}
+	}
+
 	return true
 }
 
@@ -60,9 +141,29 @@ func (w *WAHBitmap) Contains(x uint64) bool {
 	if x >= w.numBits {
 		return false
 	}
-	bv := w.Decompress()
-	val, err := bv.Uint8(x, 1)
-	return err == nil && val == 1
+
+	blockIdx := x / 31
+	bitIdx := x % 31
+	var currentBlock uint64
+
+	for _, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word: 31 bits
+			if currentBlock == blockIdx {
+				return ((word >> bitIdx) & 1) != 0
+			}
+			currentBlock++
+		} else {
+			// Fill word
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if blockIdx >= currentBlock && blockIdx < currentBlock+fillLen {
+				fillType := (word & (1 << 30)) != 0
+				return fillType
+			}
+			currentBlock += fillLen
+		}
+	}
+	return false
 }
 
 // Remove deletes the integer x from the bitmap. Returns true if removed, false if not present.
@@ -70,10 +171,47 @@ func (w *WAHBitmap) Remove(x uint64) bool {
 	if !w.Contains(x) {
 		return false
 	}
-	bv := w.Decompress()
-	bv.SetUint8(x, 1, 0)
-	w.Compress(bv.Data(), w.numBits)
+
 	w.cardinality--
+
+	blockIdx := x / 31
+	bitIdx := x % 31
+	var currentBlock uint64
+
+	for i, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word
+			if currentBlock == blockIdx {
+				w.words[i] &= ^(uint32(1) << bitIdx)
+				return true
+			}
+			currentBlock++
+		} else {
+			// Fill word
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if blockIdx >= currentBlock && blockIdx < currentBlock+fillLen {
+				// Since Contains(x) was true, this must be a 1-fill word.
+				var replacement []uint32
+				beforeLen := blockIdx - currentBlock
+				if beforeLen > 0 {
+					replacement = append(replacement, (1 << 31)|(1 << 30)|uint32(beforeLen))
+				}
+				// Literal word with bitIdx cleared
+				replacement = append(replacement, 0x7FFFFFFF &^ (uint32(1) << bitIdx))
+
+				afterLen := currentBlock + fillLen - 1 - blockIdx
+				if afterLen > 0 {
+					replacement = append(replacement, (1 << 31)|(1 << 30)|uint32(afterLen))
+				}
+
+				// Replace w.words[i] with replacement
+				w.words = append(w.words[:i], append(replacement, w.words[i+1:]...)...)
+				return true
+			}
+			currentBlock += fillLen
+		}
+	}
+
 	return true
 }
 
@@ -327,12 +465,39 @@ func (w *WAHBitmap) Decompress() *bytevector.Bytevector {
 
 // ForEach calls f for each set bit in the bitmap.
 func (w *WAHBitmap) ForEach(f func(uint64)) {
-	bv := w.Decompress()
-	bits := bv.Bits()
-	for i := uint64(0); i < bits; i++ {
-		val, err := bv.Uint8(i, 1)
-		if err == nil && val == 1 {
-			f(i)
+	var bitPos uint64
+	for _, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word: 31 bits
+			val := word & 0x7FFFFFFF
+			temp := val
+			for temp > 0 {
+				tz := bits.TrailingZeros32(temp)
+				idx := bitPos + uint64(tz)
+				if idx < w.numBits {
+					f(idx)
+				}
+				temp &= temp - 1
+			}
+			bitPos += 31
+		} else {
+			// Fill word
+			fillType := (word & (1 << 30)) != 0
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if fillType {
+				for i := uint64(0); i < fillLen; i++ {
+					for j := uint64(0); j < 31; j++ {
+						idx := bitPos + j
+						if idx >= w.numBits {
+							return
+						}
+						f(idx)
+					}
+					bitPos += 31
+				}
+			} else {
+				bitPos += fillLen * 31
+			}
 		}
 	}
 }
@@ -342,9 +507,42 @@ func (w *WAHBitmap) Rank(x uint64) uint64 {
 	if x >= w.numBits {
 		return w.cardinality
 	}
-	bv := w.Decompress()
-	ones, _ := bv.OnesInRange(0, x+1)
-	return ones
+
+	targetBlock := x / 31
+	targetBitIdx := x % 31
+	var currentBlock uint64
+	var rank uint64
+
+	for _, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word
+			if currentBlock == targetBlock {
+				val := word & 0x7FFFFFFF
+				mask := (uint32(1) << (targetBitIdx + 1)) - 1
+				rank += uint64(bits.OnesCount32(val & mask))
+				return rank
+			}
+			rank += uint64(bits.OnesCount32(word & 0x7FFFFFFF))
+			currentBlock++
+		} else {
+			// Fill word
+			fillType := (word & (1 << 30)) != 0
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if targetBlock >= currentBlock && targetBlock < currentBlock+fillLen {
+				if fillType {
+					blocksBefore := targetBlock - currentBlock
+					rank += blocksBefore * 31
+					rank += uint64(targetBitIdx) + 1
+				}
+				return rank
+			}
+			if fillType {
+				rank += fillLen * 31
+			}
+			currentBlock += fillLen
+		}
+	}
+	return rank
 }
 
 // Select returns the k-th smallest element (1-based).
@@ -352,23 +550,43 @@ func (w *WAHBitmap) Select(k uint64) (uint64, error) {
 	if k == 0 || k > w.cardinality {
 		return 0, fmt.Errorf("index out of bounds: %d", k)
 	}
-	bv := w.Decompress()
-	low, high := uint64(0), bv.Bits()-1
-	res := uint64(0)
-	for low <= high {
-		mid := low + (high-low)/2
-		ones, _ := bv.OnesInRange(0, mid+1)
-		if ones >= k {
-			res = mid
-			if mid == 0 {
-				break
+
+	var accumulated uint64
+	var currentBlock uint64
+
+	for _, word := range w.words {
+		if (word & (1 << 31)) == 0 {
+			// Literal word
+			ones := uint64(bits.OnesCount32(word & 0x7FFFFFFF))
+			if accumulated+ones >= k {
+				targetK := k - accumulated
+				temp := word & 0x7FFFFFFF
+				for j := uint64(0); j < targetK-1; j++ {
+					temp &= temp - 1
+				}
+				tz := bits.TrailingZeros32(temp)
+				return currentBlock*31 + uint64(tz), nil
 			}
-			high = mid - 1
+			accumulated += ones
+			currentBlock++
 		} else {
-			low = mid + 1
+			// Fill word
+			fillType := (word & (1 << 30)) != 0
+			fillLen := uint64(word & 0x3FFFFFFF)
+			if fillType {
+				ones := fillLen * 31
+				if accumulated+ones >= k {
+					targetK := k - accumulated
+					blockOffset := (targetK - 1) / 31
+					bitOffset := (targetK - 1) % 31
+					return (currentBlock + blockOffset)*31 + bitOffset, nil
+				}
+				accumulated += ones
+			}
+			currentBlock += fillLen
 		}
 	}
-	return res, nil
+	return 0, fmt.Errorf("element not found")
 }
 
 // Space returns the space (memory footprint) of the bitmap in bytes.

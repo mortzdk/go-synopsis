@@ -102,8 +102,9 @@ func (w *Wordvector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	}
 
 	// Middle words
-	for i := startIndex + 1; i < endIndex; i++ {
-		count += uint64(bits.OnesCount64(w.data[i]))
+	middleSlice := w.data[startIndex+1 : endIndex]
+	for _, val := range middleSlice {
+		count += uint64(bits.OnesCount64(val))
 	}
 
 	// Last word
@@ -144,8 +145,9 @@ func (w *Wordvector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 	var leading uint64
 	remainingWidth := width
 
-	for i := startIndex; i < uint64(len(w.data)) && remainingWidth > 0; i++ {
-		val := w.data[i]
+	slice := w.data[startIndex:]
+	for i := 0; i < len(slice) && remainingWidth > 0; i++ {
+		val := slice[i]
 		currentWidth := WordSize - startBit
 		if currentWidth > remainingWidth {
 			currentWidth = remainingWidth
@@ -192,8 +194,9 @@ func (w *Wordvector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 	var trailing uint64
 	remainingWidth := width
 
-	for i := int64(endIndex); i >= 0 && remainingWidth > 0; i-- {
-		val := w.data[i]
+	slice := w.data[:endIndex+1]
+	for i := int64(len(slice)) - 1; i >= 0 && remainingWidth > 0; i-- {
+		val := slice[i]
 
 		currentEndBit := endBit
 		currentWidth := currentEndBit + 1
@@ -575,3 +578,11 @@ func (w *Wordvector) Intersection(other bitvector.Bitvector) (bitvector.Bitvecto
 	}
 	return res, nil
 }
+
+// Reset clears all bits in the vector.
+func (w *Wordvector) Reset() {
+	for i := range w.data {
+		w.data[i] = 0
+	}
+}
+

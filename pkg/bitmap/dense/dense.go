@@ -8,7 +8,9 @@
 package dense
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
@@ -164,11 +166,18 @@ func (db *DenseBitmap) grow(newSize uint64) {
 // ForEach calls f for each set bit in the bitmap.
 func (db *DenseBitmap) ForEach(f func(uint64)) {
 	bits := db.bv.Bits()
-	for i := uint64(0); i < bits; i++ {
-		val, err := db.bv.Uint8(i, 1)
-		if err == nil && val == 1 {
-			f(i)
+	offset := uint64(0)
+	for offset < bits {
+		zeros, err := db.bv.LeadingZerosInRange(offset, bits-offset)
+		if err != nil {
+			break
 		}
+		idx := offset + zeros
+		if idx >= bits {
+			break
+		}
+		f(idx)
+		offset = idx + 1
 	}
 }
 
@@ -186,22 +195,34 @@ func (db *DenseBitmap) Select(k uint64) (uint64, error) {
 	if k == 0 || k > db.cardinality {
 		return 0, fmt.Errorf("index out of bounds: %d", k)
 	}
-	low, high := uint64(0), db.bv.Bits()-1
-	res := uint64(0)
-	for low <= high {
-		mid := low + (high-low)/2
-		ones, _ := db.bv.OnesInRange(0, mid+1)
-		if ones >= k {
-			res = mid
-			if mid == 0 {
-				break
+
+	isBE := bitvector.NativeEndian == binary.BigEndian
+	data := db.bv.Data()
+	accumulated := uint64(0)
+
+	for i, w := range data {
+		ones := uint64(bits.OnesCount64(w))
+		if accumulated+ones >= k {
+			targetK := k - accumulated
+			temp := w
+			if !isBE {
+				for j := uint64(0); j < targetK-1; j++ {
+					temp &= temp - 1
+				}
+				offset := uint64(bits.TrailingZeros64(temp))
+				return uint64(i)*64 + offset, nil
+			} else {
+				for j := uint64(0); j < targetK-1; j++ {
+					lz := bits.LeadingZeros64(temp)
+					temp &= ^(uint64(1) << (63 - lz))
+				}
+				offset := uint64(bits.LeadingZeros64(temp))
+				return uint64(i)*64 + offset, nil
 			}
-			high = mid - 1
-		} else {
-			low = mid + 1
 		}
+		accumulated += ones
 	}
-	return res, nil
+	return 0, fmt.Errorf("element not found")
 }
 
 // Space returns the space (memory footprint) of the bitmap in bytes.

@@ -21,6 +21,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rrr"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
 func BenchmarkRank(b *testing.B) {
@@ -48,6 +49,8 @@ func BenchmarkRank(b *testing.B) {
 	for _, impl := range implementations {
 		b.Run(impl.name, func(b *testing.B) {
 			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				b.StopTimer()
 				// Random query
