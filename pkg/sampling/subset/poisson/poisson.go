@@ -67,8 +67,12 @@ func (p *Poisson) Draw() []uint64 {
 	if sVal <= 0 {
 		return []uint64{}
 	}
-	if sVal >= p.n {
-		// Fallback to standard linear Bernoulli trials if count is too large
+	if p.w == nil || sVal >= p.n {
+		// Fallback to standard linear Bernoulli trials if count is too large,
+		// or if every weight underflowed to 0 when scaled to uint64 for the
+		// alias method (walkers.New returns nil in that case) - this path
+		// uses the original float64 weights directly, so it has no such
+		// precision loss and handles arbitrarily small positive weights.
 		expectedSize := int(p.lambda + 0.5)
 		if expectedSize > p.n {
 			expectedSize = p.n
