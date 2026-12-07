@@ -3,7 +3,10 @@
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Tabulation Hashing implementation.
-// Reference: "Tabulation Hashing with 64-bit Keys and 32-bit Hashes" by Mikkel Thorup.
+// Reference: "The Power of Simple Tabulation Hashing" by Mihai Pătrașcu and
+// Mikkel Thorup (2011): a key viewed as c=8 bytes is hashed to
+// T1[x1] xor ... xor T8[x8] across 8 random tables, one per byte, giving
+// 3-independence (proven only, not 4-independence).
 //
 // Distributed under terms of the MIT license.
 //

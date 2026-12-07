@@ -233,11 +233,12 @@ This folder contains the original research papers for the algorithms implemented
 - **Note**: The previous URL (math.mit.edu mirror) 404s; replaced with a working mirror and added a local copy. The paper's own Lemma 2.4 defines exactly `New2Uni`'s construction: `h_a(x) = (ax mod 2^k) div 2^(k-l)` for a single random odd multiplier `a` (no additive term), proving `Pr[collision] <= 1/2^(l-1) = 2/m` - matching `Universal()=2.0` exactly. The paper does not itself present an affine (`+b`) variant; `New1Uni`'s claimed `Universal()=1.0` for `h_{a,b}(x)=(ax+b mod 2^w)>>(w-l)` (single-width `a,b`, both odd/random, no width-doubling) was independently verified by exhaustive brute force (several `(w,l)` pairs up to `w=7`) to be exactly `1/m` in the worst case, confirming the standard "multiply-add-shift" strengthening is correctly labeled even though it is not the specific construction this cited paper analyzes.
 
 ### Tabulation Hashing
-- **Paper**: [Tabulation-based 5-independent hashing](https://arxiv.org/abs/1011.5200)
+- **Paper**: [The Power of Simple Tabulation Hashing](https://arxiv.org/abs/1011.5200)
 - **Authors**: Mihai Pătrașcu and Mikkel Thorup
 - **Year**: 2011
+- **Local Copy**: `papers/patrascu_thorup_2011_simple_tabulation.pdf`
 - **Implementation**: `pkg/uhash/tabulation/tabulation.go`
-- **Note**: Provides 3-independence and is very fast when tables fit in L1 cache.
+- **Note**: Corrected the title (previously mistitled "Tabulation-based 5-independent hashing" for this same, correct arxiv URL/authors/year - the real paper, confirmed by its own abstract page, describes "simple" tabulation, not a separate 5-independent construction). The code's own file-header comment separately cited an unverifiable third title, "Tabulation Hashing with 64-bit Keys and 32-bit Hashes" (Thorup) - no such paper was found; corrected to cite this paper instead, which is confirmed to match exactly: the paper's own construction, "keys viewed as c characters, c tables T1..Tc mapping characters to random hash codes, a key hashed to T1[x1] xor ... xor Tc[xc]", matches `Hash`'s 8 tables of 256 `uint64` entries (one per byte of a 64-bit key), XOR-combined. The paper states explicitly, citing Wegman & Carter 1981, that "simple tabulation is only 3-independent" - matching this entry's existing note.
 
 ### CLHASH
 - **Paper**: [Speeding up universal hashing using carry-less multiplication](https://arxiv.org/abs/1503.03465)
