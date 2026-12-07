@@ -318,6 +318,6 @@ This file records technical insights, pitfalls, and patterns discovered during d
 
 ### 67. Fixed-Point CDF Scaling for Solitaire Samplers
 - **Insight**: Solitaire samplers (`naive`, `venkatraman`) store a cumulative distribution function (CDF) to select an index proportional to its weight during `Draw()`.
-- **Problem**: Comparing a freshly-drawn `rng.Float64()` against a `[]float64` CDF on every `Draw()` call keeps the comparison in floating point, which is slower than an integer compare and inconsistent with this project's "Fixed-Point Sampling" convention (see `GEMINI.md`).
+- **Problem**: Comparing a freshly-drawn `rng.Float64()` against a `[]float64` CDF on every `Draw()` call keeps the comparison in floating point, which is slower than an integer compare and inconsistent with this project's "Fixed-Point Sampling" convention (see `AGENTS.md`).
 - **Lesson**: Precompute the CDF once at construction as `[]uint64` scaled by `2^64`, forcing the last entry to `^uint64(0)` to guarantee termination, then compare with a single `rng.Uint64() <= probs[i]` in `Draw()`. **Caveat**: non-final entries are computed as `uint64(cumulative * 2^64)`; if float rounding ever drives an intermediate cumulative sum to exactly `1.0`, the cast becomes an out-of-range float64→uint64 conversion (implementation-defined, not guaranteed to saturate in Go). Clamp or special-case intermediate entries that reach `1.0` if this is ever observed in practice.
 
