@@ -362,6 +362,7 @@ func (w *WAHBitmap) Reset() {
 func (w *WAHBitmap) Compress(data []byte, numBits uint64) {
 	w.words = w.words[:0]
 	w.numBits = numBits
+	w.cardinality = 0
 	if numBits == 0 {
 		return
 	}
@@ -401,6 +402,8 @@ func (w *WAHBitmap) Compress(data []byte, numBits uint64) {
 				}
 			}
 		}
+
+		w.cardinality += uint64(bits.OnesCount32(blockVal))
 
 		// Categorize the block
 		if blockVal == 0 {

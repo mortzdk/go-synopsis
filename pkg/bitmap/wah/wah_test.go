@@ -140,3 +140,31 @@ func TestWAHBitmap_AddHugeGapNoCorruption(t *testing.T) {
 		}
 	}
 }
+
+// TestWAHBitmap_CompressUpdatesCardinality reproduces a stale-cardinality
+// bug: Compress() set w.words and w.numBits but never touched
+// w.cardinality, so a direct call to the public Compress() method (as
+// opposed to going through Union/Intersection, which separately recompute
+// and overwrite it) left Cardinality()/Select() out of sync with the
+// compressed data.
+func TestWAHBitmap_CompressUpdatesCardinality(t *testing.T) {
+	b := wah.New()
+	data := []byte{0b00010101} // bits 0, 2, 4 set -> 3 ones
+	b.Compress(data, 8)
+
+	if b.Cardinality() != 3 {
+		t.Errorf("Cardinality() = %d, want 3", b.Cardinality())
+	}
+	if !b.Contains(0) || !b.Contains(2) || !b.Contains(4) {
+		t.Error("Contains mismatch after Compress")
+	}
+	if _, err := b.Select(3); err != nil {
+		t.Errorf("Select(3) failed: %v", err)
+	}
+
+	// Recompressing a reused bitmap must not carry over the old count.
+	b.Compress([]byte{0b00000001}, 8)
+	if b.Cardinality() != 1 {
+		t.Errorf("Cardinality() = %d, want 1 after recompressing with fewer bits", b.Cardinality())
+	}
+}
