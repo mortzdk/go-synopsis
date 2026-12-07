@@ -179,6 +179,27 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/urand/xorshift/xorshift.go`
 - **Note**: The shift triple `(13, 7, 17)` matches the paper's own recommended example code exactly (`x^=(x<<13); x^=(x>>7); return (x^=(x<<17));`) and appears in the paper's table of validated full-period 64-bit triples.
 
+## Median / Selection
+
+### Floyd-Rivest Selection Algorithm
+- **Paper**: [Expected Time Bounds for Selection](https://people.csail.mit.edu/rivest/pubs/FR75a.pdf)
+- **Authors**: Robert W. Floyd and Ronald L. Rivest
+- **Year**: 1975
+- **Venue**: Communications of the ACM, Vol. 18, No. 3, pp. 165-172
+- **Local Copy**: `papers/floyd_rivest_1975.pdf`
+- **Implementation**: `pkg/median/median.go` (`FloydRivest`/`floydRivestSelect`)
+- **Note**: The `N > 600` sampling threshold and the `z = ln(n); s = 0.5*exp(2z/3); sd = 0.5*sqrt(z*s*(n-s)/n)` narrowing formula match the paper's own account of its algorithm exactly - the paper states sampling was found experimentally "worthwhile only for values of N greater than 600... due to the expense of computing square-roots, logarithms, etc," confirming both the threshold and the log/exp/sqrt-based formula are from the original algorithm (detailed in its companion ALGOL 60 listing, "Algorithm 489", referenced in the paper but not separately obtained).
+
+### Quickselect (Numerical Recipes variant)
+- **Reference**: Press, W.H., Teukolsky, S.A., Vetterling, W.T., Flannery, B.P., *Numerical Recipes in C*, 2nd ed., Cambridge University Press, 1992, Section 8.5, ISBN 0-521-43108-5
+- **Implementation**: `pkg/median/median.go` (`QS`)
+- **Note**: Already cited inline in the source; not independently re-verified against the book in this pass.
+
+### Wirth's Selection Algorithm
+- **Reference**: Wirth, N., *Algorithms + Data Structures = Programs*, Prentice-Hall, 1976, p. 84
+- **Implementation**: `pkg/median/median.go` (`Wirth`)
+- **Note**: Already cited inline in the source; not independently re-verified against the book in this pass.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)

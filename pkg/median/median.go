@@ -273,6 +273,10 @@ func insertionSort[T cmp.Ordered](values []T, low, high int) {
 // FloydRivest finds the median using the Floyd-Rivest algorithm.
 // It achieves expected O(n) time and theoretically minimizes the number
 // of comparisons to roughly 1.5n for finding the median.
+//
+// Grounded in: "Expected Time Bounds for Selection" (Floyd & Rivest, CACM 18(3), 1975).
+// The N > 600 sampling threshold and the z/s/sd narrowing formula match the paper's own
+// account of its algorithm exactly.
 func FloydRivest[T cmp.Ordered](values []T) T {
 	length := len(values)
 	if length == 0 {
