@@ -3,7 +3,15 @@
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Zobrist Hashing implementation.
-// Reference: "A New Hashing Method for Cyclic Patterns" by Albert Zobrist.
+// Reference: "A New Hashing Method With Application for Game Playing" by
+// Albert L. Zobrist (University of Wisconsin-Madison TR #88, 1970): XOR
+// together one random 64-bit value per set bit of the key. This is a
+// linear map over GF(2) (a random Toeplitz-style matrix), so it is
+// exactly XOR/pairwise universal (Universal()=1.0, verified directly),
+// but - unlike general simple tabulation hashing with alphabets of size
+// > 2 - it is NOT 3-independent: for any x, y with z = x xor y, Hash(z)
+// always equals Hash(x) xor Hash(y) by linearity, which a true 3-wise
+// independent family must not guarantee.
 //
 // Distributed under terms of the MIT license.
 //
