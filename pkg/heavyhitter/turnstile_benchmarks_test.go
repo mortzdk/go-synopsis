@@ -11,11 +11,11 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
-	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/sparserecovery"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -151,14 +151,24 @@ func BenchmarkTurnstileHH(b *testing.B) {
 						}
 
 						// 4. Sparse Recovery (Update & Query)
+						//
+						// k is sized to 1/phi, the same "number of possible phi-heavy
+						// items" target the other three algorithms are tuned to via
+						// phi/eps/delta, rather than streamSize: a stream that is
+						// actually k-sparse by this definition lets SparseRecovery
+						// hit the same heavy-hitter recall guarantee as the other
+						// algorithms (see TestSparseRecoveryPhiTargetGuarantee).
+						// Sizing it to streamSize instead would make it trivially
+						// always succeed at k times the space, which is neither a
+						// fair space comparison nor a meaningful accuracy one.
 						hashSR := carterwegman.New2UniP2(mwc.New(42))
 						hashFinger := carterwegman.New2UniP2(mwc.New(1337))
-						k := streamSize
+						k := int(math.Ceil(1 / setup.phi))
 						sr, err := sparserecovery.New(hashSR, hashFinger, k)
 						if err == nil {
 							space := sr.Space()
 
-							b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_distribution_%s", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, string(dtype)), func(b *testing.B) {
+							b.Run(fmt.Sprintf("HierarchicalSparseRecoveryUpdate_%s_k_%d_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_distribution_%s", "SparseRecovery", k, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, string(dtype)), func(b *testing.B) {
 								p := pmu.Start()
 								b.ResetTimer()
 								for i := 0; b.Loop(); i++ {
@@ -169,7 +179,7 @@ func BenchmarkTurnstileHH(b *testing.B) {
 								reportAccuracyTurnstile(b, sr, updates, streamSize, setup.phi, setup.eps)
 							})
 
-							b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_distribution_%s", "SparseRecovery", setup.phiStr, setup.epsStr, setup.delStr, universe, gran, string(dtype)), func(b *testing.B) {
+							b.Run(fmt.Sprintf("HierarchicalSparseRecoveryQuery_%s_k_%d_phi_%s_eps_%s_del_%s_base_e_uni_%d_gran_%d_distribution_%s", "SparseRecovery", k, setup.phiStr, setup.epsStr, setup.delStr, universe, gran, string(dtype)), func(b *testing.B) {
 								srPop, _ := sparserecovery.New(carterwegman.New2UniP2(mwc.New(42)), carterwegman.New2UniP2(mwc.New(1337)), k)
 								for i := 0; i < streamSize; i++ {
 									srPop.Update(updates[i].item, updates[i].delta)

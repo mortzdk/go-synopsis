@@ -8,6 +8,7 @@
 package heavyhitter_test
 
 import (
+	"math"
 	"math/rand"
 	"testing"
 
@@ -245,6 +246,131 @@ func TestTurnstileSparseRecovery(t *testing.T) {
 	for key := range trueFreqs {
 		if !returnedKeys[key] {
 			t.Errorf("SparseRecovery failed to recover item %d", key)
+		}
+	}
+}
+
+// TestSparseRecoveryPhiTargetGuarantee verifies that, when SparseRecovery's
+// capacity k is sized off phi the same way BenchmarkTurnstileHH does (k =
+// ceil(1/phi): the maximum number of items that can each hold >= phi of the
+// L1 mass), and the stream's distinct-item count stays within that capacity,
+// it meets the same heavy-hitter recall guarantee TestTurnstileHeavyHitters
+// requires of the phi/eps/delta-parameterized algorithms (Hierarchical,
+// HierarchicalConstant, GroupTesting) at the same phi. Previously
+// BenchmarkTurnstileHH sized k off streamSize instead, which made its
+// "same phi/eps" dashboard labeling meaningless for SparseRecovery: nothing
+// tied its configuration, or any test, to the comparison the other three
+// algorithms are actually held to.
+func TestSparseRecoveryPhiTargetGuarantee(t *testing.T) {
+	phi := 0.1
+	k := int(math.Ceil(1 / phi))
+
+	srHash1 := carterwegman.New2UniP2(mwc.New(555))
+	srHash2 := carterwegman.New2UniP2(mwc.New(666))
+	sr, err := sparserecovery.New(srHash1, srHash2, k)
+	if err != nil {
+		t.Fatalf("failed to construct SparseRecovery: %v", err)
+	}
+
+	rng := rand.New(rand.NewSource(2024))
+	trueFreqs := make(map[int64]int64)
+
+	// Exactly k distinct items - at capacity, where the IBLT's exact-recovery
+	// guarantee holds. A handful are heavy (>= phi*N), the rest light, to
+	// mirror the mixed-weight streams the other algorithms are judged on.
+	for i := 1; i <= k; i++ {
+		key := int64(i * 10)
+		var base int64
+		if i <= 3 {
+			base = rng.Int63n(500) + 500 // heavy
+		} else {
+			base = rng.Int63n(20) + 5 // light
+		}
+
+		sr.Update(key, base)
+		trueFreqs[key] += base
+
+		// strict turnstile: a decrement that keeps the item's frequency positive
+		if sub := (rng.Int63n(base-1) + 1) / 2; sub > 0 {
+			sr.Update(key, -sub)
+			trueFreqs[key] -= sub
+		}
+	}
+
+	var totalL1 int64
+	for _, freq := range trueFreqs {
+		totalL1 += freq
+	}
+	if sr.L1() != uint64(totalL1) {
+		t.Fatalf("expected L1 of %d, got %d", totalL1, sr.L1())
+	}
+
+	results := sr.Query()
+	returned := make(map[int64]bool, len(results))
+	for _, r := range results {
+		returned[r] = true
+	}
+
+	thresholdHeavy := phi * float64(totalL1)
+	trueHH := make(map[int64]bool)
+	for key, freq := range trueFreqs {
+		if float64(freq) >= thresholdHeavy {
+			trueHH[key] = true
+		}
+	}
+	if len(trueHH) == 0 {
+		t.Fatal("test setup produced no true heavy hitters to check recall against")
+	}
+
+	for key := range trueHH {
+		if !returned[key] {
+			t.Errorf("SparseRecovery (k=%d, within capacity) failed to recover phi-heavy item %d: recall must be 100%% at the same phi the other turnstile algorithms are held to", k, key)
+		}
+	}
+
+	// Soundness: every recovered item must be real - the IBLT fingerprint
+	// check must never fabricate an item that was never in the stream.
+	for r := range returned {
+		if _, ok := trueFreqs[r]; !ok {
+			t.Errorf("SparseRecovery returned item %d which was never part of the stream", r)
+		}
+	}
+}
+
+// TestSparseRecoveryBeyondCapacityRemainsSound documents the inherent
+// trade-off TestSparseRecoveryPhiTargetGuarantee's k = ceil(1/phi) sizing
+// exposes: SparseRecovery's exact-recovery guarantee requires the whole
+// stream (not just the heavy items) to be <= k-sparse. BenchmarkTurnstileHH's
+// universes (up to 67M) routinely have far more than k = ceil(1/phi)
+// distinct items, so recall legitimately degrades there; that is an honest
+// property of this algorithm, not a parameter-tuning bug. What must still
+// hold once over capacity is soundness: the fingerprint check in Query's
+// peeling loop must never report an item that was never in the stream.
+func TestSparseRecoveryBeyondCapacityRemainsSound(t *testing.T) {
+	phi := 0.1
+	k := int(math.Ceil(1 / phi))
+
+	srHash1 := carterwegman.New2UniP2(mwc.New(999))
+	srHash2 := carterwegman.New2UniP2(mwc.New(1010))
+	sr, err := sparserecovery.New(srHash1, srHash2, k)
+	if err != nil {
+		t.Fatalf("failed to construct SparseRecovery: %v", err)
+	}
+
+	rng := rand.New(rand.NewSource(4321))
+	trueFreqs := make(map[int64]int64)
+
+	distinctItems := k * 10 // well beyond the sketch's declared capacity
+	for i := 1; i <= distinctItems; i++ {
+		key := int64(i * 10)
+		freq := rng.Int63n(50) + 1
+		sr.Update(key, freq)
+		trueFreqs[key] += freq
+	}
+
+	for _, r := range sr.Query() {
+		if _, ok := trueFreqs[r]; !ok {
+			t.Errorf("SparseRecovery returned item %d which was never part of the stream, even though it is beyond its k=%d capacity", r, k)
 		}
 	}
 }
