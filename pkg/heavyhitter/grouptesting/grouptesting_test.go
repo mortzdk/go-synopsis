@@ -40,39 +40,33 @@ func TestGroupTestingInternalCoverage(t *testing.T) {
 		t.Fatalf("Failed to initialize: %v", err)
 	}
 
-	// 2. Test Update with count == 0
+	// 2. Test Update with count == 0 is a no-op
 	gt.Update(42, 0)
 	if gt.n != 0 {
 		t.Errorf("Expected gt.n to be 0, got %d", gt.n)
 	}
 
-	// 3. Test negative stream weight and absCount < 0 and absBitVal < 0
-	// We can update with negative count (turnstile deletions)
+	// 3. A total stream weight <= 0 has no counterpart in the paper's model
+	// (n(t) is always non-negative under valid cash-register/turnstile usage
+	// that never decrements an item below its true zero); Query must report
+	// no candidates rather than guess at a sign-flipped reconstruction.
 	gt.Update(42, -500)
 	if gt.n != -500 {
 		t.Errorf("Expected gt.n to be -500, got %d", gt.n)
 	}
-
-	// Run Query, which will trigger:
-	// - absN < 0 (gt.n < 0 -> absolute conversion)
-	// - absCount < 0 (negative bucket counts)
-	// - absBitVal < 0 (negative bitcounts)
-	candidates := gt.Query()
-	if len(candidates) != 1 || candidates[0] != 42 {
-		t.Errorf("Expected candidate [42] under negative weight, got %v", candidates)
+	if candidates := gt.Query(); len(candidates) != 0 {
+		t.Errorf("Expected no candidates while total stream weight is <= 0, got %v", candidates)
 	}
 
-	// 4. Test threshold < 1
-	// Set gt.phi to a negative value so threshold calculation Ceils to <= 0
-	gt.phi = -0.5
-	gt.Update(100, 10)
-	// This will calculate a negative threshold, triggering threshold < 1 => threshold = 1
-	_ = gt.Query()
-
-	// 5. Test minConsensus < 1
-	// Set gt.d to negative so d/2 + 1 is <= 0
-	gt.d = -4
-	_ = gt.Query()
+	// Restoring a valid non-negative total weight makes 42 recoverable again.
+	gt.Update(42, 5000)
+	if gt.n != 4500 {
+		t.Errorf("Expected gt.n to be 4500, got %d", gt.n)
+	}
+	candidates := gt.Query()
+	if len(candidates) != 1 || candidates[0] != 42 {
+		t.Errorf("Expected candidate [42], got %v", candidates)
+	}
 }
 
 func TestGroupTestingInvalidParams(t *testing.T) {

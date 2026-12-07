@@ -5,8 +5,8 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package grouptesting implements the Cormode-Muthukrishnan Randomized Group Testing
-// heavy hitter tracking algorithm (2005) for turnstile data streams.
+// Package grouptesting implements the Cormode-Muthukrishnan Non-Adaptive Group Testing
+// heavy hitter tracking algorithm (2003/2005) for turnstile data streams.
 package grouptesting
 
 import (
@@ -19,28 +19,50 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// Bucket represents a single bitwise group testing bin.
+// bitWidth is the number of bit-position subgroups tracked per group, i.e.
+// log(m)+1 for a universe of 64-bit item ids.
+const bitWidth = 64
+
+// Bucket represents a single (i,j) group Gi,j: its total count c[i][j][0],
+// plus one subgroup count c[i][j][l] per bit position l, counting only the
+// members of Gi,j whose l-th bit is 1.
 type Bucket struct {
 	Count     int64
-	BitCounts [64]int64
+	BitCounts [bitWidth]int64
 }
 
-// GroupTesting tracks heavy hitters in turnstile streams using bitwise group testing.
-// It implements the heavyhitter.HeavyHitterInteger interface.
+// GroupTesting tracks heavy hitters in turnstile streams using Non-Adaptive
+// Group Testing.
+//
+// Grounded in: "What's Hot and What's Not: Tracking Most Frequent Items
+// Dynamically" (Cormode & Muthukrishnan, PODS 2003 / ACM TODS 30(1), 2005),
+// Section 3.2, Figure 3 (Initialize/ProcessItem/GroupTest). k (the number of
+// hot items sought) is derived from phi as ceil(1/phi); W (groups per row)
+// and T (independent rows) follow the paper's Lemma 3.3/3.4 sizing
+// (W >= 2k and W >= 2/epsilon simultaneously - satisfied by W=ceil(2/epsilon)
+// alone since epsilon < phi is required - and T = ceil(log2(k/delta))). The
+// bit-reconstruction test in GroupTest compares each subgroup's count on
+// both sides against the paper's fixed per-query threshold t = n/(k+1),
+// rejecting the group outright if neither or both sides clear it (an
+// ambiguous split), rather than a simple per-bucket majority; a reconstructed
+// candidate is accepted only once it passes the threshold test in every one
+// of the T rows (the paper's verification step), not merely a majority of
+// them.
 type GroupTesting struct {
 	phi      float64
 	epsilon  float64
 	delta    float64
-	w        int64       // Number of buckets per row
-	d        int64       // Number of independent rows
-	rows     [][]Bucket  // Matrix storing bitwise counts
-	hash     uhash.Uhash // Universal hash engine
-	hSize    int         // Size of the hash seed configuration per row
-	hashData []byte      // Pre-serialized hash seeds for all rows
-	n        int64       // Sum of stream update weights (total L1 stream weight)
+	k        int64       // number of hot items sought, derived from phi
+	w        int64       // W: number of groups per row
+	d        int64       // T: number of independent rows
+	rows     [][]Bucket  // T x W matrix of groups
+	hash     uhash.Uhash // T universal hash functions, sharing one Uhash engine
+	hSize    int         // size of the hash seed configuration per row
+	hashData []byte      // pre-serialized hash seeds for all rows
+	n        int64       // sum of stream update weights (total L1 stream weight)
 }
 
-// New creates a new Randomized Group Testing turnstile heavy hitter tracker.
+// New creates a new Non-Adaptive Group Testing turnstile heavy hitter tracker.
 func New(h uhash.Uhash, phi float64, epsilon float64, delta float64) (*GroupTesting, error) {
 	if h == nil {
 		return nil, errors.New("hash engine cannot be nil")
@@ -63,9 +85,22 @@ func New(h uhash.Uhash, phi float64, epsilon float64, delta float64) (*GroupTest
 		return nil, errors.New("delta must be in (0, 0.5]")
 	}
 
-	// Calculate buckets width and independent rows depth
-	w := int64(math.Ceil(2.0 / epsilon))
-	d := int64(math.Ceil(math.Log(1.0 / delta)))
+	// Lemma 3.3/3.4: k is the number of hot items sought (phi = 1/(k+1)
+	// roughly). The paper's W >= 2k and W >= 2/epsilon bounds assume an
+	// exactly 2-universal hash family (collision probability <= 1/W, Fact
+	// 3.2); generalized to this engine's c-universal hash (collision
+	// probability <= c/W), both bounds scale by c: W >= 2kc and
+	// W >= 2c/epsilon. T = ceil(log2(k/delta)) is unaffected, since it only
+	// depends on achieving a <= 1/(2k) collision probability, which the
+	// scaled W already restores.
+	k := int64(math.Ceil(1.0 / phi))
+
+	w := int64(math.Ceil(2.0 * c / epsilon))
+	if minW := int64(math.Ceil(2.0 * c * float64(k))); w < minW {
+		w = minW
+	}
+
+	d := int64(math.Ceil(math.Log2(float64(k) / delta)))
 	if d < 1 {
 		d = 1
 	}
@@ -93,6 +128,7 @@ func New(h uhash.Uhash, phi float64, epsilon float64, delta float64) (*GroupTest
 		phi:      phi,
 		epsilon:  epsilon,
 		delta:    delta,
+		k:        k,
 		w:        w,
 		d:        d,
 		rows:     rows,
@@ -131,80 +167,90 @@ func (gt *GroupTesting) Update(item int64, count int64) {
 	}
 }
 
-// Query returns the current list of candidate heavy hitters reconstructed bit-by-bit.
+// Query returns the current list of candidate heavy hitters, per the GroupTest
+// procedure of Figure 3: for every group whose count exceeds the threshold
+// t = n/(k+1), each bit of a candidate id is determined only when exactly one
+// side of its subgroup split clears t (the group is rejected outright if the
+// split is ambiguous); a reconstructed candidate is reported only once it
+// re-hashes into the group it was found in, and its group exceeds the
+// threshold in every one of the T independent rows.
 func (gt *GroupTesting) Query() []int64 {
-	if gt.n == 0 {
+	if gt.n <= 0 {
 		return []int64{}
 	}
 
-	absN := gt.n
-	if absN < 0 {
-		absN = -absN
-	}
+	k := gt.k
+	t := gt.n / (k + 1)
 
-	threshold := int64(math.Ceil(gt.phi * float64(absN)))
-	if threshold < 1 {
-		threshold = 1
-	}
-
-	candidatesMap := make(map[int64]int)
-
+	h := gt.hash
 	w := gt.w
 	d := gt.d
-	h := gt.hash
 	o := int64(gt.hSize)
 	hData := gt.hashData
 
-	hStart := int64(0)
-	for j := int64(0); j < d; j++ {
-		rowHData := hData[hStart : hStart+o]
-		for g := int64(0); g < w; g++ {
-			bucket := gt.rows[j][g]
+	seen := make(map[int64]bool)
+	results := make([]int64, 0)
 
-			absCount := bucket.Count
-			if absCount < 0 {
-				absCount = -absCount
+	for i := int64(0); i < d; i++ {
+		rowHData := hData[i*o : (i+1)*o]
+		for j := int64(0); j < w; j++ {
+			bucket := &gt.rows[i][j]
+			if bucket.Count <= t {
+				continue
 			}
 
-			// If the bucket weight exceeds the threshold, attempt bit-by-bit reconstruction
-			if absCount >= threshold {
-				var reconstructed int64 = 0
-				for i := 0; i < 64; i++ {
-					bitVal := bucket.BitCounts[i]
-					absBitVal := bitVal
-					if absBitVal < 0 {
-						absBitVal = -absBitVal
-					}
-
-					// Majority bit verification under turnstile signed values
-					if absBitVal >= absCount/2 {
-						reconstructed |= (1 << uint(i))
-					}
+			var x int64
+			r := int64(1)
+			ambiguous := false
+			for l := 0; l < bitWidth; l++ {
+				p := bucket.BitCounts[l]
+				q := bucket.Count - p
+				pAbove := p > t
+				qAbove := q > t
+				if pAbove == qAbove {
+					// Neither side clears the threshold, or both do: this
+					// bit (and hence the candidate in this group) cannot be
+					// determined. Reject the group.
+					ambiguous = true
+					break
 				}
+				if pAbove {
+					x += r
+				}
+				r *= 2
+			}
+			if ambiguous {
+				continue
+			}
 
-				// Verify the candidate hashes back to this bucket in this row
-				if h.Hash(rowHData, reconstructed) == g {
-					candidatesMap[reconstructed]++
+			if seen[x] {
+				continue
+			}
+			if h.Hash(rowHData, x) != j {
+				continue
+			}
+
+			// Verify: every group this candidate belongs to, across all T
+			// rows, must also be above the threshold.
+			allPass := true
+			for l := int64(0); l < d; l++ {
+				lHData := hData[l*o : (l+1)*o]
+				bl := h.Hash(lHData, x)
+				if gt.rows[l][bl].Count <= t {
+					allPass = false
+					break
 				}
 			}
-		}
-		hStart += o
-	}
+			if !allPass {
+				continue
+			}
 
-	// Filter candidates using majority consensus across rows
-	minConsensus := int(d/2) + 1
-	if minConsensus < 1 {
-		minConsensus = 1
-	}
-
-	candidates := make([]int64, 0)
-	for item, consensusCount := range candidatesMap {
-		if consensusCount >= minConsensus {
-			candidates = append(candidates, item)
+			seen[x] = true
+			results = append(results, x)
 		}
 	}
 
-	return candidates
+	return results
 }
 
 // Reset clears all tracking state and resets the hash engine.

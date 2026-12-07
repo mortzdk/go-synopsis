@@ -64,14 +64,17 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [Approximate frequency counts over data streams](https://www.vldb.org/conf/2002/S10P03.pdf)
 - **Authors**: Gurmeet Singh Manku and Rajeev Motwani
 - **Year**: 2002
+- **Local Copy**: `papers/manku_motwani_2002.pdf`
 - **Implementation**: `pkg/heavyhitter/lossycounting/lossycounting.go`
+- **Note**: Re-verified against the paper's §2.1/§4.1 pseudocode: bucket width `w = ceil(1/epsilon)`, current bucket id `b_current = ceil(N/w)`, `Delta` assigned at insertion equals `b_current - 1`, and an entry is pruned once `count + Delta <= b_current` at a bucket boundary. The implementation computes the insertion offset via floor division (`n/w` before incrementing `n`); confirmed mathematically equivalent to the paper's ceiling form via the identity `floor(x/w) = ceil((x+1)/w) - 1`. No changes needed.
 
 ### Randomized Group Testing
-- **Paper**: [What's Hot and What's Not: Tracking Most Frequent Items over Data Streams](http://dimacs.rutgers.edu/~graham/pubs/papers/hotnot-pods.pdf)
+- **Paper**: [What's Hot and What's Not: Tracking Most Frequent Items Dynamically](https://www.cs.ox.ac.uk/people/graham.cormode/pubs/papers/whatshot-tods.pdf)
 - **Authors**: Graham Cormode and S. Muthukrishnan
-- **Year**: 2005
+- **Year**: 2005 (ACM Transactions on Database Systems 30(1); conference version at PODS 2003)
+- **Local Copy**: `papers/cormode_muthukrishnan_tods2005.pdf`
 - **Implementation**: `pkg/heavyhitter/grouptesting/grouptesting.go`
-- **Note**: Tracks heavy hitters in turnstile streams using bitwise group testing.
+- **Note**: The prior implementation diverged from the paper's Figure 3 `GroupTest` procedure in three ways, all now fixed: (1) bit reconstruction used a per-bucket majority test instead of the paper's fixed global threshold `t = n/(k+1)` applied to both sides of each bit's split, with the group rejected outright whenever the split is ambiguous (neither or both sides clear `t`); (2) candidate verification used majority-of-rows consensus instead of the paper's requirement that every one of the `T` independent rows pass; (3) the row count `T` was computed as `ceil(ln(1/delta))`, omitting the paper's `k`-dependence entirely and using natural log instead of log base 2 (Lemma 3.3/3.4 give `T = ceil(log2(k/delta))`), and the hash family's universality constant `c` (validated at construction but otherwise unused) was never applied to scale the paper's `W >= 2k` and `W >= 2/epsilon` bounds for non-2-universal families (`W >= 2kc` and `W >= 2c/epsilon`). Reimplemented to match Figure 3 exactly.
 
 ### Hierarchical Heavy Hitters
 - **Paper**: [Finding Hierarchical Heavy Hitters in Streaming Data](https://www.vldb.org/conf/2003/papers/S14P01.pdf)
