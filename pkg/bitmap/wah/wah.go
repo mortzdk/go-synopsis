@@ -54,20 +54,33 @@ func (w *WAHBitmap) Add(x uint64) bool {
 		if blockIdx >= currentBlocks {
 			gapBlocks := blockIdx - currentBlocks
 			if gapBlocks > 0 {
-				// Try to merge with the last word if it's a 0-fill
-				merged := false
+				remaining := gapBlocks
+				// Try to top up the last word first if it's a compatible 0-fill.
 				if len(w.words) > 0 {
 					lastWord := w.words[len(w.words)-1]
 					if (lastWord & (1 << 31)) != 0 && (lastWord & (1 << 30)) == 0 {
 						lastLen := uint64(lastWord & 0x3FFFFFFF)
-						if lastLen+gapBlocks <= 0x3FFFFFFF {
-							w.words[len(w.words)-1] += uint32(gapBlocks)
-							merged = true
+						room := uint64(0x3FFFFFFF) - lastLen
+						topUp := remaining
+						if topUp > room {
+							topUp = room
 						}
+						w.words[len(w.words)-1] += uint32(topUp)
+						remaining -= topUp
 					}
 				}
-				if !merged {
-					w.words = append(w.words, (1 << 31)|uint32(gapBlocks))
+				// A single fill word can only encode up to 0x3FFFFFFF
+				// blocks (30-bit fill-length field); split any larger
+				// remainder across as many fill words as needed to avoid
+				// the high bits colliding with the fill-marker/fill-type
+				// bits (31/30).
+				for remaining > 0 {
+					chunk := remaining
+					if chunk > 0x3FFFFFFF {
+						chunk = 0x3FFFFFFF
+					}
+					w.words = append(w.words, (1<<31)|uint32(chunk))
+					remaining -= chunk
 				}
 			}
 			w.words = append(w.words, uint32(1<<bitIdx))

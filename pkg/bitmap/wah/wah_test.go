@@ -92,3 +92,51 @@ func TestWAHBitmap_CompressionDecompression(t *testing.T) {
 		t.Error("Decompressed representations differ after compression-decompression cycle")
 	}
 }
+
+// TestWAHBitmap_AddHugeGapNoCorruption reproduces a silent data-corruption
+// bug: a single fill word can only encode up to 0x3FFFFFFF blocks (its
+// 30-bit fill-length field), but Add's append path built the fallback fill
+// word as (1<<31)|uint32(gapBlocks) with no cap or split. For gapBlocks with
+// bit 30 or 31 set (reachable at x >= ~33.3 billion), those high bits
+// collided with the fill-marker/fill-type bits, producing a corrupted word
+// that silently lost the bit being added.
+func TestWAHBitmap_AddHugeGapNoCorruption(t *testing.T) {
+	b := wah.New()
+
+	// gapBlocks = 2^30 exactly: uint32(gapBlocks) == 0x40000000, which used
+	// to collide with the fill-type bit (30) when OR'd with the fill marker.
+	const gapBlocks = uint64(1) << 30
+	x := gapBlocks * 31
+
+	if !b.Add(x) {
+		t.Fatal("Add(x) returned false unexpectedly")
+	}
+	if !b.Contains(x) {
+		t.Error("Contains(x) = false after Add(x), want true (bit lost to fill-length overflow corruption)")
+	}
+	if b.Cardinality() != 1 {
+		t.Errorf("Cardinality() = %d, want 1", b.Cardinality())
+	}
+
+	// Gap spans multiple max-length fill words (2.5 * 0x3FFFFFFF blocks):
+	// confirms the chunk-splitting itself produces a consistent bitmap.
+	b2 := wah.New()
+	const bigGapBlocks = uint64(0x3FFFFFFF)*2 + uint64(0x3FFFFFFF)/2
+	x2 := bigGapBlocks * 31
+
+	if !b2.Add(x2) {
+		t.Fatal("Add(x2) returned false unexpectedly")
+	}
+	if !b2.Contains(x2) {
+		t.Error("Contains(x2) = false after Add(x2), want true")
+	}
+	if b2.Cardinality() != 1 {
+		t.Errorf("Cardinality() = %d, want 1", b2.Cardinality())
+	}
+	// Nothing inside the gap should read as set.
+	for _, probe := range []uint64{0, x2 / 2, x2 - 1} {
+		if b2.Contains(probe) {
+			t.Errorf("Contains(%d) = true, want false (inside the gap)", probe)
+		}
+	}
+}
