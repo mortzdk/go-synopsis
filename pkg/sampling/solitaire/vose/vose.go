@@ -14,6 +14,10 @@ import (
 )
 
 // Vose implementation of Vose's alias method for sampling from a discrete distribution.
+//
+// Grounded in: "A Linear Algorithm for Generating Random Numbers with a Given Distribution"
+// (Vose, 1991). The small/large-stack construction matches the standard rendition of this
+// algorithm exactly.
 type Vose struct {
 	n      int
 	alias  []uint64

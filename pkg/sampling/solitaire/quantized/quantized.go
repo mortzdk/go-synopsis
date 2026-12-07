@@ -18,6 +18,10 @@ import (
 
 // Quantized is a high-performance, floating-point free (on draw path)
 // implementation of Vose's Alias Method using fixed-point quantized weights.
+//
+// Grounded in: "A Linear Algorithm for Generating Random Numbers with a Given Distribution"
+// (Vose, 1991), same construction as pkg/sampling/solitaire/vose, with weights quantized to
+// fixed-point instead of float64.
 type Quantized struct {
 	n   uint64
 	u   []uint32 // Quantized cutoff thresholds [0, 2^32-1]

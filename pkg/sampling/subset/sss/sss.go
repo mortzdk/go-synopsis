@@ -33,6 +33,11 @@ var powLookup = []uint64{
 }
 
 // SSS implements Sorted Subset Sampling.
+//
+// Grounded in: "Efficient Sampling Methods for Discrete Distributions" (Bringmann &
+// Panagiotou, Algorithmica 2017 / ICALP 2012), whose SortedSubsetSampling problem this
+// implements: items with sorted inclusion probabilities p_i are bucketed by power-of-two
+// magnitude for efficient independent sampling.
 type SSS struct {
 	n             int
 	ratios        []float64 // Sorted weights divided by P[inner]

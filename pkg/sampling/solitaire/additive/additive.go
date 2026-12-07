@@ -17,6 +17,10 @@ import (
 )
 
 // Additive implementation of the additive epsilon approximation method for sampling.
+//
+// Grounded in: "Generating Discrete Random Variables in a Computer" (Marsaglia, 1963), the
+// basic "condensed table-lookup" method: a flat table of size ceil(1/epsilon), each entry
+// assigned proportionally to its item's weight.
 type Additive struct {
 	n   int
 	a   []uint64

@@ -14,6 +14,10 @@ import (
 
 // FiveTable implementation of Marsaglia's 5-table method for discrete sampling.
 // It uses 30-bit precision for probabilities.
+//
+// Grounded in: "Fast Generation of Discrete Random Variables" (Marsaglia, Tsang & Wang,
+// 2004). Draw() is a verbatim match of the paper's own C code listing, including the
+// 30-bit-probability/base-64-digit/five-table construction.
 type FiveTable struct {
 	aa  []uint64
 	bb  []uint64

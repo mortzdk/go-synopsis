@@ -52,7 +52,13 @@ var powLookup = []float64{
 }
 
 
-// USS implements Uniform Subset Sampling.
+// USS implements Unsorted Subset Sampling.
+//
+// Grounded in: "Efficient Sampling Methods for Discrete Distributions" (Bringmann &
+// Panagiotou, Algorithmica 2017 / ICALP 2012), whose UnsortedSubsetSampling problem this
+// implements: inclusion probabilities p_i are given in arbitrary (not necessarily sorted)
+// order; reduces to SortedSubsetSampling via an approximate bucket sort by power-of-two
+// magnitude.
 type USS struct {
 	n          int
 	ratios     []float64

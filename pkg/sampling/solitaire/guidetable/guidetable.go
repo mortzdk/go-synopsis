@@ -14,6 +14,10 @@ import (
 )
 
 // GuideTable implementation of the Guide Table (Search Table) method by Chen and Asau.
+//
+// Grounded in: "On Generating Random Variates from an Empirical Distribution" (Chen & Asau,
+// 1974). An index table maps a bucketed quantile to a starting CDF index, then a short
+// linear scan finds the exact match, matching the paper's core idea.
 type GuideTable struct {
 	n     int
 	m     int

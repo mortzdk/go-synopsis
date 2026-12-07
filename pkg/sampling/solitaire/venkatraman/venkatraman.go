@@ -16,6 +16,11 @@ import (
 )
 
 // Venkatraman implementation of Venkatraman's method for sampling.
+//
+// NOTE: no specific paper by this name could be located (see papers/REFERENCES.md). The
+// technique itself - sort items by descending probability, then linear-scan the CDF - is a
+// well-known generic optimization (minimizes expected search length) with no single
+// canonical source; this attribution is unverified.
 type Venkatraman struct {
 	n     int
 	perm  []uint64

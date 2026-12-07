@@ -284,6 +284,51 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/sampling/reservoir/rstree/rstree.go`
 - **Note**: Investigates weighted reservoir sampling in the offline (non-streaming) setting, where all weights are known upfront. Proposes bucketing elements by weight (within a factor two per bucket), building a tree of per-bucket weight sums over the buckets, and sampling via tree descent with maximal-element rejection, compared experimentally against Algorithm U, the Alias method, and a binary-tree baseline.
 
+### Generating Discrete Random Variables in a Computer
+- **Paper**: Generating Discrete Random Variables in a Computer
+- **Authors**: George Marsaglia
+- **Year**: 1963
+- **Venue**: Communications of the ACM, Vol. 6, No. 1, pp. 37-38
+- **Implementation**: `pkg/sampling/solitaire/additive/additive.go`
+- **Note**: No freely-accessible copy found (no local PDF). Implements the basic "condensed table-lookup" idea this paper introduced (and the 1964 NBS handbook advocated): a flat table of size `ceil(1/epsilon)`, with each entry assigned proportionally to its item's weight; drawing is then a single table lookup. Confirmed via Marsaglia, Tsang & Wang (2004) (see below), whose "Method I" section explicitly attributes this baseline technique to Marsaglia (1963).
+
+### A Linear Algorithm for Generating Random Numbers with a Given Distribution
+- **Paper**: A Linear Algorithm for Generating Random Numbers with a Given Distribution
+- **Authors**: Michael D. Vose
+- **Year**: 1991
+- **Venue**: IEEE Transactions on Software Engineering, Vol. 17, No. 9, pp. 972-975
+- **Implementation**: `pkg/sampling/solitaire/vose/vose.go`, `pkg/sampling/solitaire/quantized/quantized.go`
+- **Note**: No freely-accessible copy found (IEEE-paywalled; no local PDF). `vose.go`'s small/large-stack construction (scale probabilities by n, pop one small and one large element, redistribute the excess, repeat) is the standard textbook rendition of this algorithm. `quantized.go` is the same alias-table construction with fixed-point quantized weights instead of float64 (no separate paper; same citation applies).
+
+### On Generating Random Variates from an Empirical Distribution
+- **Paper**: On Generating Random Variates from an Empirical Distribution
+- **Authors**: H. C. Chen and Y. Asau
+- **Year**: 1974
+- **Venue**: AIIE Transactions, Vol. 6, No. 2, pp. 163-166
+- **Implementation**: `pkg/sampling/solitaire/guidetable/guidetable.go`
+- **Note**: No freely-accessible copy found (Taylor & Francis-paywalled; no local PDF). The paper's core idea - an index/guide table so only part of the CDF must be linearly scanned - matches `guidetable.go`'s construction exactly (a guide table maps a bucketed quantile to a starting CDF index, then a short linear scan finds the exact match).
+
+### Fast Generation of Discrete Random Variables
+- **Paper**: [Fast Generation of Discrete Random Variables](https://www.jstatsoft.org/index.php/jss/article/view/v011i03/v11i03.pdf)
+- **Authors**: George Marsaglia, Wai Wan Tsang, and Jingbo Wang
+- **Year**: 2004
+- **Venue**: Journal of Statistical Software, Vol. 11, Iss. 3
+- **Local Copy**: `papers/marsaglia_tsang_wang_2004.pdf`
+- **Implementation**: `pkg/sampling/solitaire/fivetable/fivetable.go`
+- **Note**: `fivetable.go`'s `Draw()` (`if j < t1 { return aa[j>>24] }`, ...) is a verbatim match of the paper's own C code listing (`if(j<t1) return AA[j>>24];`), including the 30-bit-probability/base-64-digit/five-table construction.
+
+### Efficient Sampling Methods for Discrete Distributions
+- **Paper**: [Efficient Sampling Methods for Discrete Distributions](https://people.mpi-inf.mpg.de/~kbringma/paper/J2017ALGO-2.pdf)
+- **Authors**: Karl Bringmann and Konstantinos Panagiotou
+- **Year**: 2016 (preliminary version at ICALP 2012); journal version in Algorithmica 2017
+- **Local Copy**: `papers/bringmann_panagiotou_2016.pdf`
+- **Implementation**: `pkg/sampling/subset/sss/sss.go` (`SortedSubsetSampling`), `pkg/sampling/subset/uss/uss.go` (`UnsortedSubsetSampling`)
+- **Note**: The paper's own problem names, `SortedSubsetSampling` and `UnsortedSubsetSampling`, match the repo's `SSS`/`USS` type names exactly. `uss.go`'s doc comment previously said "Uniform Subset Sampling", which is incorrect (and inconsistent with `New` accepting arbitrary, non-uniform `[]float64` weights) - corrected to "Unsorted Subset Sampling" per the paper.
+
+### Venkatraman's Method (unverified attribution)
+- **Implementation**: `pkg/sampling/solitaire/venkatraman/venkatraman.go`
+- **Note**: No specific paper by this name could be located despite a dedicated search. The technique itself - sort items by descending probability, then linear-scan the CDF (minimizing expected search length) - is a well-known generic optimization with no single canonical source found. Documented here, and in the source file, as an unverified attribution rather than silently left uncited.
+
 ### On the Alias Method for Generating Random Variables from a Discrete Distribution
 - **Paper**: On the Alias Method for Generating Random Variables from a Discrete Distribution
 - **Authors**: Richard A. Kronmal and Arthur V. Peterson, Jr.
