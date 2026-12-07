@@ -50,6 +50,34 @@ func TestLogLogBasic(t *testing.T) {
 	}
 }
 
+// TestLogLogNoSystematicBias averages many independent trials (each with its
+// own fresh sketch and distinct input stream) to isolate a systematic bias
+// from ordinary per-run variance, which a single fixed run cannot reliably
+// distinguish.
+func TestLogLogNoSystematicBias(t *testing.T) {
+	const (
+		precision = 10
+		n         = 10000
+		trials    = 50
+	)
+	var sumRelBias float64
+	for trial := 0; trial < trials; trial++ {
+		s, err := New(precision)
+		if err != nil {
+			t.Fatalf("Failed to create LogLog sketch: %v", err)
+		}
+		for i := uint64(0); i < uint64(n); i++ {
+			s.Add(i*1000003 + uint64(trial)*7919 + 1)
+		}
+		sumRelBias += (float64(s.Estimate()) - float64(n)) / float64(n)
+	}
+	meanRelBias := sumRelBias / trials
+	const tolerance = 0.06 // LogLog's own standard error is 1.30/sqrt(m) ~ 4% for m=1024
+	if meanRelBias < -tolerance || meanRelBias > tolerance {
+		t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+	}
+}
+
 func TestLogLogBytes(t *testing.T) {
 	s, err := New(12) // m = 4096
 	if err != nil {

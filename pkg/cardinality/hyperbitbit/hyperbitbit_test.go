@@ -35,6 +35,30 @@ func TestHyperBitBitBasic(t *testing.T) {
 	}
 }
 
+// TestHyperBitBitNoSystematicBias is a self-contained version of
+// pkg/cardinality.TestHyperBitBitNoSystematicBias (which caught the real
+// `>` vs `>=` selection-condition bug documented in papers/REFERENCES.md):
+// averaging many independent trials isolates a systematic bias from
+// ordinary per-run variance, which this package's own single-run tests
+// cannot reliably distinguish.
+func TestHyperBitBitNoSystematicBias(t *testing.T) {
+	for _, n := range []int{1000, 100000} {
+		const trials = 50
+		var sumRelBias float64
+		for trial := 0; trial < trials; trial++ {
+			s := New()
+			for i := uint64(0); i < uint64(n); i++ {
+				s.Add(i*1000003 + uint64(trial)*7919 + 1)
+			}
+			sumRelBias += (float64(s.Estimate()) - float64(n)) / float64(n)
+		}
+		meanRelBias := sumRelBias / trials
+		if meanRelBias < -0.2 || meanRelBias > 0.2 {
+			t.Errorf("n=%d: mean relative bias over %d trials = %.2f%%, want within +/-20%%", n, trials, meanRelBias*100)
+		}
+	}
+}
+
 func TestHyperBitBitBytes(t *testing.T) {
 	s := New()
 

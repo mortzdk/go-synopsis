@@ -63,6 +63,58 @@ func TestAdaptiveBasic(t *testing.T) {
 	}
 }
 
+// TestAdaptiveNoSystematicBias averages many independent trials (each with
+// its own fresh sketch and distinct input stream) across both the Linear
+// Counting branch (small cardinality) and the LogLog branch (large
+// cardinality), so a systematic bias in either branch's estimator - not
+// just ordinary per-run variance - would show up in the trial-averaged mean.
+func TestAdaptiveNoSystematicBias(t *testing.T) {
+	const (
+		precision = 10
+		trials    = 50
+	)
+
+	t.Run("LinearCountingRange", func(t *testing.T) {
+		const n = 500
+		var sumRelBias float64
+		for trial := 0; trial < trials; trial++ {
+			s, err := New(precision)
+			if err != nil {
+				t.Fatalf("Failed to create Adaptive sketch: %v", err)
+			}
+			for i := uint64(0); i < uint64(n); i++ {
+				s.Add(i*1000003 + uint64(trial)*7919 + 1)
+			}
+			sumRelBias += (float64(s.Estimate()) - float64(n)) / float64(n)
+		}
+		meanRelBias := sumRelBias / trials
+		const tolerance = 0.03
+		if meanRelBias < -tolerance || meanRelBias > tolerance {
+			t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+		}
+	})
+
+	t.Run("LogLogRange", func(t *testing.T) {
+		const n = 10000
+		var sumRelBias float64
+		for trial := 0; trial < trials; trial++ {
+			s, err := New(precision)
+			if err != nil {
+				t.Fatalf("Failed to create Adaptive sketch: %v", err)
+			}
+			for i := uint64(0); i < uint64(n); i++ {
+				s.Add(i*1000003 + uint64(trial)*7919 + 1)
+			}
+			sumRelBias += (float64(s.Estimate()) - float64(n)) / float64(n)
+		}
+		meanRelBias := sumRelBias / trials
+		const tolerance = 0.05 // LogLog's own standard error is ~4% for m=1024
+		if meanRelBias < -tolerance || meanRelBias > tolerance {
+			t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+		}
+	})
+}
+
 func TestAdaptiveBytes(t *testing.T) {
 	s, err := New(12) // m = 4096
 	if err != nil {

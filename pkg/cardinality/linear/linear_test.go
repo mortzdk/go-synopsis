@@ -36,6 +36,31 @@ func TestLinearCountingBasic(t *testing.T) {
 	}
 }
 
+// TestLinearCountingNoSystematicBias averages many independent trials (each
+// with its own fresh sketch and distinct input stream) to isolate a
+// systematic estimator bias from ordinary per-run variance, which a single
+// fixed run cannot reliably distinguish.
+func TestLinearCountingNoSystematicBias(t *testing.T) {
+	const (
+		m      = 65536
+		n      = 10000
+		trials = 50
+	)
+	var sumRelBias float64
+	for trial := 0; trial < trials; trial++ {
+		lc := New(m)
+		for i := uint64(0); i < uint64(n); i++ {
+			lc.Add(i*1000003 + uint64(trial)*7919 + 1)
+		}
+		sumRelBias += (float64(lc.Estimate()) - float64(n)) / float64(n)
+	}
+	meanRelBias := sumRelBias / trials
+	const tolerance = 0.02
+	if meanRelBias < -tolerance || meanRelBias > tolerance {
+		t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+	}
+}
+
 func TestLinearCountingBytes(t *testing.T) {
 	lc := New(65536)
 

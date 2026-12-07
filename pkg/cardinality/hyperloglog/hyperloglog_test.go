@@ -54,6 +54,35 @@ func TestHyperLogLogBasic(t *testing.T) {
 	}
 }
 
+// TestHyperLogLogNoSystematicBias averages many independent trials (each
+// with its own fresh sketch and distinct input stream) rather than relying
+// on one fixed run, so a systematic bias - not just ordinary per-run
+// variance - would have to produce a mean error beyond the claimed standard
+// error (1.04/sqrt(m), ~0.81% for p=14) scaled down by sqrt(trials) to pass.
+func TestHyperLogLogNoSystematicBias(t *testing.T) {
+	const (
+		precision = 14
+		n         = 50000
+		trials    = 50
+	)
+	var sumRelBias float64
+	for trial := 0; trial < trials; trial++ {
+		hll, err := New(precision)
+		if err != nil {
+			t.Fatalf("Failed to create HLL: %v", err)
+		}
+		for i := uint64(0); i < uint64(n); i++ {
+			hll.Add(i*1000003 + uint64(trial)*7919 + 1)
+		}
+		sumRelBias += (float64(hll.Estimate()) - float64(n)) / float64(n)
+	}
+	meanRelBias := sumRelBias / trials
+	const tolerance = 0.015 // several standard errors of the mean (SE/sqrt(trials) ~ 0.11%)
+	if meanRelBias < -tolerance || meanRelBias > tolerance {
+		t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+	}
+}
+
 func TestHyperLogLogBytes(t *testing.T) {
 	hll, err := New(12) // m = 4096
 	if err != nil {

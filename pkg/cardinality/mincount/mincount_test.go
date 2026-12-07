@@ -54,6 +54,34 @@ func TestMinCountBasic(t *testing.T) {
 	}
 }
 
+// TestMinCountNoSystematicBias averages many independent trials (each with
+// its own fresh sketch and distinct input stream) to isolate a systematic
+// bias in the "inverse family" estimator (k-1)/U_(k) from ordinary per-run
+// variance, which a single fixed run cannot reliably distinguish.
+func TestMinCountNoSystematicBias(t *testing.T) {
+	const (
+		k      = 200
+		n      = 5000
+		trials = 50
+	)
+	var sumRelBias float64
+	for trial := 0; trial < trials; trial++ {
+		s, err := New(k)
+		if err != nil {
+			t.Fatalf("Failed to create MinCount sketch: %v", err)
+		}
+		for i := uint64(0); i < uint64(n); i++ {
+			s.Add(i*1000003 + uint64(trial)*7919 + 1)
+		}
+		sumRelBias += (float64(s.Estimate()) - float64(n)) / float64(n)
+	}
+	meanRelBias := sumRelBias / trials
+	const tolerance = 0.06 // MinCount's own standard error is ~1/sqrt(k) ~ 7% for k=200
+	if meanRelBias < -tolerance || meanRelBias > tolerance {
+		t.Errorf("mean relative bias over %d trials = %.3f%%, want within +/-%.1f%%", trials, meanRelBias*100, tolerance*100)
+	}
+}
+
 func TestMinCountBytes(t *testing.T) {
 	s, err := New(250)
 	if err != nil {
