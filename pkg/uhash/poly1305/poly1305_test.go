@@ -8,6 +8,7 @@
 package poly1305
 
 import (
+	"encoding/binary"
 	"math"
 	"math/rand"
 	"testing"
@@ -140,5 +141,43 @@ func TestPoly1305SetBinsZeroNoPanic(t *testing.T) {
 		if res := h.Hash(data, 1); res != 0 {
 			t.Errorf("SetBins(%d): Hash got %d, want 0 (clamped to 1 bin)", w, res)
 		}
+	}
+}
+
+// evenRNG is a stub urand.Source that always yields an even Uint64, to
+// reproduce the even-r bias deterministically regardless of the real RNG's
+// current output sequence.
+type evenRNG struct{ v uint64 }
+
+func (e *evenRNG) Uint64() uint64   { e.v += 2; return e.v }
+func (e *evenRNG) Float64() float64 { return 0 }
+func (e *evenRNG) Seed(uint64)      {}
+
+// TestPoly1305EvenRNoSignBias reproduces a sign-balance collapse: Hash/Sign
+// implement Dietzfelbinger-style multiply-shift hashing, whose universality
+// guarantee requires the multiplier r to be odd (invertible mod 2^64).
+// Before this fix, Gen() took r straight from the RNG with no parity
+// constraint; whenever the RNG produced an even value for r (reproduced here
+// via evenRNG, and previously observed in practice from a real MWC sequence),
+// every Sign() call returned the exact same value regardless of input,
+// since multiplying by an even r can never produce an odd product.
+func TestPoly1305EvenRNoSignBias(t *testing.T) {
+	h := New(&evenRNG{})
+	h.SetBins(128)
+	h.SetM(uhash.Uint64ToM(128))
+	data := h.Gen()
+
+	if binary.LittleEndian.Uint64(data[:8])&1 != 1 {
+		t.Fatal("Gen(): r is not odd despite an even-only RNG source")
+	}
+
+	const runs = 100000
+	var balance int64
+	for i := int64(0); i < runs; i++ {
+		balance += int64(h.Sign(data, i))
+	}
+	err := math.Abs(float64(balance)) / float64(runs)
+	if err >= EPSILON {
+		t.Errorf("Sign() balance error = %f, want < %f (even r should not collapse Sign to a constant)", err, EPSILON)
 	}
 }

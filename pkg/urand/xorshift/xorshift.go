@@ -8,6 +8,9 @@
 package xorshift
 
 // Xorshift implementation of a random number generator.
+//
+// Grounded in: "Xorshift RNGs" (Marsaglia, 2003). The shift triple (13, 7, 17) matches
+// the paper's own recommended 64-bit example code exactly.
 type Xorshift struct {
 	state uint64
 }

@@ -12,7 +12,12 @@ import (
 )
 
 // MWC (Multiply-with-Carry) implementation of a 64-bit random number generator.
-// Based on George Marsaglia's MWC.
+//
+// Grounded in: "Random Number Generators" (Marsaglia, 2003), generalizing Marsaglia's
+// lag-1 MWC recurrence x_n = (a*x_(n-1) + c_(n-1)) mod b to base b = 2^64, using the
+// multiplier a = 2^64 - 742, the maximal value for which a*b-1 is a safe prime at this
+// base (per the safe-prime maximal-period theory of Couture & L'Ecuyer, "Distribution
+// properties of multiply-with-carry random number generators", Math. Comp. 66, 1997).
 type MWC struct {
 	x uint64
 	c uint64
@@ -48,8 +53,11 @@ func (m *MWC) Uint32() uint32 {
 
 // Uint64 returns a random 64-bit unsigned integer.
 func (m *MWC) Uint64() uint64 {
-	// MWC multiplier from Marsaglia: a = 4294967118
-	const a uint64 = 4294967118
+	// MWC multiplier: a = 2^64 - 742, the maximal multiplier for base b = 2^64 such
+	// that a*b-1 is a safe prime (verified: both a*b-1 and (a*b-2)/2 are prime). The
+	// previous constant, 4294967118, is only safe-prime-verified for base b = 2^32 and
+	// was a mismatch with this generator's actual 64-bit-wide state/arithmetic.
+	const a uint64 = 18446744073709550874
 	hi, lo := bits.Mul64(a, m.x)
 	m.x, lo = bits.Add64(lo, m.c, 0)
 	m.c, _ = bits.Add64(hi, 0, lo) // Correct carry propagation

@@ -159,6 +159,26 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/cardinality/fm/fm.go`
 - **Note**: This citation was already essentially correct. Implementation is a precise match for the paper's "PCSA" algorithm (Fig. 1): bucket selection from part of the hash, `p(y)` (position of the first 1-bit) sets a bit in that bucket's bitmap, and the estimate reads `R` (position of the first 0-bit) per bucket and computes `E = trunc(m/phi * 2^(S/m))` with the paper's own magic constant `phi = 0.77351`.
 
+## Random Number Generation
+
+### Multiply-With-Carry (MWC)
+- **Paper**: [Random Number Generators](https://jmasm.com/index.php/jmasm/article/download/57/56/2246)
+- **Authors**: George Marsaglia
+- **Year**: 2003
+- **Venue**: Journal of Modern Applied Statistical Methods, Vol. 2, Iss. 1, Article 2
+- **Local Copy**: `papers/marsaglia_rng_2003.pdf`
+- **Implementation**: `pkg/urand/mwc/mwc.go`
+- **Note**: Generalizes Marsaglia's lag-1 MWC recurrence `x_n = (a*x_(n-1) + c_(n-1)) mod b` to base `b = 2^64`. The theoretical maximal-period requirement - that `a*b-1` be a "safe prime" - is due to Couture, R. & L'Ecuyer, P., "Distribution properties of multiply-with-carry random number generators," Mathematics of Computation 66(218), 1997, DOI 10.1090/S0025-5718-97-00827-2 (bibliographic reference only; no freely-accessible copy found, so no local PDF). The code's multiplier was `4294967118`, which is only safe-prime-verified for base `b = 2^32` (confirmed via direct primality check: `4294967118*2^32-1` is prime, `4294967118*2^64-1` is not) while the code's `x`/`c` state and `bits.Mul64`-based update actually compute the base-`2^64` recurrence. Fixed to `a = 2^64-742`, the documented maximal multiplier for which `a*2^64-1` is a safe prime (both `a*2^64-1` and `(a*2^64-2)/2` verified prime).
+
+### Xorshift
+- **Paper**: [Xorshift RNGs](https://www.jstatsoft.org/index.php/jss/article/view/v008i14/xorshift.pdf)
+- **Authors**: George Marsaglia
+- **Year**: 2003
+- **Venue**: Journal of Statistical Software, Vol. 8, Iss. 14
+- **Local Copy**: `papers/xorshift.pdf`
+- **Implementation**: `pkg/urand/xorshift/xorshift.go`
+- **Note**: The shift triple `(13, 7, 17)` matches the paper's own recommended example code exactly (`x^=(x<<13); x^=(x>>7); return (x^=(x<<17));`) and appears in the paper's table of validated full-period 64-bit triples.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
@@ -199,7 +219,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Authors**: Daniel J. Bernstein
 - **Year**: 2005
 - **Implementation**: `pkg/uhash/poly1305/poly1305.go`
-- **Note**: Strong universal hashing based on polynomial evaluation in a prime field.
+- **Note**: Strong universal hashing based on polynomial evaluation in a prime field. The actual `Hash`/`Sign` construction is Dietzfelbinger-style multiply-shift hashing (`h(x) = (r*x+s) mod 2^64`, reduced to `bins`), which requires its multiplier `r` to be odd for the universality guarantee to hold; `Gen()` previously generated `r` from the raw RNG output with no parity constraint, so an even `r` (confirmed reproducible) collapsed `Sign()` to a constant output for every input. Fixed by forcing `r` odd in `Gen()`.
 
 ### PM+ (Polynomial Multiplication Plus)
 - **Paper**: [Regular and almost universal hashing: an efficient implementation](https://arxiv.org/abs/1707.01452)

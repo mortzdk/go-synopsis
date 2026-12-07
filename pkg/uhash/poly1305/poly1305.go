@@ -45,10 +45,15 @@ func New(rng urand.Source) uhash.Uhash {
 	return v
 }
 
-// Gen generates pseudo-random data.
+// Gen generates pseudo-random data. The multiplier r is forced odd: Hash/Sign
+// implement Dietzfelbinger-style multiply-shift hashing (h(x) = (r*x+s) mod 2^64,
+// reduced to bins), whose universality guarantee requires r to be invertible mod
+// 2^64 - i.e. odd. An even r collapses the low output bit for every input (Sign
+// would then return the same value regardless of input), since multiplying by an
+// even r can never produce an odd product.
 func (v *poly) Gen() (data []byte) {
 	data = make([]byte, 16)
-	binary.LittleEndian.PutUint64(data[:8], v.rng.Uint64())
+	binary.LittleEndian.PutUint64(data[:8], v.rng.Uint64()|1)
 	binary.LittleEndian.PutUint64(data[8:], v.rng.Uint64())
 	return
 }
