@@ -11,8 +11,15 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
-// A-Chao implementation for weighted reservoir sampling.
+// A-Chao implementation for weighted reservoir sampling (Chao, 1982).
 // Maintains a sample of size k from a stream where elements have weights.
+// Grounded in the paper's Lemma 1 one-step transition: a new item is
+// accepted with probability k*w / S (S = running weight sum, including the
+// new item), i.e. its target inclusion probability k*w_i/S scaled back by
+// the k-1/k chance an existing member survives a uniform replacement - not
+// just w/S (which omits the reservoir-size factor k and, as verified by
+// direct simulation against the paper's target distribution, does not
+// produce weight-proportional inclusion probabilities).
 type AChao[T any] struct {
 	k         int
 	wsum      float64
@@ -43,7 +50,7 @@ func (a *AChao[T]) Update(item T, weight float64) {
 		a.wsum += weight
 	} else {
 		a.wsum += weight
-		if a.rng.Float64()*a.wsum <= weight {
+		if a.rng.Float64()*a.wsum <= float64(a.k)*weight {
 			idx := urand.Intn(a.rng, a.k)
 			a.reservoir[idx] = item
 		}

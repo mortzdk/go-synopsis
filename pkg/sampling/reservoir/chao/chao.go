@@ -16,6 +16,12 @@ import (
 
 // Chao implementation of streaming weighted subset sampling of exactly k items
 // with Inclusion Probability Proportional to Size (IPPS) guarantees (Chao 1982).
+// Grounded in the paper's Lemma 1 one-step transition for the "feasible"
+// case (no item's target inclusion probability has reached 1): a new item
+// is accepted with probability k*w/S (S = running weight sum, including the
+// new item), and on acceptance a uniformly random reservoir slot is
+// replaced - see pkg/sampling/reservoir/achao for a sibling implementation
+// that once omitted the k factor.
 type Chao struct {
 	k       int
 	weights []float64
