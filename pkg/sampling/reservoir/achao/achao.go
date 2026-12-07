@@ -35,6 +35,9 @@ func New[T any](k int, rng urand.Source) *AChao[T] {
 
 // Update adds an item to the reservoir with a given weight.
 func (a *AChao[T]) Update(item T, weight float64) {
+	if weight <= 0 {
+		return
+	}
 	if len(a.reservoir) < a.k {
 		a.reservoir = append(a.reservoir, item)
 		a.wsum += weight
