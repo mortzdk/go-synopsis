@@ -1,6 +1,6 @@
 //
 // count_sketch.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2017 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Distributed under terms of the MIT license.
 //

@@ -1,6 +1,6 @@
 //
 // carter_wegman.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2017 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // 4 different implementations of the Carter and Wegmann 2-universal hash
 // function.

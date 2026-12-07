@@ -1,6 +1,6 @@
 //
 // tabulation.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Tabulation Hashing implementation.
 // Reference: "Tabulation Hashing with 64-bit Keys and 32-bit Hashes" by Mikkel Thorup.

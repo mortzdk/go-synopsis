@@ -1,6 +1,6 @@
 //
 // bmi2_amd64.s
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // BMI2 implementation of select within a 64-bit word.
 //

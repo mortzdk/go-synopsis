@@ -1,6 +1,6 @@
 //
 // sketch.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2017 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // An interface used to define methods of sketches that is usually used in
 // streaming algorithms.

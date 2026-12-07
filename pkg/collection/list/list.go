@@ -1,6 +1,6 @@
 //
 // list.go
-// Copyright (C) 2022 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2022 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // A (F|L)IFO queue implementation based on the container/list standard library
 // implementation

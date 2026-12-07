@@ -1,6 +1,6 @@
 //
 // count_median_sketch.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // A Count-Median Sketch implementation
 //

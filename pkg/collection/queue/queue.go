@@ -1,6 +1,6 @@
 //
 // queue.go
-// Copyright (C) 2022 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2022 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // A (F|L)IFO queue implementation which dynamically allocates or deallocates the
 // internal size of the queue based on the data

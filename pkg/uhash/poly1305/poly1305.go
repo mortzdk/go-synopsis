@@ -1,6 +1,6 @@
 //
 // poly1305.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Poly1305 implementation.
 // Reference: "The Poly1305-AES Message-Authentication Code" by Daniel J. Bernstein.

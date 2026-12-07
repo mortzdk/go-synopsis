@@ -1,6 +1,6 @@
 //
 // pmplus.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // PMPlus implementation.
 // Reference: "Universal Hashing with P+M" by Dietzfelbinger et al.

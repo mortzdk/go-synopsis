@@ -1,6 +1,6 @@
 //
 // zobrist.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Zobrist Hashing implementation.
 // Reference: "A New Hashing Method for Cyclic Patterns" by Albert Zobrist.

@@ -1,6 +1,6 @@
 //
 // sbf.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // A Spectral Bloom Filter implementation for frequency estimation.
 //

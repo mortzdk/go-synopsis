@@ -1,6 +1,6 @@
 //
 // simd_generic.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Generic fallbacks for SIMD-accelerated bit manipulation operations.
 //

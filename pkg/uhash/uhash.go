@@ -1,6 +1,6 @@
 //
 // Uhash.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2017 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // An interface used to define methods of c-universal hash functions.
 // https://en.wikipedia.org/wiki/Universal_hashing

@@ -1,6 +1,6 @@
 //
 // wavingsketch.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // A WavingSketch implementation for frequency estimation (Point Query Mode).
 //

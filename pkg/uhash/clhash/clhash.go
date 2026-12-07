@@ -1,6 +1,6 @@
 //
 // clhash.go
-// Copyright (C) 2026 Morten Houmøller Nygaard <mortzdk@gmail.com>
+// Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // CLHASH implementation for 64-bit inputs.
 // Leverages Carry-less Multiplication (CLMUL) for high performance.
