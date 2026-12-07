@@ -10,6 +10,7 @@ package dense
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
@@ -34,6 +35,11 @@ func New() *DenseBitmap {
 // Add inserts an integer x into the bitmap. Returns true if added, false if already present.
 func (db *DenseBitmap) Add(x uint64) bool {
 	if db.Contains(x) {
+		return false
+	}
+	if x == math.MaxUint64 {
+		// Cannot grow to cover this index: doing so would require
+		// Bits() == 2^64, which overflows uint64's representable range.
 		return false
 	}
 	if x >= db.bv.Bits() {

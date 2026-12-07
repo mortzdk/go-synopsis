@@ -8,6 +8,7 @@
 package dense_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/dense"
@@ -71,5 +72,28 @@ func TestDenseBitmap_Grow(t *testing.T) {
 
 	if !found {
 		t.Error("ForEach failed to iterate to 500")
+	}
+}
+
+// TestDenseBitmap_AddMaxUint64NoPanic reproduces an out-of-bounds slice write:
+// Add(x) computes x+1 to size the backing storage, which overflows to 0 when
+// x is math.MaxUint64; the subsequent growth check is skipped, and the write
+// deep inside the backing wordvector indexes far past its length. x ==
+// math.MaxUint64 cannot be represented by this bitmap (doing so would need
+// Bits() == 2^64, which doesn't fit in a uint64), so Add must reject it
+// instead of corrupting memory.
+func TestDenseBitmap_AddMaxUint64NoPanic(t *testing.T) {
+	b := dense.New()
+
+	if b.Add(math.MaxUint64) {
+		t.Error("Expected Add(math.MaxUint64) to return false")
+	}
+
+	if b.Contains(math.MaxUint64) {
+		t.Error("Expected Contains(math.MaxUint64) to be false")
+	}
+
+	if b.Cardinality() != 0 {
+		t.Errorf("Expected cardinality 0, got %d", b.Cardinality())
 	}
 }
