@@ -27,18 +27,4 @@ Each element $i$ is selected independently with its native probability $p_i \in 
   - **Performance**: Groups unsorted weights into buckets within a factor of 2 of each other and delegates sampling to SSS, achieving $O(1 + \mu)$ expected time.
 - **[Poisson](poisson/)**: An approximate Bernoulli trial sampler.
 
-### 2. Fixed-Size Samplers (Offline Reservoir Sampling without Replacement)
-Draws exactly $k$ unique indices without replacement based on their weights in a non-streaming setting.
-
-- **[RSTree (RS-Tree Reservoir Tree)](rstree/README.md)**:
-  - **Paper**: *Reservoir Sampling in a Non-Streaming Environment*
-  - **Authors**: Kasper Eenberg, Morten Nygaard, and Kasper Green Larsen (Aarhus University, MADALGO)
-  - **Performance**: Groups weights into power-of-two buckets and constructs a bottom-up binary sum tree. Achieve **$O(k \log n)$** drawing time by updating sum paths dynamically, and restores the tree in $O(k \log n)$ time, making consecutive draws extremely fast.
-- **[Exact](exact/README.md)**: Exact weighted random sampling using a binary tree of sums.
-- **[ExactWalkers](exactwalkers/README.md)**: Uses Walker's Alias method and rejection sampling.
-- **[Efraimidis (A-Res)](efraimidis/)**: Implementing the classic Efraimidis-Spirakis weighted sampling without replacement.
-- **[Chao](chao/)**: Offline weighted random sampler.
-- **[Systematic](systematic/README.md)**:
-  - **Paper**: *On the Theory of Systematic Sampling, II*
-  - **Authors**: William G. Madow (1949)
-  - **Performance**: Performs stratified PPS systematic selection with recursive certainty unit extraction to prevent duplicates, drawing exactly $k$ items in $O(n)$ expected time.
+Fixed-size sampling without replacement (RSTree, Exact, ExactWalkers, Efraimidis/A-Res, Chao, Systematic) lives in [`pkg/sampling/reservoir`](../reservoir/README.md), not in this package.
