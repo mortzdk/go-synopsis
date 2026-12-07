@@ -16,6 +16,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/pmplus"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/twistedtabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -36,6 +37,7 @@ func TestUhash(t *testing.T) {
 		{"PMPlus", pmplus.New(rng)},
 		{"Poly1305", poly1305.New(rng)},
 		{"Tabulation", tabulation.New(rng)},
+		{"TwistedTabulation", twistedtabulation.New(rng)},
 		{"Zobrist", zobrist.New(rng)},
 	}
 

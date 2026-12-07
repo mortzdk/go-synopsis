@@ -19,6 +19,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash/pmplus"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/poly1305"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/tabulation"
+	"github.com/mortzdk/go-synopsis/pkg/uhash/twistedtabulation"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/zobrist"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -104,6 +105,7 @@ func BenchmarkGen(b *testing.B) {
 		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
 		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
 		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"TwistedTabulation", func() uhash.Uhash { return twistedtabulation.New(mwc.New(42)) }},
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 
@@ -133,6 +135,7 @@ func BenchmarkHash(b *testing.B) {
 		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
 		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
 		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"TwistedTabulation", func() uhash.Uhash { return twistedtabulation.New(mwc.New(42)) }},
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 
@@ -162,6 +165,7 @@ func BenchmarkSign(b *testing.B) {
 		{"PMPlus", func() uhash.Uhash { return pmplus.New(mwc.New(42)) }},
 		{"Poly1305", func() uhash.Uhash { return poly1305.New(mwc.New(42)) }},
 		{"Tabulation", func() uhash.Uhash { return tabulation.New(mwc.New(42)) }},
+		{"TwistedTabulation", func() uhash.Uhash { return twistedtabulation.New(mwc.New(42)) }},
 		{"Zobrist", func() uhash.Uhash { return zobrist.New(mwc.New(42)) }},
 	}
 

@@ -54,7 +54,7 @@ type Uhash interface {
 
 ## Available Hash Engines
 
-Synopsis features 7 distinct universal hashing engines. All constructors follow the `New(urand.Source)` pattern.
+Synopsis features 8 distinct universal hashing engines. All constructors follow the `New(urand.Source)` pattern.
 
 1. **[Carter-Wegman](carterwegman/README.md)**: Classical modular hashing over primes.
 2. **[CLHASH](clhash/README.md)**: Hardware-accelerated hashing utilizing CPU Carry-less Multiplication (`CLMUL`).
@@ -62,7 +62,8 @@ Synopsis features 7 distinct universal hashing engines. All constructors follow 
 4. **[PMPlus](pmplus/README.md)**: Lemire's Polynomial Multiplication Plus hashing.
 5. **[Poly1305](poly1305/README.md)**: Universal hash adapted from Bernstein's MAC.
 6. **[Tabulation Hashing](tabulation/README.md)**: 3-independent lookup-table hashing.
-7. **[Zobrist Hashing](zobrist/README.md)**: Cache-friendly lookup-table hashing.
+7. **[Twisted Tabulation Hashing](twistedtabulation/README.md)**: Tabulation hashing with a low-cost twist for stronger Chernoff-style concentration.
+8. **[Zobrist Hashing](zobrist/README.md)**: Cache-friendly lookup-table hashing.
 
 ## Benchmarking & Comparison
 
