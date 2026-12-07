@@ -303,4 +303,5 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 2016
 - **Supervisors**: Gerth Stølting Brodal (main), Kasper Green Larsen (project)
 - **Local Copy**: `papers/thesis.pdf`
-- **Note**: This thesis provides the analytical foundation and experimental evaluation for several of the implementations in this repository.
+- **Implementation**: `pkg/heavyhitter/sketchtopk/sketchtopk.go`
+- **Note**: This thesis provides the analytical foundation and experimental evaluation for several of the implementations in this repository. Its Theorem 10 (Count-Median Sketch L1 guarantee: a width of `O(1/epsilon)`, matching Count-Min's sizing rather than a native L2-type `O(1/epsilon^2)`, still yields a valid L1-norm bound) is specific to Count-Median; `sketchtopk.NewCountSketchHeap` applies the same L2-to-L1 conversion technique by analogy to Count-Sketch (scaling epsilon to sqrt(epsilon)) - a prior version of the code's own comment incorrectly attributed this directly to Theorem 10, which the thesis never states for Count-Sketch (the thesis does not cover Count-Sketch at all); corrected.

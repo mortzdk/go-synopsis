@@ -7,6 +7,8 @@
 
 // Package sketchtopk provides approximate probabilistic Top-K heavy hitter trackers
 // using Count-Min or Count-Median sketches combined with a Min-Heap.
+//
+// Grounded in: "Estimating Frequencies and Finding Heavy Hitters" (Hovmand & Nygaard, 2016), for the Count-Median L1-at-Count-Min-space scaling (Theorem 10) generalized here to Count-Sketch.
 package sketchtopk
 
 import (
@@ -69,9 +71,13 @@ func NewCountMinHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta 
 }
 
 // NewCountSketchHeap creates a new Count-Sketch + Heap Top-K heavy hitter tracker.
-// Per Theorem 10 (Hovmand & Nygaard, 2016), epsilon is internally scaled to sqrt(epsilon)
-// so that the Count-Sketch width matches Count-Min's O(1/ε) sizing, providing an
-// L1-norm guarantee at equivalent space.
+// Count-Sketch natively gives an L2-norm guarantee at width O(1/epsilon^2); epsilon
+// is internally scaled to sqrt(epsilon) so the resulting width matches Count-Min's
+// O(1/epsilon) sizing, yielding an L1-norm guarantee at equivalent space. This is the
+// same L2-to-L1 conversion technique Theorem 10 (Hovmand & Nygaard, 2016) proves for
+// Count-Median - that theorem is specific to Count-Median and the thesis does not
+// cover Count-Sketch directly, but the underlying technique (also noted there via
+// Gilbert & Indyk) applies the same way here.
 func NewCountSketchHeap(k int, h uhash.Uhash, factor float64, epsilon float64, delta float64) (*SketchHeap, error) {
 	cms := countsketch.New()
 	if err := cms.Init(h, factor, math.Sqrt(epsilon), delta); err != nil {
