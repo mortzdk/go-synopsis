@@ -8,6 +8,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmincu"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/sbf"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/wavingsketch"
@@ -38,6 +39,20 @@ func TestL1TheoreticalGuarantees(t *testing.T) {
 			name: "CountMin",
 			factory: func(h uhash.Uhash) frequency.Query {
 				s := countmin.New()
+				_ = s.Init(h, math.E, eps, delta)
+				return s
+			},
+		},
+		{
+			// Conservative Update is sized identically to plain Count-Min
+			// for the same (base, epsilon, delta); since it only ever raises
+			// a subset of the counters plain Count-Min's unconditional
+			// increment would (see countmincu's own
+			// TestCountMinCUNeverWorseThanCountMin), it inherits the exact
+			// same L1 guarantee, never a weaker one.
+			name: "CountMinCU",
+			factory: func(h uhash.Uhash) frequency.Query {
+				s := countmincu.New()
 				_ = s.Init(h, math.E, eps, delta)
 				return s
 			},
