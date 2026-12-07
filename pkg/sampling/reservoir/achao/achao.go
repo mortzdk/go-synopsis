@@ -40,8 +40,7 @@ func (a *AChao[T]) Update(item T, weight float64) {
 		a.wsum += weight
 	} else {
 		a.wsum += weight
-		prob := weight / a.wsum
-		if a.rng.Float64() <= prob {
+		if a.rng.Float64()*a.wsum <= weight {
 			idx := urand.Intn(a.rng, a.k)
 			a.reservoir[idx] = item
 		}
@@ -56,5 +55,6 @@ func (a *AChao[T]) Draw() []T {
 // Reset clears the reservoir.
 func (a *AChao[T]) Reset() {
 	a.wsum = 0
+	clear(a.reservoir)
 	a.reservoir = a.reservoir[:0]
 }

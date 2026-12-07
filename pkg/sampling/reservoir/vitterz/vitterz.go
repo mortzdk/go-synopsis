@@ -22,7 +22,7 @@ type AlgorithmZ[T any] struct {
 	reservoir  []T
 	rng        urand.Source
 	W          float64
-	rowstoskip float64
+	rowstoskip uint64
 }
 
 // New creates a new Algorithm Z sampler with reservoir size k.
@@ -51,12 +51,12 @@ func (r *AlgorithmZ[T]) Update(item T) {
 		return
 	}
 
-	if r.rowstoskip <= 0 {
+	if r.rowstoskip == 0 {
 		j := urand.Intn(r.rng, r.k)
 		r.reservoir[j] = item
 		r.rowstoskip = r.getSkip()
 	} else {
-		r.rowstoskip -= 1.0
+		r.rowstoskip--
 	}
 }
 
@@ -68,6 +68,7 @@ func (r *AlgorithmZ[T]) Draw() []T {
 // Reset clears the reservoir.
 func (r *AlgorithmZ[T]) Reset() {
 	r.n = 0
+	clear(r.reservoir)
 	r.reservoir = r.reservoir[:0]
 	r.rowstoskip = 0
 	r.W = 0
@@ -76,7 +77,7 @@ func (r *AlgorithmZ[T]) Reset() {
 // getSkip calculates the number of elements to skip.
 // Ported from PostgreSQL src/backend/utils/misc/sampling.c which implements
 // Vitter's Algorithm Z / Algorithm X.
-func (r *AlgorithmZ[T]) getSkip() float64 {
+func (r *AlgorithmZ[T]) getSkip() uint64 {
 	t := float64(r.n)
 	k := float64(r.k)
 
@@ -91,7 +92,7 @@ func (r *AlgorithmZ[T]) getSkip() float64 {
 			t += 1.0
 			quot *= (t - k) / t
 		}
-		return s
+		return uint64(s)
 	}
 
 	// Algorithm Z
@@ -132,5 +133,5 @@ func (r *AlgorithmZ[T]) getSkip() float64 {
 			break
 		}
 	}
-	return S
+	return uint64(S)
 }

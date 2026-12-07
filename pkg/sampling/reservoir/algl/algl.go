@@ -28,14 +28,12 @@ func New[T any](k int, rng urand.Source) *AlgorithmL[T] {
 	if k <= 0 {
 		return nil
 	}
-	res := &AlgorithmL[T]{
+	return &AlgorithmL[T]{
 		k:         k,
 		n:         0,
 		reservoir: make([]T, 0, k),
 		rng:       rng,
 	}
-	res.initW()
-	return res
 }
 
 func (r *AlgorithmL[T]) initW() {
@@ -71,5 +69,6 @@ func (r *AlgorithmL[T]) Draw() []T {
 // Reset clears the reservoir.
 func (r *AlgorithmL[T]) Reset() {
 	r.n = 0
+	clear(r.reservoir)
 	r.reservoir = r.reservoir[:0]
 }

@@ -22,6 +22,7 @@ type ExactWalkers struct {
 	initialTotalWeight uint64
 	w                  *walkers.Walkers
 	rng                urand.Source
+	bv                 []uint64
 }
 
 // New creates a new ExactWalkers sampler.
@@ -42,6 +43,8 @@ func New(k int, weights []uint64, rng urand.Source) *ExactWalkers {
 		initialTotalWeight += val
 	}
 
+	words := (len(weights) + 63) / 64
+
 	return &ExactWalkers{
 		k:                  k,
 		n:                  len(weights),
@@ -49,14 +52,15 @@ func New(k int, weights []uint64, rng urand.Source) *ExactWalkers {
 		initialTotalWeight: initialTotalWeight,
 		w:                  w,
 		rng:                rng,
+		bv:                 make([]uint64, words),
 	}
 }
 
 // Draw returns a sample of exactly k unique indices.
 func (e *ExactWalkers) Draw() []uint64 {
 	sampled := make([]uint64, 0, e.k)
-	words := (e.n + 63) / 64
-	bv := make([]uint64, words)
+	clear(e.bv)
+	bv := e.bv
 
 	totalWeight := e.initialTotalWeight
 
@@ -69,8 +73,8 @@ func (e *ExactWalkers) Draw() []uint64 {
 		attempts++
 
 		d := e.w.Draw()
-		word := d / 64
-		idx := d % 64
+		word := d >> 6
+		idx := d & 63
 		pattern := uint64(1) << idx
 
 		if (bv[word] & pattern) == 0 {
@@ -93,9 +97,9 @@ func (e *ExactWalkers) Draw() []uint64 {
 			var runningSum uint64
 			found := false
 			for i := 0; i < e.n; i++ {
-				word := i / 64
-				idx := i % 64
-				pattern := uint64(1) << idx
+				word := i >> 6
+				idx := i & 63
+				pattern := uint64(1) << uint(idx)
 				if (bv[word] & pattern) == 0 {
 					w := e.weights[i]
 					if r < runningSum+w {
@@ -112,9 +116,9 @@ func (e *ExactWalkers) Draw() []uint64 {
 			if !found {
 				// Precision guard fallback
 				for i := 0; i < e.n; i++ {
-					word := i / 64
-					idx := i % 64
-					pattern := uint64(1) << idx
+					word := i >> 6
+					idx := i & 63
+					pattern := uint64(1) << uint(idx)
 					if (bv[word] & pattern) == 0 {
 						bv[word] |= pattern
 						sampled = append(sampled, uint64(i))
@@ -130,9 +134,9 @@ func (e *ExactWalkers) Draw() []uint64 {
 	// 3. Fallback Tier 2: Uniform fill (runs if we exhausted all positive weights)
 	if q < e.k {
 		for i := 0; i < e.n; i++ {
-			word := i / 64
-			idx := i % 64
-			if (bv[word] & (uint64(1) << idx)) == 0 {
+			word := i >> 6
+			idx := i & 63
+			if (bv[word] & (uint64(1) << uint(idx))) == 0 {
 				if q >= e.k {
 					break
 				}
@@ -147,5 +151,5 @@ func (e *ExactWalkers) Draw() []uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (e *ExactWalkers) Space() uint64 {
-	return uint64(unsafe.Sizeof(*e)) + uint64(len(e.weights))*8 + e.w.Space()
+	return uint64(unsafe.Sizeof(*e)) + uint64(len(e.weights))*8 + uint64(len(e.bv))*8 + e.w.Space()
 }

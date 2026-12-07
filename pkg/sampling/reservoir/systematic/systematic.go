@@ -8,7 +8,7 @@
 package systematic
 
 import (
-	"math/rand"
+	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -105,9 +105,11 @@ func (s *Systematic) Draw() []uint64 {
 	}
 
 	// Shuffle the final selection to ensure uniformity in return order
-	rand.New(rand.NewSource(int64(s.rng.Uint64()))).Shuffle(len(sampled), func(i, j int) {
+	for i := len(sampled) - 1; i > 0; i-- {
+		hi, _ := bits.Mul64(s.rng.Uint64(), uint64(i+1))
+		j := int(hi)
 		sampled[i], sampled[j] = sampled[j], sampled[i]
-	})
+	}
 
 	return sampled
 }

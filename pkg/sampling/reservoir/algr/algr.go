@@ -54,5 +54,6 @@ func (r *AlgorithmR[T]) Draw() []T {
 // Reset clears the reservoir.
 func (r *AlgorithmR[T]) Reset() {
 	r.n = 0
+	clear(r.reservoir)
 	r.reservoir = r.reservoir[:0]
 }

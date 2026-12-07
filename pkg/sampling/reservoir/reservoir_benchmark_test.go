@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir/achao"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/reservoir/aexpj"
@@ -136,9 +137,11 @@ func BenchmarkReservoirSampling(b *testing.B) {
 
 					b.Run(name, func(b *testing.B) {
 						b.ResetTimer()
+						p := pmu.Start()
 						for i := 0; b.Loop(); i++ {
 							_ = sampler.Draw()
 						}
+						p.Stop(b)
 						b.ReportMetric(float64(sampler.Space()), "Space")
 						maxErr := computeReservoirMaxErr(sampler, weightsF, k)
 						b.ReportMetric(maxErr, "MaxErr")
@@ -178,6 +181,7 @@ func BenchmarkOnlineReservoirSampling(b *testing.B) {
 					b.Run(name, func(b *testing.B) {
 						sampler := tc.factory()
 						b.ResetTimer()
+						p := pmu.Start()
 						for i := 0; b.Loop(); i++ {
 							sampler.Reset()
 							for j := 0; j < n; j++ {
@@ -185,6 +189,7 @@ func BenchmarkOnlineReservoirSampling(b *testing.B) {
 							}
 							_ = sampler.Draw()
 						}
+						p.Stop(b)
 						b.ReportMetric(float64(k*8), "Space")
 					})
 				}
@@ -205,6 +210,7 @@ func BenchmarkOnlineReservoirSampling(b *testing.B) {
 					b.Run(name, func(b *testing.B) {
 						sampler := tc.factory()
 						b.ResetTimer()
+						p := pmu.Start()
 						for i := 0; b.Loop(); i++ {
 							sampler.Reset()
 							for j := 0; j < n; j++ {
@@ -212,6 +218,7 @@ func BenchmarkOnlineReservoirSampling(b *testing.B) {
 							}
 							_ = sampler.Draw()
 						}
+						p.Stop(b)
 						space := k * 8
 						if tc.name == "ARes" || tc.name == "AExpJ" || tc.name == "Varopt" {
 							space = k * 16

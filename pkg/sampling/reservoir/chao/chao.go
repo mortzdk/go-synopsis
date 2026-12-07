@@ -8,7 +8,7 @@
 package chao
 
 import (
-	"math/rand"
+	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/urand"
@@ -72,9 +72,11 @@ func (c *Chao) Draw() []uint64 {
 	}
 
 	// Shuffle the final selection to ensure uniformity in return order
-	rand.New(rand.NewSource(int64(c.rng.Uint64()))).Shuffle(c.k, func(i, j int) {
+	for i := c.k - 1; i > 0; i-- {
+		hi, _ := bits.Mul64(c.rng.Uint64(), uint64(i+1))
+		j := int(hi)
 		res[i], res[j] = res[j], res[i]
-	})
+	}
 
 	return res
 }

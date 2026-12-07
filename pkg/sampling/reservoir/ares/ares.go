@@ -8,7 +8,6 @@
 package ares
 
 import (
-	"container/heap"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"math"
 )
@@ -20,20 +19,40 @@ type itemWithKey[T any] struct {
 
 type aresHeap[T any] []itemWithKey[T]
 
-func (h aresHeap[T]) Len() int           { return len(h) }
-func (h aresHeap[T]) Less(i, j int) bool { return h[i].key < h[j].key }
-func (h aresHeap[T]) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-
-func (h *aresHeap[T]) Push(x any) {
-	*h = append(*h, x.(itemWithKey[T]))
+func heapPush[T any](h *aresHeap[T], x itemWithKey[T]) {
+	*h = append(*h, x)
+	up(h, len(*h)-1)
 }
 
-func (h *aresHeap[T]) Pop() any {
-	old := *h
-	n := len(old)
-	x := old[n-1]
-	*h = old[0 : n-1]
-	return x
+
+func up[T any](h *aresHeap[T], j int) {
+	for {
+		i := (j - 1) / 2
+		if i == j || !((*h)[j].key < (*h)[i].key) {
+			break
+		}
+		(*h)[i], (*h)[j] = (*h)[j], (*h)[i]
+		j = i
+	}
+}
+
+func down[T any](h *aresHeap[T], i0, n int) {
+	i := i0
+	for {
+		j1 := 2*i + 1
+		if j1 >= n || j1 < 0 {
+			break
+		}
+		j := j1
+		if j2 := j1 + 1; j2 < n && (*h)[j2].key < (*h)[j].key {
+			j = j2
+		}
+		if !((*h)[j].key < (*h)[i].key) {
+			break
+		}
+		(*h)[i], (*h)[j] = (*h)[j], (*h)[i]
+		i = j
+	}
 }
 
 // ARes implementation for weighted reservoir sampling (Efraimidis and Spirakis).
@@ -50,7 +69,6 @@ func New[T any](k int, rng urand.Source) *ARes[T] {
 		return nil
 	}
 	pq := make(aresHeap[T], 0, k)
-	heap.Init(&pq)
 	return &ARes[T]{
 		k:   k,
 		pq:  &pq,
@@ -66,17 +84,17 @@ func (a *ARes[T]) Update(item T, weight float64) {
 	u := a.rng.Float64()
 	key := math.Pow(u, 1.0/weight)
 
-	if a.pq.Len() < a.k {
-		heap.Push(a.pq, itemWithKey[T]{item: item, key: key})
+	if len(*a.pq) < a.k {
+		heapPush(a.pq, itemWithKey[T]{item: item, key: key})
 	} else if key > (*a.pq)[0].key {
-		heap.Pop(a.pq)
-		heap.Push(a.pq, itemWithKey[T]{item: item, key: key})
+		(*a.pq)[0] = itemWithKey[T]{item: item, key: key}
+		down(a.pq, 0, len(*a.pq))
 	}
 }
 
 // Draw returns the current reservoir.
 func (a *ARes[T]) Draw() []T {
-	samples := make([]T, 0, a.pq.Len())
+	samples := make([]T, 0, len(*a.pq))
 	for _, it := range *a.pq {
 		samples = append(samples, it.item)
 	}
@@ -85,5 +103,6 @@ func (a *ARes[T]) Draw() []T {
 
 // Reset clears the reservoir.
 func (a *ARes[T]) Reset() {
+	clear(*a.pq)
 	*a.pq = (*a.pq)[:0]
 }
