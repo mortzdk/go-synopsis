@@ -18,6 +18,7 @@ The package defines two core interfaces:
 * **`DenseBitmap`**: Backed by high-performance 64-bit aligned `wordvector`. Best for dense or tightly clustered ranges of integers.
 * **`SparseBitmap`**: Segmented dynamic map of `wordvector` blocks (each segment covers 65,536 bits). Prevents memory blowup on scattered keys while maintaining rapid, word-aligned updates.
 * **`WAHBitmap`**: Compressed Word-Aligned Hybrid bitmap. Achieves near-optimal compression for contiguous blocks of bits but is slow for active mutations due to full compression cycles.
+* **`EWAHBitmap`**: Compressed Enhanced Word-Aligned Hybrid bitmap. Like `WAHBitmap` but with full 32-bit (rather than 31-bit) dirty/literal words and wider run-length counters, which the source paper shows never inflates past the uncompressed size (within 0.1%) and lets a decoder skip whole runs of dirty words instead of touching every one.
 * **`RoaringBitmap`**: A wrapper around `github.com/RoaringBitmap/roaring` that dynamically changes sub-container representations (Array, Bitmap, or Run) to balance speed and compression.
 
 ---

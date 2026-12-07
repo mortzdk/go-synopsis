@@ -12,6 +12,7 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/dense"
+	"github.com/mortzdk/go-synopsis/pkg/bitmap/ewah"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/roaring"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/sparse"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/wah"
@@ -25,6 +26,7 @@ func TestBitmapImplementations_Basic(t *testing.T) {
 		{"Dense", func() bitmap.Bitmap { return dense.New() }},
 		{"Sparse", func() bitmap.Bitmap { return sparse.New() }},
 		{"WAH", func() bitmap.Bitmap { return wah.New() }},
+		{"EWAH", func() bitmap.Bitmap { return ewah.New() }},
 		{"Roaring", func() bitmap.Bitmap { return roaring.New() }},
 	}
 
@@ -110,6 +112,7 @@ func TestBitmapImplementations_UnionAndIntersection(t *testing.T) {
 		"Dense":   func() bitmap.Bitmap { return dense.New() },
 		"Sparse":  func() bitmap.Bitmap { return sparse.New() },
 		"WAH":     func() bitmap.Bitmap { return wah.New() },
+		"EWAH":    func() bitmap.Bitmap { return ewah.New() },
 		"Roaring": func() bitmap.Bitmap { return roaring.New() },
 	}
 
@@ -161,6 +164,7 @@ func TestBitmap_RankSelect(t *testing.T) {
 		{"Dense", func() bitmap.Bitmap { return dense.New() }},
 		{"Sparse", func() bitmap.Bitmap { return sparse.New() }},
 		{"WAH", func() bitmap.Bitmap { return wah.New() }},
+		{"EWAH", func() bitmap.Bitmap { return ewah.New() }},
 		{"Roaring", func() bitmap.Bitmap { return roaring.New() }},
 	}
 

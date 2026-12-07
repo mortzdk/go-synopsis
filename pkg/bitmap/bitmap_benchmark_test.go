@@ -14,6 +14,7 @@ import (
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/dense"
+	"github.com/mortzdk/go-synopsis/pkg/bitmap/ewah"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/roaring"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/sparse"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/wah"
@@ -33,6 +34,8 @@ func newBitmap(name string) bitmap.Bitmap {
 		return sparse.New()
 	case "WAH":
 		return wah.New()
+	case "EWAH":
+		return ewah.New()
 	case "Roaring":
 		return roaring.New()
 	default:
@@ -42,7 +45,7 @@ func newBitmap(name string) bitmap.Bitmap {
 
 // BenchmarkAdd benchmarks the performance of inserting items into the bitmap.
 func BenchmarkAdd(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 
 	// Sequential addition
 	for _, impl := range implementations {
@@ -81,7 +84,7 @@ func BenchmarkAdd(b *testing.B) {
 
 // BenchmarkContains benchmarks point queries on populated bitmaps.
 func BenchmarkContains(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(50000)
 
 	for _, impl := range implementations {
@@ -106,7 +109,7 @@ func BenchmarkContains(b *testing.B) {
 
 // BenchmarkUnion benchmarks the bitwise Union operation.
 func BenchmarkUnion(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(20000)
 
 	for _, impl := range implementations {
@@ -134,7 +137,7 @@ func BenchmarkUnion(b *testing.B) {
 
 // BenchmarkIntersection benchmarks the bitwise Intersection operation.
 func BenchmarkIntersection(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(20000)
 
 	for _, impl := range implementations {
@@ -162,7 +165,7 @@ func BenchmarkIntersection(b *testing.B) {
 
 // BenchmarkRank benchmarks the Rank operation (elements <= x).
 func BenchmarkRank(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(50000)
 
 	for _, impl := range implementations {
@@ -214,7 +217,7 @@ func BenchmarkRank(b *testing.B) {
 
 // BenchmarkSelect benchmarks the Select operation (k-th smallest element).
 func BenchmarkSelect(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(50000)
 
 	for _, impl := range implementations {
@@ -302,7 +305,7 @@ func TestPrintSpaceUsage(t *testing.T) {
 		},
 	}
 
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 
 	fmt.Println("\n=======================================================")
 	fmt.Println("             BITMAP SPACE USAGE COMPARISON             ")
@@ -321,7 +324,7 @@ func TestPrintSpaceUsage(t *testing.T) {
 
 // BenchmarkForEach benchmarks the ForEach operation.
 func BenchmarkForEach(b *testing.B) {
-	implementations := []string{"Dense", "Sparse", "WAH", "Roaring"}
+	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 	size := uint64(50000)
 
 	for _, impl := range implementations {
