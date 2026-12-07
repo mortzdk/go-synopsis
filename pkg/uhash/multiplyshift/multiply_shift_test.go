@@ -5,11 +5,12 @@
 // Distributed under terms of the MIT license.
 //
 
-// Package carterwegman provides implementations of the carter wegman hash
+// Package multiplyshift provides implementations of the multiply-shift hash
 // functions
 package multiplyshift
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math"
 	"math/rand"
@@ -290,5 +291,31 @@ func TestMultiplyShiftSeedAndReset(t *testing.T) {
 	h1.Reset()
 	h2.Reset()
 
-	// TODO: check reset of hash generates same hashes
+	// Reset() must restore the engine to the exact same deterministic state
+	// as a freshly constructed instance that was never re-seeded - checked
+	// by comparing Gen()'s raw bytes, and every Hash() output derived from
+	// them, bit for bit against a fresh instance.
+	fresh1 := New1Uni(mwc.New(42))
+	fresh2 := New2Uni(mwc.New(42))
+
+	data1Reset := h1.Gen()
+	data1Fresh := fresh1.Gen()
+	if !bytes.Equal(data1Reset, data1Fresh) {
+		t.Fatalf("New1Uni: Reset() after Seed(1337) produced Gen() = %v, want %v (fresh instance)", data1Reset, data1Fresh)
+	}
+
+	data2Reset := h2.Gen()
+	data2Fresh := fresh2.Gen()
+	if !bytes.Equal(data2Reset, data2Fresh) {
+		t.Fatalf("New2Uni: Reset() after Seed(1337) produced Gen() = %v, want %v (fresh instance)", data2Reset, data2Fresh)
+	}
+
+	for _, i := range []int64{0, 1, 2, 100, -1} {
+		if got, want := h1.Hash(data1Reset, i), fresh1.Hash(data1Fresh, i); got != want {
+			t.Errorf("New1Uni: Hash(%d) after Reset = %d, want %d (fresh instance)", i, got, want)
+		}
+		if got, want := h2.Hash(data2Reset, i), fresh2.Hash(data2Fresh, i); got != want {
+			t.Errorf("New2Uni: Hash(%d) after Reset = %d, want %d (fresh instance)", i, got, want)
+		}
+	}
 }
