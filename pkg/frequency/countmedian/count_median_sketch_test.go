@@ -8,6 +8,7 @@
 package countmedian
 
 import (
+	"math"
 	"sort"
 	"testing"
 
@@ -347,35 +348,35 @@ func testCountMedianSketchError(t *testing.T, h uhash.Uhash, b float64, epsilon 
 
 func TestCountMedianSketchDepth(t *testing.T) {
 	cms := New()
-	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2)
+	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2)
 	if err != nil {
 		t.Error("expected nil error, got", err)
 		return
 	}
 
-	// log2(5) / log2(2) = 2.3219 -> ceil = 3
-	if cms.Depth() != 3 {
-		t.Error("expected depth 3, got", cms.Depth())
+	// gap = 0.5-1/4 = 0.25; ceil(ln(5) / (2*0.25^2)) = ceil(12.875) = 13
+	if cms.Depth() != 13 {
+		t.Error("expected depth 13, got", cms.Depth())
 	}
 }
 
 func TestCountMedianSketchWidth(t *testing.T) {
 	cms := New()
-	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 2, 0.25, 0.2)
+	err := cms.Init(carterwegman.New1Uni(xorshift.New(42)), 4, 0.25, 0.2)
 	if err != nil {
 		t.Error("expected nil error, got", err)
 		return
 	}
 
-	// ceil(2 * 1 / 0.25) = 8
-	if cms.Width() != 8 {
-		t.Error("expected width 8, got", cms.Width())
+	// ceil(4 * 1 / 0.25) = 16
+	if cms.Width() != 16 {
+		t.Error("expected width 16, got", cms.Width())
 	}
 }
 
 func TestCountMedianSketchEpsilonAndDelta(t *testing.T) {
 	cms := New()
-	err := cms.InitFixed(carterwegman.New1Uni(xorshift.New(42)), 2, 8, 3)
+	err := cms.InitFixed(carterwegman.New1Uni(xorshift.New(42)), 4, 16, 13)
 	if err != nil {
 		t.Error("expected nil error, got", err)
 		return
@@ -385,33 +386,35 @@ func TestCountMedianSketchEpsilonAndDelta(t *testing.T) {
 		t.Error("expected epsilon 0.25, got", cms.Epsilon())
 	}
 
-	if cms.Delta() != 0.125 { // 2^-3 = 0.125
-		t.Error("expected delta 0.125, got", cms.Delta())
+	// gap = 0.25; exp(-2*13*0.25^2) = exp(-1.625) = 0.19691167520419406
+	const wantDelta = 0.19691167520419406
+	if math.Abs(cms.Delta()-wantDelta) > 1e-9 {
+		t.Error("expected delta", wantDelta, "got", cms.Delta())
 	}
 }
 
 func TestCountMedianSketchReset(t *testing.T) {
-	testCountMedianSketchReset(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchReset(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchVerySimple(t *testing.T) {
-	testCountMedianSketchVerySimple(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchVerySimple(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchPoint(t *testing.T) {
-	testCountMedianSketchPoint(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchPoint(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchRangeSum(t *testing.T) {
-	testCountMedianSketchRangeSum(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchRangeSum(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchPrecision(t *testing.T) {
-	testCountMedianSketchPrecision(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchPrecision(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchError(t *testing.T) {
-	testCountMedianSketchError(t, carterwegman.New2UniP2(xorshift.New(42)), 2, 0.25, 0.2, "CW2UniP2")
+	testCountMedianSketchError(t, carterwegman.New2UniP2(xorshift.New(42)), 3, 0.25, 0.2, "CW2UniP2")
 }
 
 func TestCountMedianSketchErrors(t *testing.T) {
@@ -420,26 +423,34 @@ func TestCountMedianSketchErrors(t *testing.T) {
 
 	// Init errors
 	if err := cms.Init(h, 1.9, 0.1, 0.1); err == nil {
-		t.Error("expected error for base < 2")
+		t.Error("expected error for base <= 2")
 	}
-	if err := cms.Init(h, 2.0, 0.6, 0.1); err == nil {
+	// Exactly 2 is also invalid: the Hoeffding majority-vote depth formula
+	// requires 1/base < 0.5 strictly.
+	if err := cms.Init(h, 2.0, 0.1, 0.1); err == nil {
+		t.Error("expected error for base == 2")
+	}
+	if err := cms.Init(h, 3.0, 0.6, 0.1); err == nil {
 		t.Error("expected error for epsilon > 0.5")
 	}
-	if err := cms.Init(h, 2.0, 0.1, 0.6); err == nil {
+	if err := cms.Init(h, 3.0, 0.1, 0.6); err == nil {
 		t.Error("expected error for delta > 0.5")
 	}
 
 	// InitFixed errors
-	if err := cms.InitFixed(h, 2.0, 0, 10); err == nil {
+	if err := cms.InitFixed(h, 3.0, 0, 10); err == nil {
 		t.Error("expected error for width <= 0")
 	}
-	if err := cms.InitFixed(h, 2.0, 10, 0); err == nil {
+	if err := cms.InitFixed(h, 3.0, 10, 0); err == nil {
 		t.Error("expected error for depth <= 0")
 	}
 	if err := cms.InitFixed(h, 1.9, 10, 10); err == nil {
-		t.Error("expected error for base < 2")
+		t.Error("expected error for base <= 2")
 	}
-	if err := cms.InitFixed(h, 2.0, 2, 1); err == nil {
+	if err := cms.InitFixed(h, 2.0, 10, 10); err == nil {
+		t.Error("expected error for base == 2")
+	}
+	if err := cms.InitFixed(h, 3.0, 10, 10); err == nil {
 		t.Error("expected error for delta > 0.5")
 	}
 	if err := cms.InitFixed(h, 10.0, 4, 10); err == nil {
@@ -450,7 +461,7 @@ func TestCountMedianSketchErrors(t *testing.T) {
 func TestCountMedianSketchMethods(t *testing.T) {
 	cms := New().(*Sketch)
 	h := carterwegman.New2UniP2(xorshift.New(0))
-	cms.Init(h, 2.0, 0.1, 0.1)
+	cms.Init(h, 3.0, 0.1, 0.1)
 
 	if cms.Depth() <= 0 {
 		t.Error("expected depth > 0")
@@ -458,8 +469,8 @@ func TestCountMedianSketchMethods(t *testing.T) {
 	if cms.Width() <= 0 {
 		t.Error("expected width > 0")
 	}
-	if cms.Base() != 2.0 {
-		t.Errorf("expected base 2.0, got %f", cms.Base())
+	if cms.Base() != 3.0 {
+		t.Errorf("expected base 3.0, got %f", cms.Base())
 	}
 	if cms.Epsilon() != 0.1 {
 		t.Errorf("expected epsilon 0.1, got %f", cms.Epsilon())
@@ -478,6 +489,34 @@ func TestCountMedianSketchInitErrorsAdditional(t *testing.T) {
 
 	if err := cms.Init(h, 2.0, 0.1, 0.1); err == nil {
 		t.Error("expected error for c < 1")
+	}
+}
+
+// TestCountMedianSketchDepthMeetsHoeffdingBound guards against reintroducing
+// the fixed bug: Point takes the MEDIAN of the rows, so a depth formula sized
+// for a MIN estimator (Count-Min's AND-of-all-rows d=ceil(log_b(1/delta)))
+// silently under-provisions depth for the majority-vote failure event. This
+// checks the chosen depth algebraically satisfies the Hoeffding bound that
+// actually governs a median combiner: 2*d*gap^2 >= ln(1/delta), where
+// gap = 0.5 - 1/base.
+func TestCountMedianSketchDepthMeetsHoeffdingBound(t *testing.T) {
+	h := carterwegman.New2UniP2(xorshift.New(0))
+
+	for _, b := range []float64{2.01, 2.1, 2.5, 3, 4, 10, 100} {
+		for _, delta := range []float64{0.1, 0.01, 0.001} {
+			cms := New().(*Sketch)
+			if err := cms.Init(h, b, 0.1, delta); err != nil {
+				t.Fatalf("Init(b=%v, delta=%v) failed: %v", b, delta, err)
+			}
+
+			d := float64(cms.Depth())
+			gap := 0.5 - (1.0 / b)
+			lhs := 2 * d * gap * gap
+			rhs := math.Log(1.0 / delta)
+			if lhs < rhs {
+				t.Errorf("b=%v delta=%v: depth %d does not meet the Hoeffding bound (2*d*gap^2=%f < ln(1/delta)=%f)", b, delta, cms.Depth(), lhs, rhs)
+			}
+		}
 	}
 }
 

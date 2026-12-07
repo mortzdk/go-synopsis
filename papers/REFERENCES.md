@@ -8,7 +8,9 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [An Improved Data Stream Summary: The Count-Min Sketch and its Applications](http://dimacs.rutgers.edu/~graham/pubs/papers/cm-full.pdf)
 - **Authors**: Graham Cormode and S. Muthukrishnan
 - **Year**: 2005
+- **Local Copy**: papers/count_min_sketch.pdf
 - **Implementation**: `pkg/frequency/countmin/count_min_sketch.go`
+- **Note**: Verified against Theorem 1's exact `w = ceil(e/epsilon)`, `d = ceil(ln(1/delta))` sizing (for a pairwise-independent hash, base-e). `Init`'s formulas, `w = ceil(b*c/epsilon)` and `d = ceil(log_b(1/delta))`, are a sound generalization of the same Markov-inequality proof to an arbitrary log base `b` and hash universality constant `c >= 1` (recovering the paper's exact bound at `b=e, c=1`): widening `w` by a factor `b*c` instead of `e` lowers each row's failure probability to `1/b` (by the same Markov argument, since a `c`-almost-universal hash only weakens the per-row collision bound by that factor), and `d = log_b(1/delta)` independent rows then drive the combined (all-rows-fail) probability down to `delta`. `Update`/`Point` match the paper's update and min-estimator procedures (§4.1) exactly. `RangeSum` here is a self-documented naive per-element loop, not the paper's dyadic range-tree construction (Theorem 4/§4.2) - no accuracy claim is made for it beyond the sum of per-item `Point` errors.
 
 ### Count-Sketch
 - **Paper**: [Finding frequent items in data streams](https://www.cs.princeton.edu/~moses/papers/frequent.pdf)
@@ -20,7 +22,7 @@ This folder contains the original research papers for the algorithms implemented
 ### Count-Median Sketch
 - **Thesis Reference**: Morten Houmøller Nygaard's Master's Thesis (2016) — see Theses section below.
 - **Implementation**: `pkg/frequency/countmedian/count_median_sketch.go`
-- **Note**: A reduced-bias variant of Count-Min that takes the median (rather than the minimum) across rows. The specific depth formula used in this implementation is derived from the thesis above; no separate foundational paper is tracked here.
+- **Note**: A reduced-bias variant of Count-Min that takes the median (rather than the minimum) across rows. Found and fixed a genuine bug, not just a citation issue: `Init`/`InitFixed` reused Count-Min's depth formula verbatim (`d = ceil(log_b(1/delta))`), which is only valid for a MIN estimator, where the sketch fails only if ALL `d` rows fail simultaneously. `Point` here takes the MEDIAN, which instead fails once a MAJORITY of rows fail - a materially different (and much weaker) probability event for the same per-row failure rate. Confirmed via exact binomial-tail computation that this massively under-provisioned depth: at `b=2.0` (this package's own pre-existing tests used exactly this base), claimed `delta=0.01` but the true worst-case median failure probability was `0.5` (50x worse), and even at `b=4` it was 5x too high. Fixed by deriving the correct Hoeffding majority-vote bound used elsewhere in this repo for the same reason (`pkg/frequency/countsketch`'s own depth formula, fixed earlier in this review): `d = ceil(ln(1/delta) / (2*(0.5-1/b)^2))`, requiring `b > 2` (previously `b >= 2`, which included the now-excluded degenerate `b=2` case where the bound is infinite). Verified the fix meets the bound exactly via `TestCountMedianSketchDepthMeetsHoeffdingBound`, mirroring Count-Sketch's own regression test.
 
 ### Spectral Bloom Filter (SBF)
 - **Paper**: Spectral Bloom Filters

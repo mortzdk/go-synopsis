@@ -2,7 +2,15 @@
 // count_median_sketch.go
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
-// A Count-Median Sketch implementation
+// A Count-Median Sketch implementation: a reduced-bias variant of Count-Min
+// (see pkg/frequency/countmin) that takes the MEDIAN, rather than the
+// minimum, of the d row estimates. Per-row sizing follows the same Markov
+// argument as Count-Min (width w = ceil(b*c/epsilon) gives each row a
+// failure probability 1/b), but the required depth is governed by a
+// majority-vote Hoeffding bound instead of Count-Min's AND-of-all-rows bound,
+// since the median is wrong only when more than half the rows are:
+// d = ceil(ln(1/delta) / (2*(0.5-1/b)^2)), mirroring the derivation in
+// pkg/frequency/countsketch for the same median-of-rows reason.
 //
 // Distributed under terms of the MIT license.
 //
@@ -55,8 +63,8 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 		return
 	}
 
-	if b < 2.0 {
-		err = errors.New("the base of the logarithm must be greater than or equal to 2")
+	if b <= 2.0 {
+		err = errors.New("the base of the logarithm must be greater than 2, so that 1/b < 0.5")
 		return
 	}
 
@@ -70,8 +78,22 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 		return
 	}
 
+	// Markov's inequality gives each row a failure probability p = 1/b (b > 2,
+	// so p < 0.5), same as Count-Min's per-row bound. But Point takes the
+	// MEDIAN across rows, not the minimum: it is wrong (and only wrong) only if
+	// a MAJORITY of rows fail, so the required depth is a Hoeffding
+	// majority-vote bound - Pr[Binomial(d, p) >= d/2] <= exp(-2*d*(0.5-p)^2) -
+	// exactly as pkg/frequency/countsketch/count_sketch.go derives for its own
+	// median combiner, not the AND-of-all-rows d=ceil(log_b(1/delta)) formula
+	// this previously reused from Count-Min's MIN estimator. That formula
+	// drastically under-provisioned depth: confirmed via exact binomial-tail
+	// computation that at b=2.0 (this package's own test used exactly this
+	// base) it picked d=7, whose true worst-case median failure probability is
+	// 0.5 - 50x the claimed delta=0.01, and even at b=4 it was 5x too high.
+	gap := 0.5 - (1.0 / b)
+
 	w := int64(math.Ceil((b * c) / epsilon))
-	d := int64(math.Ceil(math.Log2(1/delta) / math.Log2(b)))
+	d := int64(math.Ceil(math.Log(1.0/delta) / (2 * gap * gap)))
 	m := uhash.Uint64ToM(w)
 
 	// Config hash function
@@ -130,13 +152,14 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, b float64, w int64, d int64) (err er
 		return
 	}
 
-	if b < 2.0 {
-		err = errors.New("the base of the logarithm must be greater than or equal to 2")
+	if b <= 2.0 {
+		err = errors.New("the base of the logarithm must be greater than 2, so that 1/b < 0.5")
 		return
 	}
 
 	epsilon = (b * c) / float64(w)
-	delta = math.Pow(b, float64(-d))
+	gap := 0.5 - (1.0 / b)
+	delta = math.Exp(-2 * float64(d) * gap * gap)
 
 	if epsilon > 0.5 {
 		err = errors.New("width and base does not create an epsilon less than or equal to 0.5")

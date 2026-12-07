@@ -54,7 +54,7 @@ func TestL1TheoreticalGuarantees(t *testing.T) {
 			name: "CountMedian (L1)",
 			factory: func(h uhash.Uhash) frequency.Query {
 				s := countmedian.New()
-				_ = s.Init(h, 2.0, eps, delta)
+				_ = s.Init(h, 3.0, eps, delta)
 				return s
 			},
 		},

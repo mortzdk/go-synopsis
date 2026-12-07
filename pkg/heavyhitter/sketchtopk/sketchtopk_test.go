@@ -32,7 +32,7 @@ func TestSketchHeapBasic(t *testing.T) {
 	}
 
 	hMed := carterwegman.New2UniP2(mwc.New(42))
-	shMed, err := sketchtopk.NewCountMedianHeap(3, hMed, 2.0, 0.005, 0.1)
+	shMed, err := sketchtopk.NewCountMedianHeap(3, hMed, 3.0, 0.005, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestSketchHeapZipf(t *testing.T) {
 	}
 
 	hMed := carterwegman.New2UniP2(mwc.New(42))
-	shMed, err := sketchtopk.NewCountMedianHeap(5, hMed, 2.0, 0.001, 0.1)
+	shMed, err := sketchtopk.NewCountMedianHeap(5, hMed, 3.0, 0.001, 0.1)
 	if err != nil {
 		t.Fatalf("Failed to initialize CountMedianHeap: %v", err)
 	}

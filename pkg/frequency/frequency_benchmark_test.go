@@ -172,7 +172,7 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 			factory: func(eps, del float64) frequency.Query {
 				s := countmedian.New()
 				h := carterwegman.New2UniP2(mwc.New(42))
-				_ = s.Init(h, 2.0, eps, del)
+				_ = s.Init(h, 3.0, eps, del)
 				return s
 			},
 		},
@@ -182,11 +182,13 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 				s := countmedian.New()
 				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
-				w := int64(math.Ceil((2.0 * c) / eps))
+				b := 3.0
+				w := int64(math.Ceil((b * c) / eps))
 				m := uhash.Uint64ToM(w)
 				wP2 := int64(1 << m)
-				d := int64(math.Ceil(math.Log2(1/del) / math.Log2(2.0)))
-				_ = s.InitFixed(h, 2.0, wP2, d)
+				gap := 0.5 - (1.0 / b)
+				d := int64(math.Ceil(math.Log(1.0/del) / (2 * gap * gap)))
+				_ = s.InitFixed(h, b, wP2, d)
 				return s
 			},
 		},

@@ -197,7 +197,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Flat Count-Median Heap (String)
 		cmdhHash := carterwegman.New2UniP2(mwc.New(42))
-		cmdhString, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhHash, 2.0, 1.0/float64(setup.k), setup.del)
+		cmdhString, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			b.Run(fmt.Sprintf("Update_CountMedianHeap_String_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 				p := pmu.Start()
@@ -294,7 +294,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Adapted Count-Median Heap (Integer)
 		cmdhIntHash := carterwegman.New2UniP2(mwc.New(42))
-		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 2.0, 1.0/float64(setup.k), setup.del)
+		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			cmhInt := heavyhitter.NewDeterministicInteger(cmdhIntTracker)
 			b.Run(fmt.Sprintf("Update_CountMedianHeap_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
@@ -380,7 +380,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Standard HHH (Count-Median)
 		stdCDHash := carterwegman.New2UniP2(mwc.New(42))
-		stdHHHCD, err := hierarchical.New(countmedian.New, stdCDHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
+		stdHHHCD, err := hierarchical.New(countmedian.New, stdCDHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
 			b.Run(fmt.Sprintf("Update_HierarchicalStandardCD_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 				p := pmu.Start()
@@ -428,7 +428,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 
 		// Constant HHH (Count-Median)
 		constCDHash := carterwegman.New2UniP2(mwc.New(42))
-		constHHHCD, err := constant.New(countmedian.New, constCDHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
+		constHHHCD, err := constant.New(countmedian.New, constCDHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
 			b.Run(fmt.Sprintf("Update_HierarchicalConstantCD_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 				p := pmu.Start()
@@ -612,7 +612,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 
 		// CountMedianHeap String
 		cmdhHash := carterwegman.New2UniP2(mwc.New(42))
-		cmdhString, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhHash, 2.0, 1.0/float64(setup.k), setup.del)
+		cmdhString, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			for i := 0; i < streamSize; i++ {
 				cmdhString.Update(zipfStrings[i], 1)
@@ -718,7 +718,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 
 		// CountMedianHeap Integer
 		cmdhIntHash := carterwegman.New2UniP2(mwc.New(42))
-		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 2.0, 1.0/float64(setup.k), setup.del)
+		cmdhIntTracker, err := sketchtopk.NewCountMedianHeap(setup.k, cmdhIntHash, 3.0, 1.0/float64(setup.k), setup.del)
 		if err == nil {
 			cmdhInt := heavyhitter.NewDeterministicInteger(cmdhIntTracker)
 			for i := 0; i < streamSize; i++ {
@@ -810,7 +810,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 
 		// Standard HHH (Count-Median)
 		stdCDHash := carterwegman.New2UniP2(mwc.New(42))
-		stdHHHCD, err := hierarchical.New(countmedian.New, stdCDHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
+		stdHHHCD, err := hierarchical.New(countmedian.New, stdCDHash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
 			for i := 0; i < streamSize; i++ {
 				stdHHHCD.Update(zipfInts[i], 1)
@@ -864,7 +864,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 
 		// Constant HHH (Count-Median)
 		constCDHash := carterwegman.New2UniP2(mwc.New(42))
-		constHHHCD, err := constant.New(countmedian.New, constCDHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 2.0, setup.universe, setup.gran)
+		constHHHCD, err := constant.New(countmedian.New, constCDHash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], setup.phi, setup.eps, setup.del, 3.0, setup.universe, setup.gran)
 		if err == nil {
 			for i := 0; i < streamSize; i++ {
 				constHHHCD.Update(zipfInts[i], 1)
