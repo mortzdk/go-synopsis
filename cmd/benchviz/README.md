@@ -9,7 +9,7 @@
 - **Interactive HTML Dashboard** (`benchmark_report.html`): A fully self-contained, single-file report with:
   - Premium dark-mode design with Chart.js visualizations
   - MathJax-rendered LaTeX for theoretical bounds
-  - Tabbed navigation across 8 functional views
+  - Tabbed navigation across 16 functional views
   - Live parameter filtering (ε, δ, base, distribution, algorithm type)
   - Responsive layout (mobile, tablet, desktop)
 
@@ -18,14 +18,21 @@
 | View | Package | Description |
 |------|---------|-------------|
 | **Global Overview** | all | Fastest algorithm scorecard per package, latency and allocation bar charts |
-| **Hash Engines** | `uhash` | Throughput and latency comparison across all universal hash families |
-| **Frequency Estimation** | `frequency` | Count-Min, Count-Sketch, Count-Median, SBF, and WavingSketch — throughput, latency, space, AAE, and ARE |
+| **Hash Engines** | `uhash` | Throughput and latency comparison across all universal hash families, including Tabulation and Twisted Tabulation |
+| **Frequency Estimation** | `frequency` | Count-Min, Count-Min (Conservative Update), Count-Sketch, Count-Median, SBF, and WavingSketch — throughput, latency, space, AAE, and ARE |
 | **Turn-stile Heavy Hitters** | `heavyhitter` | Standard HHH, Constant HHH, Group Testing, Sparse Recovery — Update/Query throughput, latency, space, recall, FP rate, actual errors |
-| **Cash Register Heavy Hitters** | `heavyhitter` | Space Saving, Misra-Gries, Lossy Counting, SketchHeap — comparable benchmarks |
-| **Median Search** | `median` | Selection algorithm comparison (QuickSelect, Floyd-Rivest, Wirth) |
+| **Cash Register Heavy Hitters** | `heavyhitter` | Space Saving, Misra-Gries, Lossy Counting, HeavyKeeper, SketchHeap variants — comparable benchmarks |
+| **Median Search** | `median` | Selection algorithm comparison (QuickSelect, Floyd-Rivest, Wirth, Median-of-Medians/BFPRT) |
 | **Collections** | `collection` | Queue and list throughput |
 | **Bit Manipulation** | `bitvector` | Rank, Select, bitvector throughput, latency, space |
+| **Bitmaps** | `bitmap` | Dense, Sparse, WAH, EWAH, and Roaring bitmaps — Add, Contains, Union, Intersection, Rank, Select, ForEach |
 | **Discrete Sampling** | `sampling` | Solitaire sampling algorithms (Alias, GuideTable, etc.) across distributions |
+| **Subset Sampling** | `sampling/subset` | Independent/Bernoulli-trial subset sampling (Linear, Binary, SSS, USS, Poisson) |
+| **Reservoir Sampling** | `sampling/reservoir` | Fixed-size offline sampling (Exact, RSTree, Efraimidis, Chao, Systematic) |
+| **Online Reservoir (Unweighted/Weighted)** | `sampling/reservoir` | Streaming reservoir sampling (Algorithm R/L/Z, A-Res, A-Chao, VarOpt) |
+| **Cardinality Estimation** | `cardinality` | HyperLogLog, HyperLogLog++, LinearCounting, HyperBitBit, FM Sketch, LogLog, AdaptiveCounting, MinCount |
+| **Randomness** | `urand` | PRNG/hardware generator throughput (Uint64, Float64) |
+| **Raw Log** | all | Unfiltered, sortable table of every parsed benchmark record |
 
 ## Precision Metrics
 
@@ -117,13 +124,17 @@ towards the "N exceed threshold" summary line.
 
 | Prefix | View |
 |--------|------|
-| `BenchmarkSketch/` | Frequency Estimation |
+| `BenchmarkSketch/`, `BenchmarkFrequencyEstimation/` | Frequency Estimation |
 | `BenchmarkTurnstileHH/` | Turn-stile Heavy Hitters |
 | `BenchmarkComparableHH_*/` | Cash Register Heavy Hitters |
-| `BenchmarkHash*/` | Hash Engines |
-| `BenchmarkMedian*/` | Median Search |
+| `BenchmarkHash*/`, `BenchmarkGen*/`, `BenchmarkSign*/` | Hash Engines |
+| `BenchmarkMedian*/`, `BenchmarkWirth*/`, `BenchmarkQS*/`, `BenchmarkSort*/`, `BenchmarkFloydRivest*/` | Median Search |
 | `BenchmarkRank*/`, `BenchmarkSelect*/` | Bit Manipulation |
-| `BenchmarkSolitaire*/`, `BenchmarkLargeDistributions*/` | Discrete Sampling |
+| `BenchmarkAdd/`, `BenchmarkContains/`, `BenchmarkUnion/`, `BenchmarkIntersection/`, `BenchmarkForEach/` | Bitmaps |
+| `BenchmarkSolitaire*/`, `BenchmarkLargeDistributions*/`, `BenchmarkSamplers*/` | Discrete Sampling |
+| `BenchmarkSubsetSampling/` | Subset Sampling |
+| `BenchmarkReservoirSampling/`, `BenchmarkOnlineReservoirSampling/` | Reservoir / Online Reservoir Sampling |
+| `BenchmarkCardinalityEstimation/` | Cardinality Estimation |
 | `BenchmarkQueue*/`, `BenchmarkList*/` | Collections |
 
 ## Build
