@@ -2,7 +2,7 @@
 // adaptive.go
 //
 // Adaptive Counting cardinality estimator.
-// Grounded in: "Fast Cardinality Estimation in Self-Similarity Checking" (Cai et al., 2005)
+// Grounded in: "Fast and Accurate Traffic Matrix Measurement Using Adaptive Cardinality Counting" (Cai, Pan, Kwok & Hwang, 2005)
 //
 // Distributed under terms of the MIT license.
 //

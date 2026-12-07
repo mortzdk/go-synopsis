@@ -97,6 +97,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/cardinality/hyperbitbit/hyperbitbit.go`
 - **Note**: The source file's previous "Grounded in" comment cited a non-existent title ("Cardinals of the Stream", Sedgewick, 2013) and the implementation itself was a port of a third-party community library (`github.com/seiflotfy/hyperbitbit`) using an unanalyzed heuristic estimator (`2^(T+5.4+ones/32)`, T incremented by 1 at 50% full) with no proven error bound - not this paper's actual `HyperBitBit64` (Algorithm 2: M=64, two 64-bit sketches, T incremented by 4 when 97% full, estimate `2^T * M * ln(1/beta)`). Reimplemented to match Algorithm 2 directly. **Correctness note**: Algorithm 2's own published code listing uses a strict `r(x) > T` comparison, but this contradicts the paper's own prose ("we start by selecting all items with at least T trailing 1s... each item is selected with probability 2^-T", i.e. `r(x) >= T`) and its own later Appendix B code listing, which correctly uses `r(x) >= T`. Implemented with `>=`, confirmed empirically: the literal `>` halves the true per-item selection probability relative to what the closed-form estimate assumes, producing a systematic ~40-50% underestimate at every scale tested (verified both with synthetic i.i.d. trailing-ones sequences and with the repo's real hash function, N = 100 through 1,000,000); `>=` eliminates this bias, centering within a few percent of the true count, consistent with the paper's stated ~18.5% relative standard error for M=64.
 
+### Adaptive Counting
+- **Paper**: [Fast and Accurate Traffic Matrix Measurement Using Adaptive Cardinality Counting](https://web.archive.org/web/2020/http://gridsec.usc.edu/files/tr/tr-2005-12.pdf)
+- **Authors**: Min Cai, Jianping Pan, Yu-Kwong Kwok, and Kai Hwang
+- **Year**: 2005
+- **Venue**: MineNet '05 (ACM SIGCOMM workshop on Mining Network Data), pp. 205-206
+- **Local Copy**: `papers/adaptive_counting.pdf`
+- **Implementation**: `pkg/cardinality/adaptive/adaptive.go`
+- **Note**: The source file's previous "Grounded in" comment cited a non-existent title ("Fast Cardinality Estimation in Self-Similarity Checking"); corrected. The implementation's LogLog-style registers, Durand-Flajolet alpha_m=0.39701 constant, and the empty-bucket-ratio switch between Linear Counting (`beta >= 0.051`, i.e. small cardinalities) and LogLog (`beta < 0.051`, large cardinalities) match the paper's Equation 8 exactly.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
