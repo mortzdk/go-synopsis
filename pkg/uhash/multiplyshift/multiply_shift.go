@@ -42,7 +42,8 @@ const (
 // New1Uni creates a Multiply-Shift hash.
 func New1Uni(rng urand.Source) uhash.Uhash {
 	var v *ms1uni = &ms1uni{
-		u: 1,
+		u:    1,
+		bins: 1,
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -52,7 +53,8 @@ func New1Uni(rng urand.Source) uhash.Uhash {
 // New2Uni creates a Multiply-Shift hash.
 func New2Uni(rng urand.Source) uhash.Uhash {
 	var v *ms2uni = &ms2uni{
-		u: 2,
+		u:    2,
+		bins: 1,
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -174,12 +176,18 @@ func (v *ms2uni) Universal() float64 {
 
 // SetBins sets the number of bins.
 func (v *ms1uni) SetBins(w int64) {
+	if w <= 0 {
+		w = 1
+	}
 	v.bins = w
 	v.updateIsP2()
 }
 
 // SetBins sets the number of bins.
 func (v *ms2uni) SetBins(w int64) {
+	if w <= 0 {
+		w = 1
+	}
 	v.bins = w
 	v.updateIsP2()
 }

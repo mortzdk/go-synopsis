@@ -37,7 +37,8 @@ const (
 // New creates a Poly1305 implementation.
 func New(rng urand.Source) uhash.Uhash {
 	v := &poly{
-		u: 1.0,
+		u:    1.0,
+		bins: 1,
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -100,15 +101,13 @@ func (v *poly) Universal() float64 {
 }
 
 func (v *poly) SetBins(w int64) {
-	v.bins = w
-	if w > 0 {
-		bins := uint64(w)
-		v.isP2 = (bins & (bins - 1)) == 0
-		v.rem264 = (^uint64(0)%bins + 1) % bins
-	} else {
-		v.isP2 = false
-		v.rem264 = 0
+	if w <= 0 {
+		w = 1
 	}
+	v.bins = w
+	bins := uint64(w)
+	v.isP2 = (bins & (bins - 1)) == 0
+	v.rem264 = (^uint64(0)%bins + 1) % bins
 }
 
 func (v *poly) SetM(m uint8) {

@@ -36,7 +36,8 @@ const (
 // New creates a CLHASH implementation.
 func New(rng urand.Source) uhash.Uhash {
 	v := &clh{
-		u: 1.0,
+		u:    1.0,
+		bins: 1,
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -98,6 +99,9 @@ func (v *clh) Universal() float64 {
 }
 
 func (v *clh) SetBins(w int64) {
+	if w <= 0 {
+		w = 1
+	}
 	v.bins = w
 	v.updateIsP2()
 }

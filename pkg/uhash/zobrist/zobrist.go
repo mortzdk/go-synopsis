@@ -34,7 +34,8 @@ const (
 // New creates a Zobrist Hashing implementation.
 func New(rng urand.Source) uhash.Uhash {
 	v := &zob{
-		u: 1.0,
+		u:    1.0,
+		bins: 1,
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -90,6 +91,9 @@ func (v *zob) Universal() float64 {
 }
 
 func (v *zob) SetBins(w int64) {
+	if w <= 0 {
+		w = 1
+	}
 	v.bins = w
 }
 
