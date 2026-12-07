@@ -7,6 +7,10 @@
 
 // Package sparserecovery implements a turn-stile heavy hitter tracker
 // using a k-sparse recovery sketch (IBLT) with hypergraph peeling.
+//
+// Grounded in: "Invertible Bloom Lookup Tables" (Goodrich & Mitzenmacher, 2011/2015), generalizing
+// the paper's count/keySum/hashkeySum singleton cell and hypergraph-peeling ListEntries to weighted,
+// turnstile-model updates.
 package sparserecovery
 
 import (

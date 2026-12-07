@@ -79,6 +79,14 @@ This folder contains the original research papers for the algorithms implemented
 - **Thesis Reference**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard (Aarhus University, 2016)
 - **Implementation**: `pkg/heavyhitter/hierarchical-constant/hierarchical_constant.go`
 
+### Sparse Recovery (IBLT)
+- **Paper**: [Invertible Bloom Lookup Tables](https://arxiv.org/abs/1101.2245)
+- **Authors**: Michael T. Goodrich and Michael Mitzenmacher
+- **Year**: 2011 (revised 2015)
+- **Local Copy**: `papers/iblt.pdf`
+- **Implementation**: `pkg/heavyhitter/sparserecovery/sparserecovery.go`
+- **Note**: The paper's per-cell `count`/`keySum`/`valueSum` fields and its robust fingerprint extension (`hashkeySum` via an auxiliary hash) map directly to the code's `S0`/`S1`/`S2`. The paper's `LIST ENTRIES` decoding (repeatedly extract singleton cells) is explicitly identified by the paper itself as equivalent to peeling the 2-core of a random hypergraph, matching this package's own naming. Synopsis generalizes the paper's `count ∈ {1}` singleton (insert/delete) test to arbitrary weighted, turnstile-model counts, using `S0` as the divisor and `S1/S0` as the recovered index.
+
 ### Time lower bounds for nonadaptive turnstile streaming algorithms
 - **Paper**: [Time lower bounds for nonadaptive turnstile streaming algorithms](https://arxiv.org/abs/1407.2151)
 - **Authors**: Kasper Green Larsen, Jelani Nelson, and Huy L. Nguyễn
