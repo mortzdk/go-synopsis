@@ -48,4 +48,7 @@ func TestExactWalkersEmpty(t *testing.T) {
 	if exactwalkers.New(1, nil, src) != nil {
 		t.Error("New with nil weights should return nil")
 	}
+	if exactwalkers.New(5, []uint64{10, 20, 30}, src) != nil {
+		t.Error("New with k > n should return nil")
+	}
 }

@@ -27,7 +27,7 @@ type ExactWalkers struct {
 
 // New creates a new ExactWalkers sampler.
 func New(k int, weights []uint64, rng urand.Source) *ExactWalkers {
-	if k <= 0 || len(weights) == 0 {
+	if k <= 0 || len(weights) == 0 || k > len(weights) {
 		return nil
 	}
 	w := walkers.New(weights, rng)
