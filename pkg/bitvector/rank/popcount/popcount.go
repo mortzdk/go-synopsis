@@ -84,6 +84,9 @@ func (p *Popcount) Rank(i uint64) uint64 {
 		return 0
 	}
 	N := p.bv.Bits()
+	if N == 0 {
+		return 0
+	}
 	if i > N {
 		i = N
 	}

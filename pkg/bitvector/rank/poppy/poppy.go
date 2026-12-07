@@ -65,8 +65,12 @@ func (p *Poppy) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	if i > p.bv.Bits() {
-		i = p.bv.Bits()
+	n := p.bv.Bits()
+	if n == 0 {
+		return 0
+	}
+	if i > n {
+		i = n
 	}
 
 	blockIdx := (i - 1) / L2Step

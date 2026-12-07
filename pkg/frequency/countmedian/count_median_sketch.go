@@ -48,9 +48,6 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 		o    int64
 		i    int64
 		c    float64 = h.Universal()
-		w    int64   = int64(math.Ceil((b * c) / epsilon))
-		d    int64   = int64(math.Ceil(math.Log2(1/delta) / math.Log2(b)))
-		m    uint8   = uhash.Uint64ToM(w)
 	)
 
 	if c < 1.0 {
@@ -63,15 +60,19 @@ func (cms *Sketch) Init(h uhash.Uhash, b float64, epsilon float64, delta float64
 		return
 	}
 
-	if delta > 0.5 {
-		err = errors.New("delta must be less than or equal to 0.5")
+	if epsilon <= 0.0 || epsilon > 0.5 {
+		err = errors.New("epsilon must be greater than 0 and less than or equal to 0.5")
 		return
 	}
 
-	if epsilon > 0.5 {
-		err = errors.New("epsilon must be less than or equal to 0.5")
+	if delta <= 0.0 || delta > 0.5 {
+		err = errors.New("delta must be greater than 0 and less than or equal to 0.5")
 		return
 	}
+
+	w := int64(math.Ceil((b * c) / epsilon))
+	d := int64(math.Ceil(math.Log2(1/delta) / math.Log2(b)))
+	m := uhash.Uint64ToM(w)
 
 	// Config hash function
 	h.SetBins(w)

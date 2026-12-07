@@ -45,7 +45,11 @@ func (r *AlgorithmZ[T]) Update(item T) {
 		r.reservoir = append(r.reservoir, item)
 		if len(r.reservoir) == r.k {
 			// Initialize W and rowstoskip
-			r.W = math.Exp(-math.Log(r.rng.Float64()) / float64(r.k))
+			u := r.rng.Float64()
+			for u == 0.0 { // Ensure log(u) is defined
+				u = r.rng.Float64()
+			}
+			r.W = math.Exp(-math.Log(u) / float64(r.k))
 			r.rowstoskip = r.getSkip()
 		}
 		return
@@ -128,7 +132,11 @@ func (r *AlgorithmZ[T]) getSkip() uint64 {
 			y *= numer / denom
 			denom -= 1.0
 		}
-		r.W = math.Exp(-math.Log(r.rng.Float64()) / k)
+		u := r.rng.Float64()
+		for u == 0.0 { // Ensure log(u) is defined
+			u = r.rng.Float64()
+		}
+		r.W = math.Exp(-math.Log(u) / k)
 		if math.Exp(math.Log(y) / k) <= (t + X) / t {
 			break
 		}

@@ -60,18 +60,43 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 		return
 	}
 
-	if delta > 0.5 {
-		err = errors.New("delta must be less than or equal to 0.5")
+	if epsilon <= 0.0 || epsilon > 0.5 {
+		err = errors.New("epsilon must be greater than 0 and less than or equal to 0.5")
 		return
 	}
 
-	if epsilon > 0.5 {
-		err = errors.New("epsilon must be less than or equal to 0.5")
+	if delta <= 0.0 || delta > 0.5 {
+		err = errors.New("delta must be greater than 0 and less than or equal to 0.5")
 		return
 	}
 
-	w = int64(math.Ceil(k*c) / (epsilon * epsilon))
-	d = int64(math.Ceil(math.Log(1.0/delta) / ((1.0 / 6.0) - (1.0 / (3.0 * k)))))
+	// Guard against k approaching 2 from above, where the depth denominator
+	// tends to zero and the formula below blows up (or, via float64->int64
+	// conversion of an overflowing value, wraps negative).
+	denom := (1.0 / 6.0) - (1.0 / (3.0 * k))
+	if denom <= 0 {
+		err = errors.New("k is too close to 2, resulting sketch depth is too large")
+		return
+	}
+
+	wFloat := math.Ceil((k * c) / (epsilon * epsilon))
+	dFloat := math.Ceil(math.Log(1.0/delta) / denom)
+	if math.IsInf(wFloat, 0) || math.IsInf(dFloat, 0) {
+		err = errors.New("resulting sketch dimensions are too large")
+		return
+	}
+
+	// Bound the total matrix size (depth*width): a near-degenerate k, or an
+	// epsilon/delta pair demanding an extreme number of cells, would otherwise
+	// silently attempt a multi-gigabyte-to-terabyte allocation.
+	const maxMatrixCells = 1 << 28 // 268,435,456 cells (~2 GiB for an int64 matrix)
+	if wFloat*dFloat > float64(maxMatrixCells) {
+		err = errors.New("resulting sketch dimensions are too large, choose a larger epsilon, delta, or k further from 2")
+		return
+	}
+
+	w = int64(wFloat)
+	d = int64(dFloat)
 	m = uhash.Uint64ToM(w)
 
 	// Config hash function

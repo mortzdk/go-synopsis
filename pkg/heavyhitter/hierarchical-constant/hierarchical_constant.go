@@ -69,6 +69,10 @@ func New(
 		return nil, errors.New("granularity too large")
 	}
 
+	if m <= 1 {
+		return nil, errors.New("m must be greater than 1")
+	}
+
 	branching := uint64(1 << granularity)
 
 	logm := uint8(math.Ceil(math.Log(float64(m)) / math.Log(float64(branching))))

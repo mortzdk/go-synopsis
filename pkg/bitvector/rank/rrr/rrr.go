@@ -124,6 +124,9 @@ func (r *RRR) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
+	if r.n == 0 {
+		return 0
+	}
 	if i > r.n {
 		i = r.n
 	}
