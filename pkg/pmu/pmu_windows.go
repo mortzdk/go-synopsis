@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -16,7 +17,7 @@ var (
 	procQueryProcessCycle = kernel32.NewProc("QueryProcessCycleTime")
 
 	warnOnce   sync.Once
-	hasPerfErr bool
+	hasPerfErr atomic.Bool
 )
 
 type windowsProfiler struct {
@@ -24,7 +25,7 @@ type windowsProfiler struct {
 }
 
 func startProfiler() Profiler {
-	if hasPerfErr {
+	if hasPerfErr.Load() {
 		return &noopProfiler{}
 	}
 
@@ -36,7 +37,7 @@ func startProfiler() Profiler {
 	if r1 == 0 {
 		warnOnce.Do(func() {
 			fmt.Fprintf(os.Stderr, "pmu warning: QueryProcessCycleTime failed: %v. PMU metrics will be disabled.\n", err)
-			hasPerfErr = true
+			hasPerfErr.Store(true)
 		})
 		return &noopProfiler{}
 	}

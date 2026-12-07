@@ -7,6 +7,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -16,7 +17,7 @@ import (
 
 var (
 	warnOnce   sync.Once
-	hasPerfErr bool
+	hasPerfErr atomic.Bool
 )
 
 type linuxProfiler struct {
@@ -24,7 +25,7 @@ type linuxProfiler struct {
 }
 
 func startProfiler() Profiler {
-	if hasPerfErr {
+	if hasPerfErr.Load() {
 		return &noopProfiler{}
 	}
 
@@ -55,7 +56,7 @@ func startProfiler() Profiler {
 		if err != nil {
 			warnOnce.Do(func() {
 				fmt.Fprintf(os.Stderr, "pmu warning: failed to open performance counter %s: %v. PMU metrics will be disabled.\n", ev.name, err)
-				hasPerfErr = true
+				hasPerfErr.Store(true)
 			})
 			runtime.UnlockOSThread()
 			for _, openedFd := range fds {
@@ -69,7 +70,7 @@ func startProfiler() Profiler {
 		if errno != 0 {
 			warnOnce.Do(func() {
 				fmt.Fprintf(os.Stderr, "pmu warning: failed to enable performance counter %s: %v. PMU metrics will be disabled.\n", ev.name, errno)
-				hasPerfErr = true
+				hasPerfErr.Store(true)
 			})
 			runtime.UnlockOSThread()
 			unix.Close(fd)
