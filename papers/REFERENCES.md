@@ -38,6 +38,24 @@ This folder contains the original research papers for the algorithms implemented
 
 ## Heavy Hitters
 
+### Misra-Gries (Frequent)
+- **Paper**: [Finding Repeated Elements](https://users.cs.utah.edu/~pandey/courses/cs6968/spring23/papers/mg.pdf)
+- **Authors**: J. Misra and David Gries
+- **Year**: 1982
+- **Venue**: Science of Computer Programming, Vol. 2, pp. 143-152, North-Holland
+- **Local Copy**: `papers/misra_gries_1982.pdf`
+- **Implementation**: `pkg/heavyhitter/misragries/misragries.go`
+- **Note**: The paper's Algorithm (2) presents the invariant via a `(value, count)` pair set with an auxiliary threshold `s`; our code (and most modern references) uses the provably equivalent, simpler "decrement all k-1 counters by the new item's weight, delete any that hit zero" formulation. Cash-Register model (non-negative updates only).
+
+### Space Saving
+- **Paper**: [Efficient Computation of Frequent and Top-k Elements in Data Streams](https://cse.hkust.edu.hk/~raywong/comp5331/References/EfficientComputationOfFrequentAndTop-kElementsInDataStreams.pdf)
+- **Authors**: Ahmed Metwally, Divyakant Agrawal, and Amr El Abbadi
+- **Year**: 2005
+- **Venue**: ICDT 2005 (also UCSB Technical Report 2005-23)
+- **Local Copy**: `papers/space_saving_2005.pdf`
+- **Implementation**: `pkg/heavyhitter/spacesaving/spacesaving.go`
+- **Note**: Implements the paper's "Stream-Summary" data structure exactly: buckets ordered by counter value, each holding a doubly-linked list of monitored elements; on overflow the minimum-bucket's element is evicted and its old count becomes the replacement's `maxError` (the paper's epsilon). Cash-Register model (non-negative updates only).
+
 ### Lossy Counting
 - **Paper**: [Approximate frequency counts over data streams](https://www.vldb.org/conf/2002/S10P03.pdf)
 - **Authors**: Gurmeet Singh Manku and Rajeev Motwani

@@ -2,6 +2,8 @@
 // spacesaving.go
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
+// Grounded in: "Efficient Computation of Frequent and Top-k Elements in Data Streams" (Metwally, Agrawal & El Abbadi, ICDT 2005)
+//
 // Distributed under terms of the MIT license.
 //
 

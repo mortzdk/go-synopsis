@@ -2,6 +2,8 @@
 // misragries.go
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
+// Grounded in: "Finding Repeated Elements" (Misra & Gries, 1982)
+//
 // Distributed under terms of the MIT license.
 //
 
