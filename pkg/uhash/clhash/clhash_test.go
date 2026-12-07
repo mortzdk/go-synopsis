@@ -117,6 +117,42 @@ func TestCLHASHSign(t *testing.T) {
 	testSign(t, New(mwc.New(42)), 128, "CLHASH")
 }
 
+// TestCLHASHAdversarialPairNoCollisionBias reproduces a confirmed
+// universality violation: Hash()'s reduction step used to XOR-fold the
+// 128-bit carry-less product (hi^lo) instead of reducing it modulo
+// p=2^64+27 per Lemire & Kaser's Lemma 6, which made the pair i=0 and
+// i=-1 (0xFFFFFFFFFFFFFFFF) collide with ~50% probability irrespective of
+// the random key, instead of the ~1/bins rate expected of a universal
+// hash.
+func TestCLHASHAdversarialPairNoCollisionBias(t *testing.T) {
+	const bins = 1 << 16
+	const trials = 200000
+
+	h := New(mwc.New(1))
+	h.SetBins(bins)
+	h.SetM(uhash.Uint64ToM(bins))
+
+	var collisions int
+	for n := 0; n < trials; n++ {
+		data := h.Gen()
+		if h.Hash(data, 0) == h.Hash(data, -1) {
+			collisions++
+		}
+	}
+
+	got := float64(collisions) / float64(trials)
+	want := 1.0 / float64(bins)
+	// Generous slack over the ideal 1/bins rate, but far below the ~0.5
+	// rate the bug produced.
+	if got > want*10+0.01 {
+		t.Errorf(
+			"collision rate between i=0 and i=-1 too high: got %v, want ~%v (the bug would give ~0.5)",
+			got,
+			want,
+		)
+	}
+}
+
 // TestCLHASHSetBinsZeroNoPanic reproduces a divide-by-zero panic: the
 // constructor didn't initialize bins before this fix, and SetBins(w) with
 // w <= 0 stored that value as-is, so the first Hash call divided by bins == 0.

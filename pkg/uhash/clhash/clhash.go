@@ -4,7 +4,13 @@
 //
 // CLHASH implementation for 64-bit inputs.
 // Leverages Carry-less Multiplication (CLMUL) for high performance.
-// Reference: "Speeding up universal hashing of fixed-length strings" by Lemire and Kaser.
+// Reference: "Faster 64-bit universal hashing using carry-less
+// multiplications" by Daniel Lemire and Owen Kaser (arXiv:1503.03465,
+// Journal of Cryptographic Engineering, 2016): h(x) = (k1 (x) x) mod p,
+// for the carry-less product (x) and p = 2^64 + 27 (Lemma 6), affinized
+// with an XOR'd k2. The 128-bit carry-less product is reduced via the
+// paper's Lemma 6/Algorithm 4 "modulo" step: z = hi (x) 27, w = z's high
+// part (degree <= 3 bits), result = lo xor (z mod 2^64) xor (w (x) 27).
 //
 // Distributed under terms of the MIT license.
 //
@@ -57,13 +63,24 @@ func (v *clh) updateIsP2() {
 	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
 }
 
+// clhashR is the Lemma 6 constant r for the irreducible polynomial
+// p = 2^64 + r = 2^64 + 2^4 + 2^3 + 2 + 1 used by CLHASH's reduction.
+const clhashR = 27
+
 // Hash hashes a value using CLMUL.
 func (v *clh) Hash(data []byte, i int64) int64 {
 	k1 := binary.LittleEndian.Uint64(data[:8])
 	k2 := binary.LittleEndian.Uint64(data[8:])
 
 	lo, hi := clmul(uint64(i), k1)
-	res := hi ^ lo ^ k2
+
+	// Reduce the 128-bit carry-less product x=hi:lo modulo p=2^64+27, per
+	// Lemire & Kaser's Lemma 6 / Algorithm 4 "modulo" step: 2^64 = r
+	// (mod p), so x mod p = (hi (x) r) xor lo, and the top few bits of
+	// that product (degree <= 3) are themselves reduced the same way.
+	zlo, zhi := clmul(hi, clhashR)
+	wlo, _ := clmul(zhi, clhashR)
+	res := lo ^ zlo ^ wlo ^ k2
 
 	if v.isP2 {
 		return int64(res >> (64 - v.m))
