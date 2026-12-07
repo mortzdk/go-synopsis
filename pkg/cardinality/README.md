@@ -26,15 +26,16 @@ type Estimator interface {
 
 ## Implementations
 
-The package includes 7 specialized distinct count estimators:
+The package includes 8 specialized distinct count estimators:
 
 1. **`HyperLogLog` (HLL)**: The industry standard estimator. Utilizes the harmonic mean of registers to estimate cardinality up to billions of items with a typical relative error of $1.04 / \sqrt{m}$.
-2. **`LinearCounting`**: A fast, bitset-backed estimator best suited for small-to-moderate cardinalities. High accuracy but memory usage scales linearly with maximum cardinality.
-3. **`HyperBitBit`**: A modern, extremely fast $O(1)$ update estimator that utilizes a constant space footprint (typically under 1KB) to estimate cardinalities up to $2^{64}$.
-4. **`AdaptiveCounting`**: A hybrid estimator that dynamically transitions between `LinearCounting` (at low cardinalities) and `LogLog` (at high cardinalities) to minimize estimation error across all scales.
-5. **`MinCount` (k-Minimum Values)**: Estimator that retains the $k$ smallest hash values seen in the stream. Highly intuitive but slower query times due to sorting/heap operations.
-6. **`LogLog`**: Precursor to HyperLogLog, utilizing the geometric mean of registers. Efficient, but superseded by HLL's lower variance.
-7. **`FM_Sketch` (Flajolet-Martin)**: The classic probabilistic estimator using trailing-zero bit vectors. Served as the foundation for modern sketching research.
+2. **`HyperLogLogPlusPlus` (HLL++)**: The practical successor to plain HyperLogLog (Heule, Nunkesser & Hall, 2013). Adds empirical bias correction (6-nearest-neighbor interpolation over the paper's own published data, replacing plain HLL's simpler small-range-only correction) and a sparse representation that uses materially less memory than a dense register array at low cardinality, converting to dense once the data no longer fits the sparsity assumption.
+3. **`LinearCounting`**: A fast, bitset-backed estimator best suited for small-to-moderate cardinalities. High accuracy but memory usage scales linearly with maximum cardinality.
+4. **`HyperBitBit`**: A modern, extremely fast $O(1)$ update estimator that utilizes a constant space footprint (typically under 1KB) to estimate cardinalities up to $2^{64}$.
+5. **`AdaptiveCounting`**: A hybrid estimator that dynamically transitions between `LinearCounting` (at low cardinalities) and `LogLog` (at high cardinalities) to minimize estimation error across all scales.
+6. **`MinCount` (k-Minimum Values)**: Estimator that retains the $k$ smallest hash values seen in the stream. Highly intuitive but slower query times due to sorting/heap operations.
+7. **`LogLog`**: Precursor to HyperLogLog, utilizing the geometric mean of registers. Efficient, but superseded by HLL's lower variance.
+8. **`FM_Sketch` (Flajolet-Martin)**: The classic probabilistic estimator using trailing-zero bit vectors. Served as the foundation for modern sketching research.
 
 ---
 

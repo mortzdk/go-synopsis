@@ -10,6 +10,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/fm"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/hyperbitbit"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/hyperloglog"
+	"github.com/mortzdk/go-synopsis/pkg/cardinality/hyperloglogplusplus"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/linear"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/loglog"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/mincount"
@@ -90,6 +91,13 @@ func BenchmarkCardinalityEstimation(b *testing.B) {
 			name: "HyperLogLog",
 			factory: func(cfg cardinalityConfig) cardinality.Estimator {
 				s, _ := hyperloglog.New(cfg.p)
+				return s
+			},
+		},
+		{
+			name: "HyperLogLogPlusPlus",
+			factory: func(cfg cardinalityConfig) cardinality.Estimator {
+				s, _ := hyperloglogplusplus.New(cfg.p)
 				return s
 			},
 		},
