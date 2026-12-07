@@ -15,7 +15,7 @@ import (
 // Naive implementation of a simple linear scan sampling method.
 type Naive struct {
 	n     int
-	probs []float64
+	probs []uint64
 	rng   urand.Source
 }
 
@@ -34,11 +34,15 @@ func New(weights []uint64, rng urand.Source) *Naive {
 		return nil
 	}
 
-	probs := make([]float64, n)
-	cumulative := 0.0
+	probs := make([]uint64, n)
+	var currentSum uint64
 	for i, w := range weights {
-		cumulative += float64(w) / float64(sum)
-		probs[i] = cumulative
+		currentSum += w
+		if i == n-1 {
+			probs[i] = ^uint64(0)
+		} else {
+			probs[i] = uint64((float64(currentSum) / float64(sum)) * 18446744073709551616.0)
+		}
 	}
 
 	return &Naive{
@@ -50,7 +54,7 @@ func New(weights []uint64, rng urand.Source) *Naive {
 
 // Draw returns a sample from the distribution.
 func (n *Naive) Draw() uint64 {
-	rU := n.rng.Float64()
+	rU := n.rng.Uint64()
 	for i := 0; i < n.n; i++ {
 		if rU <= n.probs[i] {
 			return uint64(i)

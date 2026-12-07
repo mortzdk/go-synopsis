@@ -63,6 +63,9 @@ func (b *Binary) recursiveSample(idx int, parentProb float64, sampled *[]uint64)
 		index := idx - b.leaves
 		if index < b.n {
 			prob := b.tree[idx]
+			if prob == 0.0 {
+				return
+			}
 			if prob == 1.0 || b.rng.Float64() < prob/parentProb {
 				*sampled = append(*sampled, uint64(index))
 			}
@@ -71,6 +74,9 @@ func (b *Binary) recursiveSample(idx int, parentProb float64, sampled *[]uint64)
 	}
 
 	prob := b.tree[idx]
+	if prob == 0.0 {
+		return
+	}
 	if prob > 1.0 {
 		prob = 1.0
 	}

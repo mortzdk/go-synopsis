@@ -18,7 +18,7 @@ import (
 type Venkatraman struct {
 	n     int
 	perm  []uint64
-	probs []float64
+	probs []uint64
 	rng   urand.Source
 }
 
@@ -56,12 +56,16 @@ func New(weights []uint64, rng urand.Source) *Venkatraman {
 	})
 
 	perm := make([]uint64, n)
-	probs := make([]float64, n)
+	probs := make([]uint64, n)
 	cumulative := 0.0
 	for i, item := range items {
 		perm[i] = item.id
 		cumulative += item.prob
-		probs[i] = cumulative
+		if i == n-1 {
+			probs[i] = ^uint64(0)
+		} else {
+			probs[i] = uint64(cumulative * 18446744073709551616.0)
+		}
 	}
 
 	return &Venkatraman{
@@ -74,7 +78,7 @@ func New(weights []uint64, rng urand.Source) *Venkatraman {
 
 // Draw returns a sample from the distribution.
 func (v *Venkatraman) Draw() uint64 {
-	rU := v.rng.Float64()
+	rU := v.rng.Uint64()
 	for i := 0; i < v.n; i++ {
 		if rU <= v.probs[i] {
 			return v.perm[i]

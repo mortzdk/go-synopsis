@@ -25,6 +25,7 @@ type Poisson struct {
 	lambda   float64
 	w        *walkers.Walkers
 	rng      urand.Source
+	bv       []uint64 // Reusable bitvector scratchpad
 }
 
 // New creates a new Poisson skipping sampler.
@@ -68,7 +69,11 @@ func (p *Poisson) Draw() []uint64 {
 	}
 	if sVal >= p.n {
 		// Fallback to standard linear Bernoulli trials if count is too large
-		sampled := make([]uint64, 0)
+		expectedSize := int(p.lambda + 0.5)
+		if expectedSize > p.n {
+			expectedSize = p.n
+		}
+		sampled := make([]uint64, 0, expectedSize)
 		for i := 0; i < p.n; i++ {
 			if p.rng.Float64() < p.weights[i] {
 				sampled = append(sampled, uint64(i))
@@ -80,7 +85,12 @@ func (p *Poisson) Draw() []uint64 {
 	// Sample exactly sVal unique elements without replacement
 	sampled := make([]uint64, 0, sVal)
 	words := (p.n + 63) / 64
-	bv := make([]uint64, words)
+	if len(p.bv) < words {
+		p.bv = make([]uint64, words)
+	} else {
+		clear(p.bv)
+	}
+	bv := p.bv
 
 	q := 0
 	// To prevent infinite loops in degenerate distributions, add a safeguard
@@ -135,7 +145,7 @@ func (p *Poisson) drawPoisson(lambda float64) int {
 
 // Space returns the memory usage in bytes of the data structure.
 func (p *Poisson) Space() uint64 {
-	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8
+	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8 + uint64(cap(p.bv))*8
 	if p.w != nil {
 		total += p.w.Space()
 	}

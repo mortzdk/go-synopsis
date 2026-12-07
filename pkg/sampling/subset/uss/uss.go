@@ -55,10 +55,9 @@ var powLookup = []float64{
 // USS implements Uniform Subset Sampling.
 type USS struct {
 	n          int
-	weights    []float64
+	ratios     []float64
 	rng        urand.Source
 	index      []int
-	pHat       []float64
 	sssSampler *sss.SSS
 }
 
@@ -121,14 +120,20 @@ func New(weights []float64, rng urand.Source) *USS {
 		Bcnt[idx]++
 	}
 
+	ratios := make([]float64, n)
+	for i := 0; i < n; i++ {
+		if pHat[i] > 0 {
+			ratios[i] = weights[index[i]] / pHat[i]
+		}
+	}
+
 	sssRep := sss.New(pHat, rng)
 
 	return &USS{
 		n:          n,
-		weights:    weights,
+		ratios:     ratios,
 		rng:        rng,
 		index:      index,
-		pHat:       pHat,
 		sssSampler: sssRep,
 	}
 }
@@ -139,11 +144,8 @@ func (u *USS) Draw() []uint64 {
 	sampled := make([]uint64, 0, len(pHatSampled))
 
 	for _, idx := range pHatSampled {
-		ridx := u.index[idx]
-		pHatVal := u.pHat[idx]
-
-		if u.rng.Float64() <= u.weights[ridx]/pHatVal {
-			sampled = append(sampled, uint64(ridx))
+		if u.rng.Float64() <= u.ratios[idx] {
+			sampled = append(sampled, uint64(u.index[idx]))
 		}
 	}
 
@@ -152,5 +154,5 @@ func (u *USS) Draw() []uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (u *USS) Space() uint64 {
-	return uint64(unsafe.Sizeof(*u)) + uint64(len(u.weights))*8 + uint64(len(u.index))*8 + uint64(len(u.pHat))*8 + u.sssSampler.Space()
+	return uint64(unsafe.Sizeof(*u)) + uint64(len(u.ratios))*8 + uint64(len(u.index))*8 + u.sssSampler.Space()
 }

@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/binary"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/subset/linear"
@@ -128,9 +129,11 @@ func BenchmarkSubsetSampling(b *testing.B) {
 
 				b.Run(name, func(b *testing.B) {
 					b.ResetTimer()
+					p := pmu.Start()
 					for i := 0; b.Loop(); i++ {
 						_ = sampler.Draw()
 					}
+					p.Stop(b)
 					b.ReportMetric(float64(sampler.Space()), "Space")
 					b.ReportMetric(expectedSize, "ExpectedSize")
 					maxErr := computeSubsetMaxErr(sampler, weightsF)

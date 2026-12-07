@@ -35,11 +35,12 @@ var powLookup = []uint64{
 // SSS implements Sorted Subset Sampling.
 type SSS struct {
 	n             int
-	weights       []float64 // Sorted weights internally
+	ratios        []float64 // Sorted weights divided by P[inner]
 	reverseMap    []int     // Maps sorted index back to original index
 	rng           urand.Source
 	Q             []float64
 	P             []float64
+	denoms        []float64 // math.Log(1.0 - P[i])
 	bucketSampler subset.Sampler
 	sum           float64
 }
@@ -92,6 +93,26 @@ func New(weights []float64, rng urand.Source) *SSS {
 		}
 	}
 
+	denoms := make([]float64, L)
+	for i := 0; i < L; i++ {
+		if P[i] < 1.0 {
+			denoms[i] = math.Log(1.0 - P[i])
+		}
+	}
+
+	ratios := make([]float64, n)
+	for val := 0; val < n; val++ {
+		inner := bits.Len(uint(val+1)) - 1
+		if inner < 0 {
+			inner = 0
+		}
+		if P[inner] > 0 {
+			ratios[val] = sortedWeights[val] / P[inner]
+		} else {
+			ratios[val] = 0
+		}
+	}
+
 	sum := 0.0
 	for _, w := range weights {
 		sum += w
@@ -99,11 +120,12 @@ func New(weights []float64, rng urand.Source) *SSS {
 
 	return &SSS{
 		n:             n,
-		weights:       sortedWeights,
+		ratios:        ratios,
 		reverseMap:    reverseMap,
 		rng:           rng,
 		Q:             Q,
 		P:             P,
+		denoms:        denoms,
 		bucketSampler: linear.New(Q, rng),
 		sum:           sum,
 	}
@@ -132,7 +154,7 @@ func (s *SSS) Draw() []uint64 {
 		j := po2 - 1
 		first := true
 
-		denom := math.Log(1.0 - p2k)
+		denom := s.denoms[idx]
 		for {
 			v := 0.0
 			if p2k < 1.0 {
@@ -165,15 +187,7 @@ func (s *SSS) Draw() []uint64 {
 	i := 0
 	for j := 0; j < len(sampled); j++ {
 		val := sampled[j]
-		inner := bits.Len(uint(val+1)) - 1
-		if inner < 0 {
-			inner = 0
-		}
-
-		a := s.weights[val]
-		b := s.P[inner]
-
-		if s.rng.Float64() <= a/b {
+		if s.rng.Float64() <= s.ratios[val] {
 			sampled[i] = uint64(s.reverseMap[val])
 			i++
 		}
@@ -188,9 +202,10 @@ func (s *SSS) Space() uint64 {
 		samplerSpace = s.bucketSampler.Space()
 	}
 	return uint64(unsafe.Sizeof(*s)) +
-		uint64(len(s.weights))*8 +
+		uint64(len(s.ratios))*8 +
 		uint64(len(s.reverseMap))*8 +
 		uint64(len(s.Q))*8 +
 		uint64(len(s.P))*8 +
+		uint64(len(s.denoms))*8 +
 		samplerSpace
 }

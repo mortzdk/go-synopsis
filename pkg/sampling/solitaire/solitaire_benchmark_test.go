@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/additive"
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/binary"
@@ -68,9 +69,11 @@ func BenchmarkLargeDistributions(b *testing.B) {
 				sampler := s.factory()
 				b.Run("N"+nStr+"/"+dist+"/"+s.name, func(b *testing.B) {
 					b.ResetTimer()
+					p := pmu.Start()
 					for i := 0; b.Loop(); i++ {
 						_ = sampler.Draw()
 					}
+					p.Stop(b)
 					b.ReportMetric(float64(sampler.Space()), "Space")
 
 					b.StopTimer()

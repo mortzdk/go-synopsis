@@ -9,6 +9,7 @@ package additive
 
 import (
 	"math"
+	"math/bits"
 
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 
@@ -71,11 +72,12 @@ func New(weights []uint64, epsilon float64, rng urand.Source) *Additive {
 
 // Draw returns a sample from the distribution.
 func (ad *Additive) Draw() uint64 {
-	if len(ad.a) == 0 {
+	n := len(ad.a)
+	if n == 0 {
 		return 0
 	}
-	rU1 := ad.rng.Float64() * float64(len(ad.a))
-	return ad.a[int(rU1)]
+	hi, _ := bits.Mul64(ad.rng.Uint64(), uint64(n))
+	return ad.a[hi]
 }
 
 // Space returns the memory usage in bytes of the data structure.
