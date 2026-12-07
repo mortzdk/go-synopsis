@@ -217,6 +217,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/median/median.go` (`Wirth`)
 - **Note**: Already cited inline in the source; not independently re-verified against the book in this pass.
 
+### Median-of-Medians (BFPRT / "PICK")
+- **Paper**: [Time Bounds for Selection](https://people.csail.mit.edu/rivest/pubs/BFPRT73.pdf)
+- **Authors**: Manuel Blum, Robert W. Floyd, Vaughan Pratt, Ronald L. Rivest, Robert E. Tarjan
+- **Year**: 1973
+- **Venue**: Journal of Computer and System Sciences, Vol. 7, No. 4, pp. 448-461
+- **Local Copy**: `papers/blum_floyd_pratt_rivest_tarjan_1973.pdf`
+- **Implementation**: `pkg/median/median.go` (`MedianOfMedians`/`medianOfMediansSelect`/`medianOfMediansPivot`)
+- **Note**: Added to close a gap identified by a pre-public-release comparison-algorithm audit: this is the standard worst-case-linear-time deterministic selection algorithm, normally included alongside QuickSelect/Floyd-Rivest/Wirth for comparison. The paper's general PICK algorithm is parameterized by a column size `c` and proves (Sec. 2) that `c >= 5` is required for the recursion to be linear; this implementation fixes `c = 5`, the standard "groups of 5" presentation, matching the paper's own column-size-5 specialization (its headline bound: at most 5.4305n comparisons). Verified correct against sort-based ground truth across many sizes (including group-of-5 boundary cases) and on structured non-random inputs (sorted/reverse-sorted/organ-pipe); the O(n) worst-case bound itself rests on the paper's proof that the group-of-5 pivot discards >= ~3n/10 elements on every recursive step, not on timing measurements (see `MedianOfMedians`'s doc comment and `TestMedianOfMediansAdversarialPatterns` for the honest scope of what was and wasn't empirically verified). Found and fixed, during implementation, a genuine infinite-loop bug in an initial two-way Hoare-partition version: when the group-of-5 pivot value coincided with the current range's extreme element, a single partition pass could converge with zero swaps and no progress, looping forever on the next iteration with an unchanged range. Fixed by switching to a three-way (Dutch national flag) partition, whose equal-to-pivot bucket is always non-empty (the pivot's own source value is always present in range), guaranteeing bounded progress on every iteration regardless of duplicates or where the pivot's value falls.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
