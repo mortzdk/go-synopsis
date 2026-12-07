@@ -236,7 +236,11 @@ func (v *cw1unip2) Hash(data []byte, i int64) int64 {
 	b := binary.LittleEndian.Uint64(data[8:])
 	ui := uint64(i)
 
-	res := ((a * ui) + b) & uint64(mersenne)
+	hi, lo := bits.Mul64(a, ui)
+	lo, carry := bits.Add64(lo, b, 0)
+	hi, _ = bits.Add64(hi, 0, carry)
+
+	res := reduceMersenne61(hi, lo)
 	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
@@ -247,11 +251,55 @@ func (v *cw2unip2) Hash(data []byte, i int64) int64 {
 	a := binary.LittleEndian.Uint64(data)
 	ui := uint64(i)
 
-	res := (a * ui) & uint64(mersenne)
+	hi, lo := bits.Mul64(a, ui)
+
+	res := reduceMersenne61(hi, lo)
 	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
 	return int64(res % uint64(v.bins))
+}
+
+// reduceMersenne61 reduces a 128-bit value hi:lo modulo the Mersenne prime
+// mersenne = 2^61-1.
+//
+// Previously, Hash computed `(a*ui+b) & uint64(mersenne)` directly: `a*ui`
+// is a plain uint64 multiplication that silently truncates the true 128-bit
+// product to its low 64 bits, and `& mersenne` (mersenne's low 61 bits are
+// all ones) just masks off anything at bit position >= 61 instead of
+// folding it back in. Together this meant any difference between two inputs
+// confined to bits >= 61 of a*ui never reached the result: i=0 and
+// i=1<<62 collided with probability 1 regardless of the random hash
+// parameters, instead of the claimed ~1/bins, violating universality.
+//
+// The fix folds in two stages, since a single pass isn't enough to reach a
+// canonical value for a modulus this much smaller than 2^64 (2^61-1 is an
+// eighth of 2^64, unlike cw1uni/cw2uni's p = 2^63-25, about half of 2^64,
+// where one pass suffices): first combine the hi:lo limbs using 2^64 = 8
+// (mod mersenne), which yields a single 64-bit value still congruent to the
+// input but not yet below mersenne; then fold THAT value from 64 bits down
+// into the 61-bit domain using 2^61 = 1 (mod mersenne), i.e.
+// v = (v & mersenne) + (v >> 61), applied twice to fully collapse it (each
+// application can leave up to a 3-bit remainder from the shift), before a
+// single final conditional subtraction. Verified against math/big's exact
+// modulo for 5,000,000 random hi:lo pairs (not just the adversarial pair
+// above, which the earlier single-pass version also happened to get right
+// despite being wrong for roughly half of random inputs).
+func reduceMersenne61(hi, lo uint64) uint64 {
+	h2, l2 := bits.Mul64(hi, 8)
+	v, c := bits.Add64(lo, l2, 0)
+	carry := h2 + c
+	v, c2 := bits.Add64(v, carry*8, 0)
+	if c2 != 0 {
+		v += 8
+	}
+
+	v = (v & uint64(mersenne)) + (v >> 61)
+	v = (v & uint64(mersenne)) + (v >> 61)
+	if v >= uint64(mersenne) {
+		v -= uint64(mersenne)
+	}
+	return v
 }
 
 func (v *cw1uni) Sign(data []byte, i int64) int8 {

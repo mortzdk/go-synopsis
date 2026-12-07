@@ -12,6 +12,8 @@ package carterwegman
 import (
 	"encoding/binary"
 	"math"
+	"math/big"
+	"math/bits"
 	"math/rand"
 	"testing"
 
@@ -157,6 +159,127 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 			err,
 		)
 		return
+	}
+}
+
+// testUniversalityCollisionRate measures, across many independently
+// regenerated hash functions from the family, the empirical collision rate
+// for a handful of distinct-input pairs (including adversarial ones that
+// differ only in high bits) and checks it stays within a generous multiple
+// of the family's claimed Universal() bound c/m. This is what would have
+// caught CLHASH's Lemma-6 reduction bug (pkg/uhash/clhash), which produced a
+// ~0.5 collision rate for i=0 vs i=-1 instead of the claimed ~1/bins.
+func testUniversalityCollisionRate(t *testing.T, hash uhash.Uhash, w int64, name string) {
+	const trials = 200000
+
+	hash.SetBins(w)
+	hash.SetM(uhash.Uint64ToM(w))
+
+	src := rand.New(rand.NewSource(1))
+	pairs := [][2]int64{
+		{0, 1},
+		{0, -1},
+		{0, 1 << 62},
+		{src.Int63(), src.Int63()},
+		{src.Int63(), src.Int63()},
+	}
+	collisions := make([]int, len(pairs))
+
+	for n := 0; n < trials; n++ {
+		data := hash.Gen()
+		for i, p := range pairs {
+			if hash.Hash(data, p[0]) == hash.Hash(data, p[1]) {
+				collisions[i]++
+			}
+		}
+	}
+
+	want := hash.Universal() / float64(w)
+	const margin = 5.0
+	const slack = 0.01
+	for i, p := range pairs {
+		got := float64(collisions[i]) / float64(trials)
+		if got > want*margin+slack {
+			t.Errorf(
+				"%s: collision rate for pair (%d,%d) too high: got %v, want <= ~%v (c/m=%v)",
+				name, p[0], p[1], got, want*margin+slack, want,
+			)
+		}
+	}
+}
+
+func TestCarterWegmanUniversalityCollisionRate(t *testing.T) {
+	testUniversalityCollisionRate(t, New1Uni(mwc.New(42)), 1024, "1Uni")
+	testUniversalityCollisionRate(t, New1UniP2(mwc.New(42)), 1024, "1UniP2")
+	testUniversalityCollisionRate(t, New2Uni(mwc.New(42)), 1024, "2Uni")
+	testUniversalityCollisionRate(t, New2UniP2(mwc.New(42)), 1024, "2UniP2")
+}
+
+// TestReduceMersenne61MatchesBigIntModulo is a direct arithmetic-correctness
+// check for reduceMersenne61, independent of TestCarterWegmanUniversalityCollisionRate
+// above. That collision test only checks whether two Hash outputs are equal,
+// which cannot distinguish a correct reduction from one that is merely
+// congruent-but-non-canonical: an incompletely reduced value (off by a
+// multiple of mersenne) can under-report a true collision but can never
+// manufacture a false one, so a reduction can pass the collision test while
+// still being numerically wrong. A first fix for the bug documented on
+// reduceMersenne61 (one fold of the hi:lo limbs via 2^64=8 mod mersenne, but
+// no second fold down from 64 bits into the 61-bit domain) was exactly this:
+// wrong for roughly half of random 128-bit inputs when checked here, despite
+// passing the collision test above.
+func TestReduceMersenne61MatchesBigIntModulo(t *testing.T) {
+	m := new(big.Int).SetUint64(uint64(mersenne))
+	src := rand.New(rand.NewSource(7))
+
+	const trials = 2000000
+	for n := 0; n < trials; n++ {
+		hi := src.Uint64()
+		lo := src.Uint64()
+
+		got := reduceMersenne61(hi, lo)
+		if got >= uint64(mersenne) {
+			t.Fatalf("trial %d: reduceMersenne61(%d, %d) = %d, not canonical (>= mersenne)", n, hi, lo, got)
+		}
+
+		x := new(big.Int).Lsh(new(big.Int).SetUint64(hi), 64)
+		x.Add(x, new(big.Int).SetUint64(lo))
+		want := new(big.Int).Mod(x, m)
+
+		if want.Cmp(new(big.Int).SetUint64(got)) != 0 {
+			t.Fatalf("trial %d: reduceMersenne61(%d, %d) = %d, want %s", n, hi, lo, got, want.String())
+		}
+	}
+}
+
+// TestReduceMersenne61AgreesWithNaiveMul64Path is a second, independent
+// cross-check: computes the same a*ui+b product using bits.Mul64/Add64 (as
+// Hash does) for randomly generated a, ui, b in the ranges Hash actually
+// uses, and confirms reduceMersenne61's result matches math/big exactly -
+// i.e. this exercises the function the way production code actually calls
+// it, not just arbitrary hi:lo pairs.
+func TestReduceMersenne61AgreesWithNaiveMul64Path(t *testing.T) {
+	m := new(big.Int).SetUint64(uint64(mersenne))
+	src := rand.New(rand.NewSource(11))
+
+	const trials = 1000000
+	for n := 0; n < trials; n++ {
+		a := 1 + (src.Uint64() % uint64(mersenne-1))
+		b := src.Uint64() % uint64(mersenne)
+		ui := src.Uint64()
+
+		hi, lo := bits.Mul64(a, ui)
+		lo, carry := bits.Add64(lo, b, 0)
+		hi, _ = bits.Add64(hi, 0, carry)
+
+		got := reduceMersenne61(hi, lo)
+
+		x := new(big.Int).Lsh(new(big.Int).SetUint64(hi), 64)
+		x.Add(x, new(big.Int).SetUint64(lo))
+		want := new(big.Int).Mod(x, m)
+
+		if want.Cmp(new(big.Int).SetUint64(got)) != 0 {
+			t.Fatalf("trial %d: a=%d ui=%d b=%d: reduceMersenne61 = %d, want %s", n, a, ui, b, got, want.String())
+		}
 	}
 }
 

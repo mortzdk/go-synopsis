@@ -91,6 +91,56 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
+// testUniversalityCollisionRate measures, across many independently
+// regenerated hash functions from the family, the empirical collision rate
+// for a handful of distinct-input pairs (including adversarial ones that
+// differ only in high bits) and checks it stays within a generous multiple
+// of the family's claimed Universal() bound c/m. This is what would have
+// caught CLHASH's Lemma-6 reduction bug (pkg/uhash/clhash), which produced a
+// ~0.5 collision rate for i=0 vs i=-1 instead of the claimed ~1/bins.
+func testUniversalityCollisionRate(t *testing.T, hash uhash.Uhash, w int64, name string) {
+	const trials = 200000
+
+	hash.SetBins(w)
+	hash.SetM(uhash.Uint64ToM(w))
+
+	src := rand.New(rand.NewSource(1))
+	pairs := [][2]int64{
+		{0, 1},
+		{0, -1},
+		{0, 1 << 62},
+		{src.Int63(), src.Int63()},
+		{src.Int63(), src.Int63()},
+	}
+	collisions := make([]int, len(pairs))
+
+	for n := 0; n < trials; n++ {
+		data := hash.Gen()
+		for i, p := range pairs {
+			if hash.Hash(data, p[0]) == hash.Hash(data, p[1]) {
+				collisions[i]++
+			}
+		}
+	}
+
+	want := hash.Universal() / float64(w)
+	const margin = 5.0
+	const slack = 0.01
+	for i, p := range pairs {
+		got := float64(collisions[i]) / float64(trials)
+		if got > want*margin+slack {
+			t.Errorf(
+				"%s: collision rate for pair (%d,%d) too high: got %v, want <= ~%v (c/m=%v)",
+				name, p[0], p[1], got, want*margin+slack, want,
+			)
+		}
+	}
+}
+
+func TestPMPlusUniversalityCollisionRate(t *testing.T) {
+	testUniversalityCollisionRate(t, New(mwc.New(42)), 1024, "PMPlus")
+}
+
 func TestPMPlus(t *testing.T) {
 	h := New(mwc.New(42))
 	testHash(t, h, 128, "PMPlus")

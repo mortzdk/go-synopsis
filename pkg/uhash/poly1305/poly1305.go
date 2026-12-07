@@ -68,7 +68,15 @@ func (v *poly) Hash(data []byte, i int64) int64 {
 	hi, _ = bits.Add64(hi, 0, carry)
 
 	if v.isP2 {
-		return int64(lo & uint64(v.bins-1))
+		// Top bits, not low bits: with an odd multiplier r, h = r*x+s mod
+		// 2^64 has low bits that barely mix - e.g. for x a multiple of
+		// 2^62, h's low 61 bits equal s's low 61 bits regardless of r, so
+		// masking the low m bits collided deterministically for any such
+		// pair (confirmed via TestPoly1305UniversalityCollisionRate: i=0
+		// and i=1<<62 always collided). The top bits of a multiply-shift
+		// product are the ones with the universality guarantee - this
+		// mirrors pkg/uhash/carterwegman's cw1uni/cw2uni P2 branch.
+		return int64(lo >> (64 - v.m))
 	}
 
 	hi2, lo2 := bits.Mul64(hi, v.rem264)

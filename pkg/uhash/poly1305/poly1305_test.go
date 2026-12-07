@@ -92,6 +92,56 @@ func testSign(t *testing.T, hash uhash.Uhash, w int64, name string) {
 	}
 }
 
+// testUniversalityCollisionRate measures, across many independently
+// regenerated hash functions from the family, the empirical collision rate
+// for a handful of distinct-input pairs (including adversarial ones that
+// differ only in high bits) and checks it stays within a generous multiple
+// of the family's claimed Universal() bound c/m. This is what would have
+// caught CLHASH's Lemma-6 reduction bug (pkg/uhash/clhash), which produced a
+// ~0.5 collision rate for i=0 vs i=-1 instead of the claimed ~1/bins.
+func testUniversalityCollisionRate(t *testing.T, hash uhash.Uhash, w int64, name string) {
+	const trials = 200000
+
+	hash.SetBins(w)
+	hash.SetM(uhash.Uint64ToM(w))
+
+	src := rand.New(rand.NewSource(1))
+	pairs := [][2]int64{
+		{0, 1},
+		{0, -1},
+		{0, 1 << 62},
+		{src.Int63(), src.Int63()},
+		{src.Int63(), src.Int63()},
+	}
+	collisions := make([]int, len(pairs))
+
+	for n := 0; n < trials; n++ {
+		data := hash.Gen()
+		for i, p := range pairs {
+			if hash.Hash(data, p[0]) == hash.Hash(data, p[1]) {
+				collisions[i]++
+			}
+		}
+	}
+
+	want := hash.Universal() / float64(w)
+	const margin = 5.0
+	const slack = 0.01
+	for i, p := range pairs {
+		got := float64(collisions[i]) / float64(trials)
+		if got > want*margin+slack {
+			t.Errorf(
+				"%s: collision rate for pair (%d,%d) too high: got %v, want <= ~%v (c/m=%v)",
+				name, p[0], p[1], got, want*margin+slack, want,
+			)
+		}
+	}
+}
+
+func TestPoly1305UniversalityCollisionRate(t *testing.T) {
+	testUniversalityCollisionRate(t, New(mwc.New(42)), 1024, "Poly1305")
+}
+
 func TestPoly1305(t *testing.T) {
 	h := New(mwc.New(42))
 	testHash(t, h, 128, "Poly1305")
@@ -146,10 +196,25 @@ func TestPoly1305SetBinsZeroNoPanic(t *testing.T) {
 
 // evenRNG is a stub urand.Source that always yields an even Uint64, to
 // reproduce the even-r bias deterministically regardless of the real RNG's
-// current output sequence.
+// current output sequence. Uint64 is a splitmix64-style mix (forced even)
+// rather than a small sequential counter: Hash's power-of-two branch now
+// extracts the TOP m bits of r*i+s (see poly1305.go), so r and s must span
+// the full 64-bit range for varying i to actually populate those bits -
+// small sequential values would keep r*i+s far below 2^(64-m) for every i
+// in this test's range, making the top bits trivially zero regardless of
+// whether r is odd.
 type evenRNG struct{ v uint64 }
 
-func (e *evenRNG) Uint64() uint64   { e.v += 2; return e.v }
+func (e *evenRNG) Uint64() uint64 {
+	e.v += 0x9E3779B97F4A7C15
+	x := e.v
+	x ^= x >> 30
+	x *= 0xBF58476D1CE4E5B9
+	x ^= x >> 27
+	x *= 0x94D049BB133111EB
+	x ^= x >> 31
+	return x &^ 1 // always even
+}
 func (e *evenRNG) Float64() float64 { return 0 }
 func (e *evenRNG) Seed(uint64)      {}
 
