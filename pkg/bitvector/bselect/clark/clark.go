@@ -42,7 +42,7 @@ func New(bv bitvector.Bitvector) *Clark {
 	n := bv.Bits()
 	m, _ := bv.OnesInRange(0, n)
 	if m == 0 {
-		return &Clark{bv: bv, m: 0}
+		return &Clark{bv: bv, m: 0, isSparse: wordvector.New(0)}
 	}
 
 	// For correctness, collect all bit positions

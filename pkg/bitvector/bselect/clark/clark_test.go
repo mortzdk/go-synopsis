@@ -25,3 +25,19 @@ func TestClarkSelect(t *testing.T) {
 		t.Errorf("Expected 0 for out of bounds")
 	}
 }
+
+// TestClarkSpaceNoSetBits reproduces a nil-interface panic: New() leaves
+// isSparse at its zero value (a nil bitvector.Bitvector interface) when the
+// input bitvector has zero set bits, and Space() unconditionally calls
+// isSparse.Space(), panicking on that nil interface.
+func TestClarkSpaceNoSetBits(t *testing.T) {
+	bv := wordvector.New(128) // non-zero length, but all bits unset
+	s := clark.New(bv)
+
+	if s.Space() == 0 {
+		t.Errorf("Expected non-zero space")
+	}
+	if s.Select(1) != 0 {
+		t.Errorf("Expected 0 for Select on a bitvector with no set bits")
+	}
+}
