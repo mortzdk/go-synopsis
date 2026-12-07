@@ -274,16 +274,20 @@ This folder contains the original research papers for the algorithms implemented
 ## Bitmap Indexes
 
 ### Roaring Bitmaps
-- **Paper**: [Consistently faster and smaller compressed bitmaps with Roaring](https://arxiv.org/abs/1603.06543)
+- **Paper**: [Consistently faster and smaller compressed bitmaps with Roaring](https://arxiv.org/abs/1603.06549)
 - **Authors**: Daniel Lemire, Gregory Ssi-Yan-Kai, and Owen Kaser
-- **Year**: 2016
+- **Year**: 2016 (Software: Practice and Experience, 46(11), 1547-1569)
+- **Local Copy**: papers/lemire_ssiyankai_kaser_2016_roaring.pdf
 - **Implementation**: `pkg/bitmap/roaring/roaring.go`
+- **Note**: Fixed the arXiv ID (was `1603.06543`, which resolves to an unrelated astrophysics paper on three-body orbital motion; the correct ID is `1603.06549`, confirmed against the fetched PDF's title/author list). The implementation is a thin wrapper around the independently maintained `github.com/RoaringBitmap/roaring` library, which implements this paper's hybrid array/bitmap/run-container format directly; no paper-vs-code algorithmic verification was needed here beyond confirming the delegation.
 
 ### WAH Bitmap (Word-Aligned Hybrid)
-- **Paper**: [An Efficient Compression Scheme for Bitmap Indices](https://ieeexplore.ieee.org/document/1339893)
+- **Paper**: [An Efficient Compression Scheme For Bitmap Indices](https://sdm.lbl.gov/~kewu/ps/LBNL-49626.pdf)
 - **Authors**: Kesheng Wu, Ekow J. Otoo, and Arie Shoshani
-- **Year**: 2004
+- **Year**: 2004 (Lawrence Berkeley National Laboratory Technical Report LBNL-49626)
+- **Local Copy**: papers/wu_otoo_shoshani_2004_wah.pdf
 - **Implementation**: `pkg/bitmap/wah/wah.go`
+- **Note**: Replaced the URL (the IEEE Xplore document id `1339893` could not be verified - IEEE Xplore returned an empty HTTP 202 on every fetch attempt, and no bibliographic database search surfaced a matching ICDE/IEEE record under this title) with the authors' own open-access LBNL technical report PDF, confirmed to be the same paper (title, authors, and 2004 date all match). Verified the implementation's bit layout matches the paper exactly: for a w-bit word (w=32 here), a literal word has MSB=0 and the lower w-1=31 bits hold literal bitmap bits; a fill word has MSB=1, the next bit is the fill type (0-fill/1-fill), and the remaining w-2=30 bits hold the fill length in literal-groups, matching Lemma 1's bound of a single fill word covering up to 2^(w-2)-1 = 0x3FFFFFFF literal groups (exactly the repo's fill-length cap/splitting logic in `Compress`/`Add`).
 
 ## Bitvectors (Rank / Select)
 

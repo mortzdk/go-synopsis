@@ -17,6 +17,11 @@ import (
 )
 
 // WAHBitmap implements the Word-Aligned Hybrid (WAH) compressed bitmap.
+// Grounded in: "An Efficient Compression Scheme For Bitmap Indices" by
+// Kesheng Wu, Ekow J. Otoo, and Arie Shoshani (LBNL-49626, 2004). For a
+// w-bit word, a literal word has MSB=0 with the remaining w-1 bits as
+// literal data; a fill word has MSB=1, the next bit as fill type, and
+// the remaining w-2 bits as the run length in literal-groups (Lemma 1).
 // It uses 32-bit words where:
 // - MSB (bit 31) = 0: Literal word (remaining 31 bits are data).
 // - MSB (bit 31) = 1: Fill word.

@@ -14,7 +14,11 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitmap"
 )
 
-// RoaringBitmap is a wrapper around github.com/RoaringBitmap/roaring.
+// RoaringBitmap is a wrapper around github.com/RoaringBitmap/roaring, which
+// implements the hybrid array/bitmap/run-container format of "Consistently
+// faster and smaller compressed bitmaps with Roaring" by Daniel Lemire,
+// Gregory Ssi-Yan-Kai, and Owen Kaser (arXiv:1603.06549, Software: Practice
+// and Experience 46(11), 2016).
 type RoaringBitmap struct {
 	rb *roaring.Bitmap
 }
