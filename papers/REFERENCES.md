@@ -112,10 +112,24 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 2004
 - **Implementation**: `pkg/bitmap/wah/wah.go`
 
+## Sampling Algorithms
+
+### Reservoir Sampling in a Non-Streaming Environment
+- **Paper**: [Reservoir Sampling in a Non-Streaming Environment](https://www.cs.au.dk/~gerth/madalgo/posters/16/pdf/kasper.pdf) (MADALGO research poster)
+- **Authors**: Kasper Green Larsen, Morten Nygaard, and Kasper Eenberg
+- **Institution**: Aarhus University / MADALGO (Center for Massive Data Algorithmics, Danish National Research Foundation)
+- **Year**: 2016
+- **Local Copy**: `papers/reservoir_sampling_non_streaming_poster.pdf`
+- **Implementation**: `pkg/sampling/reservoir/rstree/rstree.go`
+- **Note**: Investigates weighted reservoir sampling in the offline (non-streaming) setting, where all weights are known upfront. Proposes bucketing elements by weight (within a factor two per bucket), building a tree of per-bucket weight sums over the buckets, and sampling via tree descent with maximal-element rejection, compared experimentally against Algorithm U, the Alias method, and a binary-tree baseline.
+
 ## Theses
 
 ### Estimating Frequencies and Finding Heavy Hitters
+- **Paper**: [Estimating Frequencies and Finding Heavy Hitters](https://cs.au.dk/~gerth/advising/thesis/jonas-nicolai-hovmand_morten-houmoeller-nygaard.pdf) (Master's Thesis, Computer Science)
 - **Authors**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard
 - **Institution**: Aarhus University
 - **Year**: 2016
+- **Supervisors**: Gerth Stølting Brodal (main), Kasper Green Larsen (project)
+- **Local Copy**: `papers/thesis.pdf`
 - **Note**: This thesis provides the analytical foundation and experimental evaluation for several of the implementations in this repository.

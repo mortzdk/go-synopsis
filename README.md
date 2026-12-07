@@ -78,7 +78,11 @@ The core algorithms have been optimized for high-throughput streaming environmen
 
 ## Research & Documentation
 
-This project maintains a strong connection to its theoretical foundations.
+This project maintains a strong connection to its theoretical foundations, grounded in academic work by its author, Morten Houmøller Nygaard, at Aarhus University:
+- **["Estimating Frequencies and Finding Heavy Hitters"](https://cs.au.dk/~gerth/advising/thesis/jonas-nicolai-hovmand_morten-houmoeller-nygaard.pdf)** (Master's Thesis, Computer Science, Aarhus University, June 2016, with Jonas Nicolai Hovmand; supervised by Gerth Stølting Brodal and Kasper Green Larsen) provides the analytical foundation and experimental evaluation behind much of `pkg/frequency` and `pkg/heavyhitter`.
+- **["Reservoir Sampling in a Non-Streaming Environment"](https://www.cs.au.dk/~gerth/madalgo/posters/16/pdf/kasper.pdf)** (MADALGO research poster, Aarhus University, 2016, with Kasper Green Larsen and Kasper Eenberg) investigates weighted, offline reservoir sampling and underlies the tree-based sampler in `pkg/sampling/reservoir/rstree`.
+
+Beyond this:
 - Original research papers are available in the `papers/` directory.
 - See `papers/REFERENCES.md` for a full bibliography and implementation mapping.
 - See `AGENTS.md` for project architecture and engineering standards (a general starting point for any AI coding agent working in this repo).
