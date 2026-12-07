@@ -2,7 +2,7 @@
 // linear.go
 //
 // Linear Counting cardinality estimator.
-// Grounded in: "A Linear-Time Scheme for Version Reconstruction" / "A Linear-Time Scheme for Estimating High Cardinalities" (Whang et al., 1990)
+// Grounded in: "A Linear-Time Probabilistic Counting Algorithm for Database Applications" (Whang, Vander-Zanden & Taylor, 1990)
 //
 // Distributed under terms of the MIT license.
 //

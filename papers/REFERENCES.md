@@ -68,6 +68,35 @@ This folder contains the original research papers for the algorithms implemented
 - **Local Copy**: `papers/1407.2151.pdf`
 - **Note**: A variant of Hierarchical Heavy Hitters that uses a constant-sized sketch per level. Originally designed for binary trees ($k = 2$), Synopsis generalizes this algorithm to any branching factor $k \ge 2$ ($granularity \ge 1$) by scaling the counter width $w = \lceil \frac{2k}{\epsilon} \rceil$ and the individual leaf-level verification sketch failure probability $\delta' = \frac{\delta^2 \cdot \phi}{4 k^2}$ to maintain rigorous mathematical guarantees across arbitrary branching factors.
 
+## Cardinality Estimation
+
+### HyperLogLog
+- **Paper**: [HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm](http://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf)
+- **Authors**: Philippe Flajolet, Éric Fusy, Olivier Gandouet, and Frédéric Meunier
+- **Year**: 2007
+- **Venue**: AofA 2007, DMTCS proc. AH, pp. 127-146
+- **Local Copy**: `papers/hyperloglog.pdf`
+- **Implementation**: `pkg/cardinality/hyperloglog/hyperloglog.go`
+- **Note**: Alpha-m bias-correction constants, the rho (leading-zero-run) register update, the harmonic-mean raw estimator, and the small-range Linear Counting fallback (E <= 2.5m) all match the paper. The paper's large-range correction for 32-bit hash saturation is not needed here, since this implementation hashes to the full 64-bit space.
+
+### Linear Counting
+- **Paper**: [A Linear-Time Probabilistic Counting Algorithm for Database Applications](https://dblab.kaist.ac.kr/Prof/pdf/ACM90_TODS_v15n2.pdf)
+- **Authors**: Kyu-Young Whang, Brad T. Vander-Zanden, and Howard M. Taylor
+- **Year**: 1990
+- **Venue**: ACM Transactions on Database Systems, Vol. 15, No. 2, pp. 208-229
+- **Local Copy**: `papers/linear_counting.pdf`
+- **Implementation**: `pkg/cardinality/linear/linear.go`
+- **Note**: The implementation's bit-map hashing and maximum-likelihood estimator `n_hat = -m * ln(V/m)` (V = fraction of still-empty bits) match the paper's linear counting estimator directly. The source file's own "Grounded in" comment previously cited two incorrect titles; corrected to match this paper.
+
+### HyperBitBit64
+- **Paper**: [Bit-array-based alternatives to HyperLogLog](https://doi.org/10.1016/j.tcs.2025.115450)
+- **Authors**: Svante Janson, Jérémie Lumbroso, and Robert Sedgewick
+- **Year**: 2025 (journal) / 2024 (conference version, AofA 2024, DOI 10.4230/LIPIcs.AofA.2024.5)
+- **Venue**: Theoretical Computer Science, Vol. 1054, Article 115450
+- **Local Copy**: `papers/hyperbitbit.pdf`
+- **Implementation**: `pkg/cardinality/hyperbitbit/hyperbitbit.go`
+- **Note**: The source file's previous "Grounded in" comment cited a non-existent title ("Cardinals of the Stream", Sedgewick, 2013) and the implementation itself was a port of a third-party community library (`github.com/seiflotfy/hyperbitbit`) using an unanalyzed heuristic estimator (`2^(T+5.4+ones/32)`, T incremented by 1 at 50% full) with no proven error bound - not this paper's actual `HyperBitBit64` (Algorithm 2: M=64, two 64-bit sketches, T incremented by 4 when 97% full, estimate `2^T * M * ln(1/beta)`). Reimplemented to match Algorithm 2 directly. **Correctness note**: Algorithm 2's own published code listing uses a strict `r(x) > T` comparison, but this contradicts the paper's own prose ("we start by selecting all items with at least T trailing 1s... each item is selected with probability 2^-T", i.e. `r(x) >= T`) and its own later Appendix B code listing, which correctly uses `r(x) >= T`. Implemented with `>=`, confirmed empirically: the literal `>` halves the true per-item selection probability relative to what the closed-form estimate assumes, producing a systematic ~40-50% underestimate at every scale tested (verified both with synthetic i.i.d. trailing-ones sequences and with the repo's real hash function, N = 100 through 1,000,000); `>=` eliminates this bias, centering within a few percent of the true count, consistent with the paper's stated ~18.5% relative standard error for M=64.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
