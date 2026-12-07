@@ -351,7 +351,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 		strings.HasPrefix(res.Name, "BenchmarkUnion/") ||
 		strings.HasPrefix(res.Name, "BenchmarkIntersection/") ||
 		strings.HasPrefix(res.Name, "BenchmarkRank/") ||
-		strings.HasPrefix(res.Name, "BenchmarkSelect/") {
+		strings.HasPrefix(res.Name, "BenchmarkSelect/") ||
+		strings.HasPrefix(res.Name, "BenchmarkForEach/") {
 
 		res.Category = "Bitmap"
 		res.Mode = "Standard"
@@ -435,6 +436,16 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 					res.Type = alg
 				}
 				res.Operation = "Select"
+			}
+		} else if strings.HasPrefix(res.Name, "BenchmarkForEach/") {
+			if len(slashParts) >= 2 {
+				alg := slashParts[1]
+				if idx := strings.Index(alg, "-"); idx != -1 {
+					alg = alg[:idx]
+				}
+				res.Algorithm = alg
+				res.Type = alg
+				res.Operation = "ForEach"
 			}
 		}
 		return
@@ -577,7 +588,10 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Mode = "Dynamic"
 			}
 
-			if strings.HasPrefix(opPart, "CountMin") {
+			if strings.HasPrefix(opPart, "CountMinCU") {
+				res.Type = "CountMinCU"
+				res.Params["base"] = "e"
+			} else if strings.HasPrefix(opPart, "CountMin") {
 				res.Type = "CountMin"
 				res.Params["base"] = "e"
 			} else if strings.HasPrefix(opPart, "CountSketch") {
@@ -726,6 +740,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 
 			if firstPart == "Wirth" || firstPart == "QS" || firstPart == "Sort" || firstPart == "FloydRivest" {
 				res.Algorithm = firstPart
+			} else if firstPart == "MedianOfMedians" {
+				res.Algorithm = "MedianOfMedians"
 			} else {
 				alg := strings.TrimPrefix(firstPart, "Median")
 				if alg == "" {
@@ -2123,6 +2139,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     <select id="sketch-type-select" class="select-input" onchange="onSketchFilterChange(this)">
                         <option value="All">All Algorithms (Comparison)</option>
                         <option value="CountMin">Count-Min Sketch</option>
+                        <option value="CountMinCU">Count-Min Sketch (Conservative Update)</option>
                         <option value="CountSketch">Count-Sketch</option>
                         <option value="CountMedian">Count-Median Sketch</option>
                         <option value="SBF">Spectral Bloom Filter</option>
@@ -3153,6 +3170,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="Intersection">Intersection</option>
                         <option value="Rank">Rank</option>
                         <option value="Select">Select</option>
+                        <option value="ForEach">ForEach</option>
                     </select>
                 </div>
             </div>
@@ -4609,7 +4627,7 @@ const htmlTemplate = `<!DOCTYPE html>
             leaderboardBody.innerHTML = '';
             
             // Best-in-Class by Package
-            const allCategories = ['Hash', 'Sketch', 'HeavyHitter', 'Median', 'Bitvector', 'Sampling', 'Randomness'];
+            const allCategories = ['Hash', 'Sketch', 'HeavyHitter', 'ComparableHH', 'Cardinality', 'Bitmap', 'Median', 'Bitvector', 'Sampling', 'Subset', 'Reservoir', 'OnlineReservoir', 'Randomness'];
             const bestPerCat = [];
             
             allCategories.forEach(cat => {
@@ -5897,6 +5915,8 @@ const htmlTemplate = `<!DOCTYPE html>
             const algorithms = Array.from(new Set(matching.map(r => r.algorithm)));
             const cmUpdate = [];
             const cmQuery = [];
+            const cmcuUpdate = [];
+            const cmcuQuery = [];
             const csUpdate = [];
             const csQuery = [];
             const cmdUpdate = [];
@@ -5909,6 +5929,8 @@ const htmlTemplate = `<!DOCTYPE html>
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
                 const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const cmcuu = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg && r.operation === 'Update');
+                const cmcuq = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg && r.operation === 'Query');
                 const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Update');
                 const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
@@ -5920,6 +5942,8 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 cmUpdate.push(cmu ? cmu.qps / 1e6 : 0);
                 cmQuery.push(cmq ? cmq.qps / 1e6 : 0);
+                cmcuUpdate.push(cmcuu ? cmcuu.qps / 1e6 : 0);
+                cmcuQuery.push(cmcuq ? cmcuq.qps / 1e6 : 0);
                 csUpdate.push(csu ? csu.qps / 1e6 : 0);
                 csQuery.push(csq ? csq.qps / 1e6 : 0);
                 cmdUpdate.push(cmdu ? cmdu.qps / 1e6 : 0);
@@ -5935,6 +5959,10 @@ const htmlTemplate = `<!DOCTYPE html>
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsTh.push({ label: 'Count-Min Update', data: cmUpdate, backgroundColor: chartColors.cyan, borderRadius: 4 });
                 datasetsTh.push({ label: 'Count-Min Query', data: cmQuery, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMinCU') {
+                datasetsTh.push({ label: 'Count-Min (CU) Update', data: cmcuUpdate, backgroundColor: chartColors.rose, borderRadius: 4 });
+                datasetsTh.push({ label: 'Count-Min (CU) Query', data: cmcuQuery, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 });
             }
             if (selectedType === 'All' || selectedType === 'CountSketch') {
                 datasetsTh.push({ label: 'Count-Sketch Update', data: csUpdate, backgroundColor: chartColors.magenta, borderRadius: 4 });
@@ -5966,6 +5994,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Draw Latency Comparison
             const cmUpdateLat = [];
             const cmQueryLat = [];
+            const cmcuUpdateLat = [];
+            const cmcuQueryLat = [];
             const csUpdateLat = [];
             const csQueryLat = [];
             const cmdUpdateLat = [];
@@ -5978,6 +6008,8 @@ const htmlTemplate = `<!DOCTYPE html>
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Update');
                 const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const cmcuu = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg && r.operation === 'Update');
+                const cmcuq = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg && r.operation === 'Query');
                 const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Update');
                 const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Update');
@@ -5989,6 +6021,8 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 cmUpdateLat.push(cmu ? cmu.ns_op : 0);
                 cmQueryLat.push(cmq ? cmq.ns_op : 0);
+                cmcuUpdateLat.push(cmcuu ? cmcuu.ns_op : 0);
+                cmcuQueryLat.push(cmcuq ? cmcuq.ns_op : 0);
                 csUpdateLat.push(csu ? csu.ns_op : 0);
                 csQueryLat.push(csq ? csq.ns_op : 0);
                 cmdUpdateLat.push(cmdu ? cmdu.ns_op : 0);
@@ -6003,6 +6037,10 @@ const htmlTemplate = `<!DOCTYPE html>
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsLat.push({ label: 'Count-Min Update', data: cmUpdateLat, backgroundColor: chartColors.cyan, borderRadius: 4 });
                 datasetsLat.push({ label: 'Count-Min Query', data: cmQueryLat, backgroundColor: 'rgba(0, 240, 255, 0.4)', borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMinCU') {
+                datasetsLat.push({ label: 'Count-Min (CU) Update', data: cmcuUpdateLat, backgroundColor: chartColors.rose, borderRadius: 4 });
+                datasetsLat.push({ label: 'Count-Min (CU) Query', data: cmcuQueryLat, backgroundColor: 'rgba(255, 99, 132, 0.4)', borderRadius: 4 });
             }
             if (selectedType === 'All' || selectedType === 'CountSketch') {
                 datasetsLat.push({ label: 'Count-Sketch Update', data: csUpdateLat, backgroundColor: chartColors.magenta, borderRadius: 4 });
@@ -6037,15 +6075,18 @@ const htmlTemplate = `<!DOCTYPE html>
             const cmdSpace = [];
             const sbfSpace = [];
             const wsSpace = [];
+            const cmcuSpace = [];
 
             algorithms.forEach(alg => {
                 const cmu = matching.find(r => r.type === 'CountMin' && r.algorithm === alg);
+                const cmcuu = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg);
                 const csu = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg);
                 const cmdu = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg);
                 const sbfu = matching.find(r => r.type === 'SBF' && r.algorithm === alg);
                 const wsu = matching.find(r => r.type === 'WavingSketch' && r.algorithm === alg);
 
                 cmSpace.push(cmu ? calculateSketchSpace(cmu) : 0);
+                cmcuSpace.push(cmcuu ? calculateSketchSpace(cmcuu) : 0);
                 csSpace.push(csu ? calculateSketchSpace(csu) : 0);
                 cmdSpace.push(cmdu ? calculateSketchSpace(cmdu) : 0);
                 sbfSpace.push(sbfu ? calculateSketchSpace(sbfu) : 0);
@@ -6055,6 +6096,9 @@ const htmlTemplate = `<!DOCTYPE html>
             const datasetsSp = [];
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsSp.push({ label: 'Count-Min Space', data: cmSpace, backgroundColor: chartColors.cyan, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMinCU') {
+                datasetsSp.push({ label: 'Count-Min (CU) Space', data: cmcuSpace, backgroundColor: chartColors.rose, borderRadius: 4 });
             }
             if (selectedType === 'All' || selectedType === 'CountSketch') {
                 datasetsSp.push({ label: 'Count-Sketch Space', data: csSpace, backgroundColor: chartColors.magenta, borderRadius: 4 });
@@ -6105,6 +6149,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Collect AAE and ARE data for Query operations
             const cmAae = [];
             const cmAre = [];
+            const cmcuAae = [];
+            const cmcuAre = [];
             const csAae = [];
             const csAre = [];
             const cmdAae = [];
@@ -6116,6 +6162,7 @@ const htmlTemplate = `<!DOCTYPE html>
 
             algorithms.forEach(alg => {
                 const cmq = matching.find(r => r.type === 'CountMin' && r.algorithm === alg && r.operation === 'Query');
+                const cmcuq = matching.find(r => r.type === 'CountMinCU' && r.algorithm === alg && r.operation === 'Query');
                 const csq = matching.find(r => r.type === 'CountSketch' && r.algorithm === alg && r.operation === 'Query');
                 const cmdq = matching.find(r => r.type === 'CountMedian' && r.algorithm === alg && r.operation === 'Query');
                 const sbfq = matching.find(r => r.type === 'SBF' && r.algorithm === alg && r.operation === 'Query');
@@ -6123,6 +6170,8 @@ const htmlTemplate = `<!DOCTYPE html>
 
                 cmAae.push(cmq && cmq.aae >= 0 ? cmq.aae : 0);
                 cmAre.push(cmq && cmq.are >= 0 ? cmq.are : 0);
+                cmcuAae.push(cmcuq && cmcuq.aae >= 0 ? cmcuq.aae : 0);
+                cmcuAre.push(cmcuq && cmcuq.are >= 0 ? cmcuq.are : 0);
                 csAae.push(csq && csq.aae >= 0 ? csq.aae : 0);
                 csAre.push(csq && csq.are >= 0 ? csq.are : 0);
                 cmdAae.push(cmdq && cmdq.aae >= 0 ? cmdq.aae : 0);
@@ -6137,6 +6186,9 @@ const htmlTemplate = `<!DOCTYPE html>
             const datasetsAae = [];
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsAae.push({ label: 'Count-Min AAE', data: cmAae, backgroundColor: chartColors.cyan, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMinCU') {
+                datasetsAae.push({ label: 'Count-Min (CU) AAE', data: cmcuAae, backgroundColor: chartColors.rose, borderRadius: 4 });
             }
             if (selectedType === 'All' || selectedType === 'CountSketch') {
                 datasetsAae.push({ label: 'Count-Sketch AAE', data: csAae, backgroundColor: chartColors.magenta, borderRadius: 4 });
@@ -6165,6 +6217,9 @@ const htmlTemplate = `<!DOCTYPE html>
             const datasetsAre = [];
             if (selectedType === 'All' || selectedType === 'CountMin') {
                 datasetsAre.push({ label: 'Count-Min ARE', data: cmAre, backgroundColor: chartColors.cyan, borderRadius: 4 });
+            }
+            if (selectedType === 'All' || selectedType === 'CountMinCU') {
+                datasetsAre.push({ label: 'Count-Min (CU) ARE', data: cmcuAre, backgroundColor: chartColors.rose, borderRadius: 4 });
             }
             if (selectedType === 'All' || selectedType === 'CountSketch') {
                 datasetsAre.push({ label: 'Count-Sketch ARE', data: csAre, backgroundColor: chartColors.magenta, borderRadius: 4 });
@@ -6582,7 +6637,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 { name: "Space Saving", key: "SpaceSaving" },
                 { name: "Misra-Gries", key: "MisraGries" },
                 { name: "Lossy Counting", key: "LossyCounting" },
+                { name: "HeavyKeeper", key: "HeavyKeeper" },
                 { name: "Count-Min Heap", key: "CountMinHeap" },
+                { name: "Count-Sketch Heap", key: "CountSketchHeap" },
                 { name: "Count-Median Heap", key: "CountMedianHeap" },
                 { name: "Group Testing", key: "GroupTesting" },
                 { name: "Sparse Recovery", key: "SparseRecovery" },
@@ -6988,7 +7045,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 const spaceVal = calculateSketchSpace(r);
                 const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
                 const bounds = getComplexityBounds('Sketch', r.type, r.algorithm, r.operation);
-                const typeMap = { CountMin:'Count-Min', CountSketch:'Count-Sketch', CountMedian:'Count-Median', SBF:'Spectral Bloom Filter', WavingSketch:'WavingSketch' };
+                const typeMap = { CountMin:'Count-Min', CountMinCU:'Count-Min (Conservative Update)', CountSketch:'Count-Sketch', CountMedian:'Count-Median', SBF:'Spectral Bloom Filter', WavingSketch:'WavingSketch' };
                 tr.innerHTML =
                     '<td class="td-name">' + (typeMap[r.type] || r.type) + '</td>' +
                     '<td class="td-mono">' + r.algorithm + '</td>' +
@@ -7017,7 +7074,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     : r.qps.toLocaleString(undefined, { maximumFractionDigits: 0 });
                 let paramString = 'N/A';
                 if (r.params) {
-                    if (r.algorithm === 'HyperLogLog' || r.algorithm === 'LogLog' || r.algorithm === 'FM_Sketch' || r.algorithm === 'AdaptiveCounting') {
+                    if (r.algorithm === 'HyperLogLog' || r.algorithm === 'HyperLogLogPlusPlus' || r.algorithm === 'LogLog' || r.algorithm === 'FM_Sketch' || r.algorithm === 'AdaptiveCounting') {
                         paramString = 'p=' + (r.params.p || 'N/A');
                     } else if (r.algorithm === 'MinCount') {
                         paramString = 'k=' + (r.params.k || 'N/A');
@@ -7125,6 +7182,7 @@ const htmlTemplate = `<!DOCTYPE html>
                 let algDisplayName = r.algorithm
                     .replace('SpaceSaving','Space Saving').replace('MisraGries','Misra-Gries')
                     .replace('LossyCounting','Lossy Counting').replace('CountMinHeap','Count-Min Heap')
+                    .replace('CountSketchHeap','Count-Sketch Heap')
                     .replace('CountMedianHeap','Count-Median Heap')
                     .replace('HierarchicalStandardCM','Hierarchical HHH (Standard - CM)')
                     .replace('HierarchicalStandardCS','Hierarchical HHH (Standard - CS)')
@@ -7446,13 +7504,13 @@ const htmlTemplate = `<!DOCTYPE html>
             const eps = parseFloat(r.params.eps) || 0.1;
             const delta = parseFloat(r.params.delta) || 0.05;
             const baseVal = r.params.base || r.params.k;
-            const b = parseFloat(baseVal) || (r.type === 'CountMin' || r.type === 'CountMedian' ? 2.718281828459 : 3.0);
+            const b = parseFloat(baseVal) || (r.type === 'CountMin' || r.type === 'CountMinCU' || r.type === 'CountMedian' ? 2.718281828459 : 3.0);
             const c = 1.0;
 
             let w = 0;
             let d = 0;
 
-            if (r.type === 'CountMin' || r.type === 'CountMedian') {
+            if (r.type === 'CountMin' || r.type === 'CountMinCU' || r.type === 'CountMedian') {
                 w = Math.ceil((b * c) / eps);
                 d = Math.ceil(Math.log(1.0 / delta) / Math.log(b));
                 if (r.name.includes('P2')) {
@@ -7487,12 +7545,15 @@ const htmlTemplate = `<!DOCTYPE html>
             let space = 'O(1)';
 
             if (category === 'Hash') {
-                if (alg === 'Tabulation') { space = 'O(Σ 2^b)'; }
+                if (alg === 'Tabulation' || alg === 'TwistedTabulation') { space = 'O(Σ 2^b)'; }
                 else if (alg === 'Zobrist') { space = 'O(U)'; }
             } else if (category === 'Cardinality') {
                 if (alg === 'HyperLogLog') {
                     time = 'O(1)';
                     space = 'O(m log log N)';
+                } else if (alg === 'HyperLogLogPlusPlus') {
+                    time = 'O(1)';
+                    space = 'O(m log log N), sparse at low N';
                 } else if (alg === 'LinearCounting') {
                     time = 'O(1)';
                     space = 'O(m) bits';
@@ -7527,6 +7588,9 @@ const htmlTemplate = `<!DOCTYPE html>
                 } else if (alg === 'LossyCounting') {
                     time = isUpdate ? 'O(1)*' : 'O(1/ε)';
                     space = 'O(1/ε log(εN))';
+                } else if (alg === 'HeavyKeeper') {
+                    time = isUpdate ? 'O(d)' : 'O(1)*';
+                    space = 'O(d w + k)';
                 } else if (alg.includes('Heap')) {
                     time = isUpdate ? 'O(d + log k)' : 'O(d + k)';
                     space = 'O(w d + k)';
@@ -7546,7 +7610,8 @@ const htmlTemplate = `<!DOCTYPE html>
                 }
             } else if (category === 'Median') {
                 if (alg === 'FloydRivest') { time = 'O(N)'; }
-                else if (alg === 'QS' || alg === 'Wirth' || alg === 'Pivot-Standard') { time = 'O(N) avg'; }
+                else if (alg === 'QS' || alg === 'Wirth' || alg === 'Pivot-Standard' || alg === 'RQS') { time = 'O(N) avg'; }
+                else if (alg === 'MedianOfMedians') { time = 'O(N) worst-case'; space = 'O(log N)'; }
                 else if (alg === 'Sort') { time = 'O(N log N)'; space = 'O(log N)'; }
             } else if (category === 'Bitvector') {
                 if (type.includes('vector')) {
