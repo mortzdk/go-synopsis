@@ -8,14 +8,33 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [An Improved Data Stream Summary: The Count-Min Sketch and its Applications](http://dimacs.rutgers.edu/~graham/pubs/papers/cm-full.pdf)
 - **Authors**: Graham Cormode and S. Muthukrishnan
 - **Year**: 2005
-- **Implementation**: `pkg/sketch/countmin/count_min_sketch.go`
+- **Implementation**: `pkg/frequency/countmin/count_min_sketch.go`
 
-### Count Sketch (Implemented as CountMedianSketch)
+### Count-Sketch
 - **Paper**: [Finding frequent items in data streams](https://www.cs.princeton.edu/~moses/papers/frequent.pdf)
 - **Authors**: Moses Charikar, Kevin Chen, and Martin Farach-Colton
 - **Year**: 2002
-- **Implementation**: `pkg/sketch/countmedian/count_median_sketch.go`
-- **Note**: The specific depth formula used in this implementation is derived from Morten Houmøller Nygaard's Master's Thesis (2016).
+- **Implementation**: `pkg/frequency/countsketch/count_sketch.go`
+- **Note**: Provides an $L_2$-norm (unbiased) frequency estimate and supports turnstile (insert/delete) streams, unlike Count-Min's one-sided $L_1$ estimate.
+
+### Count-Median Sketch
+- **Thesis Reference**: Morten Houmøller Nygaard's Master's Thesis (2016) — see Theses section below.
+- **Implementation**: `pkg/frequency/countmedian/count_median_sketch.go`
+- **Note**: A reduced-bias variant of Count-Min that takes the median (rather than the minimum) across rows. The specific depth formula used in this implementation is derived from the thesis above; no separate foundational paper is tracked here.
+
+### Spectral Bloom Filter (SBF)
+- **Paper**: Spectral Bloom Filters
+- **Authors**: Saar Cohen and Yossi Matias
+- **Year**: 2003
+- **Venue**: ACM SIGMOD 2003, pp. 241-252
+- **Implementation**: `pkg/frequency/sbf/sbf.go`
+
+### WavingSketch
+- **Paper**: WavingSketch: An Unbiased and Generic Sketch for Finding Top-k Items in Data Streams
+- **Authors**: Zhuochen Liu, Yuanpeng Chen, Yuan Wan, Tong Yang, et al.
+- **Year**: 2020
+- **Venue**: ACM KDD 2020, pp. 1574-1584
+- **Implementation**: `pkg/frequency/wavingsketch/wavingsketch.go`
 
 ## Heavy Hitters
 
@@ -112,6 +131,16 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 2004
 - **Implementation**: `pkg/bitmap/wah/wah.go`
 
+## Bitvectors (Rank / Select)
+
+### Practical Implementation of Rank and Select Queries
+- **Paper**: Practical Implementation of Rank and Select Queries
+- **Authors**: Rodrigo González, Szymon Grabowski, Veli Mäkinen, and Gonzalo Navarro
+- **Year**: 2005
+- **Local Copy**: `papers/practical_implementation_of_rank_and_select_queries.pdf`
+- **Implementation**: `pkg/bitvector/rank/popcount/popcount.go`
+- **Note**: Describes the two-level (superblock/block) directory structure this rank implementation is built on.
+
 ## Sampling Algorithms
 
 ### Reservoir Sampling in a Non-Streaming Environment
@@ -122,6 +151,57 @@ This folder contains the original research papers for the algorithms implemented
 - **Local Copy**: `papers/reservoir_sampling_non_streaming_poster.pdf`
 - **Implementation**: `pkg/sampling/reservoir/rstree/rstree.go`
 - **Note**: Investigates weighted reservoir sampling in the offline (non-streaming) setting, where all weights are known upfront. Proposes bucketing elements by weight (within a factor two per bucket), building a tree of per-bucket weight sums over the buckets, and sampling via tree descent with maximal-element rejection, compared experimentally against Algorithm U, the Alias method, and a binary-tree baseline.
+
+### On the Alias Method for Generating Random Variables from a Discrete Distribution
+- **Paper**: On the Alias Method for Generating Random Variables from a Discrete Distribution
+- **Authors**: Richard A. Kronmal and Arthur V. Peterson, Jr.
+- **Year**: 1979
+- **Venue**: The American Statistician, Vol. 33, No. 4, pp. 214-218
+- **Local Copy**: `papers/improved_walkers.pdf`
+- **Implementation**: `pkg/sampling/solitaire/walkers/walkers.go`
+- **Note**: Improves the preprocessing time of Walker's original alias method construction.
+
+### Succinct Sampling from Discrete Distributions
+- **Paper**: Succinct Sampling from Discrete Distributions
+- **Authors**: Karl Bringmann and Kasper Green Larsen
+- **Year**: 2013
+- **Venue**: ACM STOC 2013
+- **Local Copy**: `papers/succinct_sampling.pdf`
+- **Implementation**: `pkg/sampling/solitaire/succinct/succinct.go`, `pkg/sampling/solitaire/systematic/systematic.go`, `pkg/sampling/solitaire/nonsystematic/nonsystematic.go`
+- **Note**: Reduces the redundancy of Walker's alias method from $O(n \log n)$ to as little as a single redundant bit, in both the systematic and non-systematic read-only settings.
+
+### A General Purpose Unequal Probability Sampling Plan
+- **Paper**: A general purpose unequal probability sampling plan
+- **Authors**: M. T. Chao
+- **Year**: 1982
+- **Venue**: Biometrika, Vol. 69, No. 3, pp. 653-656
+- **Local Copy**: `papers/achao.pdf`
+- **Implementation**: `pkg/sampling/reservoir/chao/chao.go`, `pkg/sampling/reservoir/achao/achao.go`
+
+### Weighted Random Sampling with a Reservoir
+- **Paper**: Weighted random sampling with a reservoir
+- **Authors**: Pavlos S. Efraimidis and Paul G. Spirakis
+- **Year**: 2006
+- **Venue**: Information Processing Letters 97 (2006), pp. 181-185
+- **Local Copy**: `papers/eframidi_spirakis.pdf`
+- **Implementation**: `pkg/sampling/reservoir/efraimidis/efraimidis.go`, `pkg/sampling/reservoir/ares/ares.go`, `pkg/sampling/reservoir/aexpj/aexpj.go`
+- **Note**: Introduces the A-Res (exponential-key) and A-ExpJ (jump-ahead) weighted reservoir sampling algorithms.
+
+### An Efficient Method for Weighted Sampling Without Replacement
+- **Paper**: An efficient method for weighted sampling without replacement
+- **Authors**: C. K. Wong and M. C. Easton
+- **Year**: 1980
+- **Venue**: SIAM Journal on Computing, Vol. 9, No. 1, pp. 111-113
+- **Local Copy**: `papers/wong_easton.pdf`
+- **Implementation**: likely `pkg/sampling/reservoir/exact/exact.go` and/or `pkg/sampling/reservoir/exactwalkers/exactwalkers.go` (not yet cited in-code; mapping to confirm)
+
+### Sequential Reservoir Sampling with a Non-Uniform Distribution
+- **Paper**: Sequential Reservoir Sampling with a Non-Uniform Distribution
+- **Authors**: M. Kolonko and D. Wäsch
+- **Year**: 2004
+- **Institution**: Technical University of Clausthal
+- **Local Copy**: `papers/KolonkoWaesch2004.pdf`
+- **Implementation**: likely `pkg/sampling/reservoir/varopt/varopt.go` and/or `pkg/sampling/reservoir/systematic/systematic.go` (not yet cited in-code; mapping to confirm)
 
 ## Theses
 
