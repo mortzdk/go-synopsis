@@ -72,7 +72,7 @@ func (s *Sketch) Estimate() uint64 {
 
 // Reset clears the estimator's bitvector.
 func (s *Sketch) Reset() {
-	s.bv = wordvector.New(s.m)
+	s.bv.Reset()
 	s.ones = 0
 }
 

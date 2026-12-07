@@ -18,6 +18,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/sbf"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/wavingsketch"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
@@ -250,9 +251,11 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 						b.Run(sk.name+"_Update", func(b *testing.B) {
 							s := sk.factory(config.eps, config.del)
 							b.ResetTimer()
+							p := pmu.Start()
 							for i := 0; b.Loop(); i++ {
 								s.Update(data[i%streamSize], 1)
 							}
+							p.Stop(b)
 							b.ReportMetric(float64(s.Space()), "Space")
 						})
 
@@ -264,9 +267,11 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 							}
 
 							b.ResetTimer()
+							p := pmu.Start()
 							for i := 0; b.Loop(); i++ {
 								_ = sPoint.Point(data[i%streamSize])
 							}
+							p.Stop(b)
 							b.ReportMetric(float64(sPoint.Space()), "Space")
 							b.StopTimer()
 

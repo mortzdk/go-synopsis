@@ -103,22 +103,17 @@ func (s *Sketch) Update(item int64, count int64) {
 	hash := s.hash
 	depth := s.depth
 	hData := s.hashData
-	o := int64(s.hSize) / 2
+	hSize := int64(s.hSize)
+	o := hSize / 2
 
-	isP2 := (width & (width - 1)) == 0
-
+	hStart := int64(0)
+	mStart := int64(0)
 	for di = 0; di < depth; di++ {
-		rowHData := hData[di*int64(s.hSize) : (di+1)*int64(s.hSize)]
-		hashVal := hash.Hash(rowHData[:o], item)
-
-		if isP2 {
-			wi = hashVal & (width - 1)
-		} else {
-			wi = hashVal % width
-		}
+		rowHData := hData[hStart : hStart+hSize]
+		wi = hash.Hash(rowHData[:o], item)
 
 		s_i := int64(hash.Sign(rowHData[o:], item))
-		bucket := &matrix[di*width+wi]
+		bucket := &matrix[mStart+wi]
 
 		if bucket.Item == item {
 			bucket.Count += count
@@ -137,6 +132,8 @@ func (s *Sketch) Update(item int64, count int64) {
 				bucket.Noise = 0
 			}
 		}
+		hStart += hSize
+		mStart += width
 	}
 }
 
@@ -152,23 +149,18 @@ func (s *Sketch) Point(item int64) int64 {
 	hash := s.hash
 	depth := s.depth
 	hData := s.hashData
-	o := int64(s.hSize) / 2
+	hSize := int64(s.hSize)
+	o := hSize / 2
 	medianBuf := s.medianBuf
 
-	isP2 := (width & (width - 1)) == 0
-
+	hStart := int64(0)
+	mStart := int64(0)
 	for di = 0; di < depth; di++ {
-		rowHData := hData[di*int64(s.hSize) : (di+1)*int64(s.hSize)]
-		hashVal := hash.Hash(rowHData[:o], item)
-
-		if isP2 {
-			wi = hashVal & (width - 1)
-		} else {
-			wi = hashVal % width
-		}
+		rowHData := hData[hStart : hStart+hSize]
+		wi = hash.Hash(rowHData[:o], item)
 
 		s_i := int64(hash.Sign(rowHData[o:], item))
-		bucket := matrix[di*width+wi]
+		bucket := matrix[mStart+wi]
 
 		var est_r int64
 		if bucket.Item == item {
@@ -180,6 +172,8 @@ func (s *Sketch) Point(item int64) int64 {
 			}
 		}
 		medianBuf[di] = est_r
+		hStart += hSize
+		mStart += width
 	}
 
 	return s.medFunc(medianBuf)

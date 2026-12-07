@@ -14,15 +14,14 @@ import (
 	"math/bits"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality"
 )
 
-// Sketch implements the cardinality.Estimator interface using the HyperBitBit algorithm and the bitvector package.
+// Sketch implements the cardinality.Estimator interface using the HyperBitBit algorithm.
 type Sketch struct {
-	sketch  *wordvector.Wordvector // Primary 64-bit sketch
-	sketch2 *wordvector.Wordvector // Secondary 64-bit sketch
-	lgN     uint8                  // Threshold level
+	sketch  uint64 // Primary 64-bit sketch
+	sketch2 uint64 // Secondary 64-bit sketch
+	lgN     uint8  // Threshold level
 }
 
 var _ cardinality.Estimator = (*Sketch)(nil)
@@ -30,8 +29,9 @@ var _ cardinality.Estimator = (*Sketch)(nil)
 // New creates a new HyperBitBit estimator.
 func New() *Sketch {
 	return &Sketch{
-		sketch:  wordvector.New(64),
-		sketch2: wordvector.New(64),
+		sketch:  0,
+		sketch2: 0,
+		lgN:     0,
 	}
 }
 
@@ -44,17 +44,17 @@ func (s *Sketch) Add(item uint64) {
 	lz := bits.LeadingZeros64(h)
 
 	if lz > int(s.lgN) {
-		_, _ = s.sketch.SetUint64(idx, 1, 1)
+		s.sketch |= uint64(1) << idx
 	}
 	if lz > int(s.lgN)+1 {
-		_, _ = s.sketch2.SetUint64(idx, 1, 1)
+		s.sketch2 |= uint64(1) << idx
 	}
 
 	// When density gets high (> 31/64), slide the threshold window
-	ones, _ := s.sketch.OnesInRange(0, 64)
+	ones := bits.OnesCount64(s.sketch)
 	if ones > 31 {
 		s.sketch = s.sketch2
-		s.sketch2 = wordvector.New(64)
+		s.sketch2 = 0
 		s.lgN++
 	}
 }
@@ -66,8 +66,7 @@ func (s *Sketch) AddBytes(item []byte) {
 
 // Estimate returns the estimated cardinality of unique elements.
 func (s *Sketch) Estimate() uint64 {
-	onesVal, _ := s.sketch.OnesInRange(0, 64)
-	ones := int(onesVal)
+	ones := bits.OnesCount64(s.sketch)
 	if ones == 0 {
 		return 0
 	}
@@ -88,12 +87,12 @@ func (s *Sketch) Estimate() uint64 {
 
 // Reset clears the estimator registers.
 func (s *Sketch) Reset() {
-	s.sketch = wordvector.New(64)
-	s.sketch2 = wordvector.New(64)
+	s.sketch = 0
+	s.sketch2 = 0
 	s.lgN = 0
 }
 
 // Space returns the memory footprint of the estimator in bytes.
 func (s *Sketch) Space() uint64 {
-	return uint64(unsafe.Sizeof(*s)) + s.sketch.Space() + s.sketch2.Space()
+	return uint64(unsafe.Sizeof(*s))
 }

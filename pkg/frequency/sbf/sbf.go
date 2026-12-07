@@ -72,21 +72,14 @@ func (f *Filter) Update(item int64, count int64) {
 
 	hData := f.hashData
 	hSize := int64(f.hSize)
-	m := f.m
 	hash := f.hash
 	counters := f.counters
 
-	// Fast power-of-two check and fallback to modulo
-	isP2 := (m & (m - 1)) == 0
-
+	hStart := int64(0)
 	for i = 0; i < f.k; i++ {
-		hashVal := hash.Hash(hData[i*hSize:(i+1)*hSize], item)
-		if isP2 {
-			idx = hashVal & (m - 1)
-		} else {
-			idx = hashVal % m
-		}
+		idx = hash.Hash(hData[hStart:hStart+hSize], item)
 		counters[idx] += count
+		hStart += hSize
 	}
 }
 
@@ -100,24 +93,17 @@ func (f *Filter) Point(item int64) int64 {
 
 	hData := f.hashData
 	hSize := int64(f.hSize)
-	m := f.m
 	hash := f.hash
 	counters := f.counters
 
-	// Fast power-of-two check and fallback to modulo
-	isP2 := (m & (m - 1)) == 0
-
+	hStart := int64(0)
 	for i = 0; i < f.k; i++ {
-		hashVal := hash.Hash(hData[i*hSize:(i+1)*hSize], item)
-		if isP2 {
-			idx = hashVal & (m - 1)
-		} else {
-			idx = hashVal % m
-		}
+		idx = hash.Hash(hData[hStart:hStart+hSize], item)
 		val := counters[idx]
 		if val < estimate {
 			estimate = val
 		}
+		hStart += hSize
 	}
 
 	return estimate

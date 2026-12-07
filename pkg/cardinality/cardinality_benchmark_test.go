@@ -13,6 +13,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/linear"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/loglog"
 	"github.com/mortzdk/go-synopsis/pkg/cardinality/mincount"
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
 type distType string
@@ -147,9 +148,11 @@ func BenchmarkCardinalityEstimation(b *testing.B) {
 						b.Run(est.name+"_Add", func(b *testing.B) {
 							s := est.factory(config)
 							b.ResetTimer()
+							p := pmu.Start()
 							for i := 0; b.Loop(); i++ {
 								s.Add(data[i%streamSize])
 							}
+							p.Stop(b)
 							b.ReportMetric(float64(s.Space()), "Space")
 						})
 
@@ -161,9 +164,11 @@ func BenchmarkCardinalityEstimation(b *testing.B) {
 							}
 
 							b.ResetTimer()
+							p := pmu.Start()
 							for i := 0; b.Loop(); i++ {
 								_ = sEstimate.Estimate()
 							}
+							p.Stop(b)
 							b.ReportMetric(float64(sEstimate.Space()), "Space")
 							b.StopTimer()
 

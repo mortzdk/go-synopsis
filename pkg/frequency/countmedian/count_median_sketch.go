@@ -163,10 +163,15 @@ func (cms *Sketch) Update(i int64, c int64) {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
+	hSize := int64(cms.hSize)
 
+	hStart := int64(0)
+	mStart := int64(0)
 	for di = 0; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
-		matrix[di*width+wi] += uint64(c)
+		wi = hash.Hash(hData[hStart:hStart+hSize], i)
+		matrix[mStart+wi] += uint64(c)
+		hStart += hSize
+		mStart += width
 	}
 }
 
@@ -184,10 +189,15 @@ func (cms *Sketch) Point(i int64) int64 {
 	hash := cms.hash
 	depth := cms.depth
 	hData := cms.hashData
+	hSize := int64(cms.hSize)
 
+	hStart := int64(0)
+	mStart := int64(0)
 	for di = 0; di < depth; di++ {
-		wi = hash.Hash(hData[di*int64(cms.hSize):(di+1)*int64(cms.hSize)], i)
-		medianVals[di] = matrix[di*width+wi]
+		wi = hash.Hash(hData[hStart:hStart+hSize], i)
+		medianVals[di] = matrix[mStart+wi]
+		hStart += hSize
+		mStart += width
 	}
 
 	return int64(cms.medianFunc(medianVals))
@@ -216,20 +226,9 @@ func (cms *Sketch) SetMedianFunc(fun median.Func[uint64]) *Sketch {
 
 // Reset resets the sketch to its original state
 func (cms *Sketch) Reset() {
-	var (
-		di, j int64
-	)
-
-	matrix := cms.matrix
-	width := cms.width
-	depth := cms.depth
-
-	for di = 0; di < depth; di++ {
-		for j = 0; j < width; j++ {
-			matrix[di*width+j] = 0
-		}
+	for i := range cms.matrix {
+		cms.matrix[i] = 0
 	}
-
 	cms.hash.Reset()
 }
 

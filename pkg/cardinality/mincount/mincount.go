@@ -58,6 +58,10 @@ func (s *Sketch) AddBytes(item []byte) {
 }
 
 func (s *Sketch) addFloat(u float64) {
+	if s.count >= s.k && u >= s.heap[0] {
+		return
+	}
+
 	// 1. Check for duplicates in the heap
 	for i := 0; i < s.count; i++ {
 		if s.heap[i] == u {
@@ -70,7 +74,7 @@ func (s *Sketch) addFloat(u float64) {
 		s.heap[s.count] = u
 		s.count++
 		s.upHeap(s.count - 1)
-	} else if u < s.heap[0] {
+	} else {
 		// Replace max element
 		s.heap[0] = u
 		s.downHeap(0)

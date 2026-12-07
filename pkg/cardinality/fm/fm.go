@@ -96,7 +96,7 @@ func (s *Sketch) Estimate() uint64 {
 
 // Reset clears the estimator bitmaps.
 func (s *Sketch) Reset() {
-	s.bv = wordvector.New(uint64(s.m) * 64)
+	s.bv.Reset()
 }
 
 // Space returns the memory footprint of the estimator in bytes.
