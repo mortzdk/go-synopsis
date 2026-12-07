@@ -10,6 +10,7 @@
 package sketchtopk
 
 import (
+	"errors"
 	"math"
 	"unsafe"
 
@@ -41,9 +42,12 @@ type SketchHeap struct {
 }
 
 // New creates a generic SketchHeap Top-K tracker with a pre-initialized Sketch.
-func New(k int, sk frequency.Sketch) *SketchHeap {
-	if k <= 0 || sk == nil {
-		return nil
+func New(k int, sk frequency.Sketch) (*SketchHeap, error) {
+	if k <= 0 {
+		return nil, errors.New("k must be positive")
+	}
+	if sk == nil {
+		return nil, errors.New("sketch must not be nil")
 	}
 	return &SketchHeap{
 		k:        k,
@@ -52,7 +56,7 @@ func New(k int, sk frequency.Sketch) *SketchHeap {
 		heap:     make([]*HeapNode, 0, k),
 		epsilon:  sk.Epsilon(),
 		nodePool: make([]HeapNode, k),
-	}
+	}, nil
 }
 
 // NewCountMinHeap creates a new Count-Min Sketch + Heap Top-K heavy hitter tracker.
@@ -61,7 +65,7 @@ func NewCountMinHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta 
 	if err := cms.Init(h, base, epsilon, delta); err != nil {
 		return nil, err
 	}
-	return New(k, cms), nil
+	return New(k, cms)
 }
 
 // NewCountSketchHeap creates a new Count-Sketch + Heap Top-K heavy hitter tracker.
@@ -73,7 +77,7 @@ func NewCountSketchHeap(k int, h uhash.Uhash, factor float64, epsilon float64, d
 	if err := cms.Init(h, factor, math.Sqrt(epsilon), delta); err != nil {
 		return nil, err
 	}
-	return New(k, cms), nil
+	return New(k, cms)
 }
 
 // NewCountMedianHeap creates a new Count-Median Sketch + Heap Top-K heavy hitter tracker.
@@ -84,7 +88,7 @@ func NewCountMedianHeap(k int, h uhash.Uhash, base float64, epsilon float64, del
 	if err := cms.Init(h, base, epsilon, delta); err != nil {
 		return nil, err
 	}
-	return New(k, cms), nil
+	return New(k, cms)
 }
 
 // Update registers the arrival of an item with a given frequency count.

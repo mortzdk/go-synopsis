@@ -14,9 +14,9 @@ import (
 )
 
 func TestMisraGriesBasic(t *testing.T) {
-	mg := misragries.New(3) // Tracks up to 2 elements (k - 1)
-	if mg == nil {
-		t.Fatal("Expected New to return MisraGries instance")
+	mg, err := misragries.New(3) // Tracks up to 2 elements (k - 1)
+	if err != nil || mg == nil {
+		t.Fatalf("Expected New to return MisraGries instance, got err=%v", err)
 	}
 
 	mg.Update("apple", 5)
@@ -50,7 +50,10 @@ func TestMisraGriesBasic(t *testing.T) {
 }
 
 func TestMisraGriesEviction(t *testing.T) {
-	mg := misragries.New(3) // Tracks up to 2 items
+	mg, err := misragries.New(3) // Tracks up to 2 items
+	if err != nil {
+		t.Fatalf("New(3) failed: %v", err)
+	}
 
 	mg.Update("apple", 5)
 	mg.Update("banana", 3)
@@ -90,7 +93,10 @@ func TestMisraGriesEviction(t *testing.T) {
 }
 
 func TestMisraGriesReset(t *testing.T) {
-	mg := misragries.New(4)
+	mg, err := misragries.New(4)
+	if err != nil {
+		t.Fatalf("New(4) failed: %v", err)
+	}
 	mg.Update("a", 10)
 	mg.Update("b", 10)
 
@@ -103,17 +109,17 @@ func TestMisraGriesReset(t *testing.T) {
 }
 
 func TestMisraGriesCoverage(t *testing.T) {
-	// Test k <= 1 boundary returns nil
-	if misragries.New(0) != nil {
-		t.Error("Expected New(0) to return nil")
+	// Test k <= 1 boundary returns nil, error
+	if m, err := misragries.New(0); m != nil || err == nil || err.Error() != "k must be greater than 1" {
+		t.Errorf("Expected New(0) to return nil, \"k must be greater than 1\", got %v, %v", m, err)
 	}
-	if misragries.New(1) != nil {
-		t.Error("Expected New(1) to return nil")
+	if m, err := misragries.New(1); m != nil || err == nil || err.Error() != "k must be greater than 1" {
+		t.Errorf("Expected New(1) to return nil, \"k must be greater than 1\", got %v, %v", m, err)
 	}
 
-	mg := misragries.New(3)
-	if mg == nil {
-		t.Fatal("Expected New(3) to be non-nil")
+	mg, err := misragries.New(3)
+	if err != nil || mg == nil {
+		t.Fatalf("Expected New(3) to be non-nil, got err=%v", err)
 	}
 
 	// Test non-positive counts are ignored

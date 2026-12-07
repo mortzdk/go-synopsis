@@ -159,11 +159,11 @@ func TestSketchHeapCoverage(t *testing.T) {
 	}
 
 	// 1. Test New bounds checking
-	if sketchtopk.New(0, countmin.New()) != nil {
-		t.Error("Expected New(0, ...) to be nil")
+	if s, err := sketchtopk.New(0, countmin.New()); s != nil || err == nil || err.Error() != "k must be positive" {
+		t.Errorf("Expected New(0, ...) to return nil, \"k must be positive\", got %v, %v", s, err)
 	}
-	if sketchtopk.New(3, nil) != nil {
-		t.Error("Expected New(3, nil) to be nil")
+	if s, err := sketchtopk.New(3, nil); s != nil || err == nil || err.Error() != "sketch must not be nil" {
+		t.Errorf("Expected New(3, nil) to return nil, \"sketch must not be nil\", got %v, %v", s, err)
 	}
 
 	// 2. Test NewCountMinHeap, NewCountSketchHeap and NewCountMedianHeap Init errors

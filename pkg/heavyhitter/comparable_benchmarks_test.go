@@ -123,7 +123,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		// ============================================
 
 		// Flat Space Saving (String)
-		ssString := spacesaving.New(setup.k)
+		ssString, _ := spacesaving.New(setup.k)
 		b.Run(fmt.Sprintf("Update_SpaceSaving_String_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 			p := pmu.Start()
 			b.ResetTimer()
@@ -136,7 +136,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		})
 
 		// Flat Misra-Gries (String)
-		mgString := misragries.New(setup.k)
+		mgString, _ := misragries.New(setup.k)
 		b.Run(fmt.Sprintf("Update_MisraGries_String_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 			p := pmu.Start()
 			b.ResetTimer()
@@ -216,7 +216,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		// ============================================
 
 		// Adapted Space Saving (Integer)
-		ssIntTracker := spacesaving.New(setup.k)
+		ssIntTracker, _ := spacesaving.New(setup.k)
 		ssInt := heavyhitter.NewDeterministicInteger(ssIntTracker)
 		b.Run(fmt.Sprintf("Update_SpaceSaving_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 			p := pmu.Start()
@@ -230,7 +230,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 		})
 
 		// Adapted Misra-Gries (Integer)
-		mgIntTracker := misragries.New(setup.k)
+		mgIntTracker, _ := misragries.New(setup.k)
 		mgInt := heavyhitter.NewDeterministicInteger(mgIntTracker)
 		b.Run(fmt.Sprintf("Update_MisraGries_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 			p := pmu.Start()
@@ -530,7 +530,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		zipfStrings := ds.strings
 		for _, setup := range setups {
 		// SpaceSaving String
-		ssString := spacesaving.New(setup.k)
+		ssString, _ := spacesaving.New(setup.k)
 		for i := 0; i < streamSize; i++ {
 			ssString.Update(zipfStrings[i], 1)
 		}
@@ -544,7 +544,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			b.ReportMetric(float64(ssString.Space()), "Space")
 		})
 		// MisraGries String
-		mgString := misragries.New(setup.k)
+		mgString, _ := misragries.New(setup.k)
 		for i := 0; i < streamSize; i++ {
 			mgString.Update(zipfStrings[i], 1)
 		}
@@ -629,7 +629,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		}
 
 		// SpaceSaving Integer
-		ssIntTracker := spacesaving.New(setup.k)
+		ssIntTracker, _ := spacesaving.New(setup.k)
 		ssInt := heavyhitter.NewDeterministicInteger(ssIntTracker)
 		for i := 0; i < streamSize; i++ {
 			ssInt.Update(zipfInts[i], 1)
@@ -645,7 +645,7 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 		})
 
 		// MisraGries Integer
-		mgIntTracker := misragries.New(setup.k)
+		mgIntTracker, _ := misragries.New(setup.k)
 		mgInt := heavyhitter.NewDeterministicInteger(mgIntTracker)
 		for i := 0; i < streamSize; i++ {
 			mgInt.Update(zipfInts[i], 1)

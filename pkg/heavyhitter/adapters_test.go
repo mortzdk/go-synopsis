@@ -32,8 +32,14 @@ var (
 
 func TestDeterministicIntegerBasic(t *testing.T) {
 	// Initialize the flat HeavyHitter trackers
-	ss := spacesaving.New(5)
-	mg := misragries.New(5)
+	ss, err := spacesaving.New(5)
+	if err != nil {
+		t.Fatalf("Failed to initialize SpaceSaving: %v", err)
+	}
+	mg, err := misragries.New(5)
+	if err != nil {
+		t.Fatalf("Failed to initialize MisraGries: %v", err)
+	}
 
 	hash := carterwegman.New2UniP2(mwc.New(42))
 	sh, err := sketchtopk.NewCountMinHeap(5, hash, 2.0, 0.005, 0.1)

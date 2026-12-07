@@ -8,6 +8,7 @@
 package misragries
 
 import (
+	"errors"
 	"unsafe"
 )
 
@@ -20,14 +21,14 @@ type MisraGries struct {
 
 // New creates a new MisraGries tracker with capacity k.
 // Tracks up to k-1 items simultaneously.
-func New(k int) *MisraGries {
+func New(k int) (*MisraGries, error) {
 	if k <= 1 {
-		return nil
+		return nil, errors.New("k must be greater than 1")
 	}
 	return &MisraGries{
 		k:        k,
 		counters: make(map[string]int64, k),
-	}
+	}, nil
 }
 
 // Update registers the arrival of an item with a given frequency count.

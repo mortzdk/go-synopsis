@@ -8,6 +8,7 @@
 package spacesaving
 
 import (
+	"errors"
 	"unsafe"
 )
 
@@ -43,9 +44,9 @@ type SpaceSaving struct {
 }
 
 // New creates a new SpaceSaving Top-K tracker with capacity k.
-func New(k int) *SpaceSaving {
+func New(k int) (*SpaceSaving, error) {
 	if k <= 0 {
-		return nil
+		return nil, errors.New("k must be positive")
 	}
 	s := &SpaceSaving{
 		k:        k,
@@ -57,7 +58,7 @@ func New(k int) *SpaceSaving {
 		s.nodePool[i].next = &s.nodePool[i+1]
 	}
 	s.freeNodes = &s.nodePool[0]
-	return s
+	return s, nil
 }
 
 // Update registers the arrival of an item with a given frequency count.

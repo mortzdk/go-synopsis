@@ -29,7 +29,10 @@ func TestSpaceSavingInternalCoverage(t *testing.T) {
 	s.removeNodeFromBucket(node) // should return early safely
 
 	// 3. Test node.prev != nil in removeNodeFromBucket
-	ss := New(3)
+	ss, err := New(3)
+	if err != nil {
+		t.Fatalf("New(3) failed: %v", err)
+	}
 	ss.Update("apple", 10)
 	ss.Update("banana", 10) // apple and banana now share the same bucket (value 10)
 	// banana has prev = apple. Now update banana to trigger removal of banana with prev != nil
@@ -37,9 +40,9 @@ func TestSpaceSavingInternalCoverage(t *testing.T) {
 }
 
 func TestSpaceSavingBasic(t *testing.T) {
-	ss := New(3)
-	if ss == nil {
-		t.Fatal("Expected New to return SpaceSaving instance")
+	ss, err := New(3)
+	if err != nil || ss == nil {
+		t.Fatalf("Expected New to return SpaceSaving instance, got err=%v", err)
 	}
 
 	// Insert items
@@ -70,7 +73,10 @@ func TestSpaceSavingBasic(t *testing.T) {
 }
 
 func TestSpaceSavingReplacement(t *testing.T) {
-	ss := New(3)
+	ss, err := New(3)
+	if err != nil {
+		t.Fatalf("New(3) failed: %v", err)
+	}
 
 	ss.Update("apple", 10)
 	ss.Update("banana", 5)
@@ -100,7 +106,10 @@ func TestSpaceSavingReplacement(t *testing.T) {
 }
 
 func TestSpaceSavingReset(t *testing.T) {
-	ss := New(5)
+	ss, err := New(5)
+	if err != nil {
+		t.Fatalf("New(5) failed: %v", err)
+	}
 	ss.Update("a", 10)
 	ss.Update("b", 20)
 
@@ -113,7 +122,10 @@ func TestSpaceSavingReset(t *testing.T) {
 }
 
 func TestSpaceSavingLargeStream(t *testing.T) {
-	ss := New(5)
+	ss, err := New(5)
+	if err != nil {
+		t.Fatalf("New(5) failed: %v", err)
+	}
 
 	// Stream elements with highly skewed distribution
 	for i := 0; i < 1000; i++ {
@@ -140,16 +152,16 @@ func TestSpaceSavingLargeStream(t *testing.T) {
 
 func TestSpaceSavingCoverage(t *testing.T) {
 	// Test k <= 0 boundary
-	if New(0) != nil {
-		t.Error("Expected New(0) to return nil")
+	if s, err := New(0); s != nil || err == nil || err.Error() != "k must be positive" {
+		t.Errorf("Expected New(0) to return nil, \"k must be positive\", got %v, %v", s, err)
 	}
-	if New(-5) != nil {
-		t.Error("Expected New(-5) to return nil")
+	if s, err := New(-5); s != nil || err == nil || err.Error() != "k must be positive" {
+		t.Errorf("Expected New(-5) to return nil, \"k must be positive\", got %v, %v", s, err)
 	}
 
-	ss := New(3)
-	if ss == nil {
-		t.Fatal("Expected New(3) to be non-nil")
+	ss, err := New(3)
+	if err != nil || ss == nil {
+		t.Fatalf("Expected New(3) to be non-nil, got err=%v", err)
 	}
 
 	// Test non-positive update ignored

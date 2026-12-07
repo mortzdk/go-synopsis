@@ -145,8 +145,8 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 			}
 
 			// Define trackers
-			ss := spacesaving.New(k)
-			mg := misragries.New(k)
+			ss, _ := spacesaving.New(k)
+			mg, _ := misragries.New(k)
 			lc, _ := lossycounting.New(epsilon)
 
 			hashCM := carterwegman.New2UniP2(mwc.New(42))
