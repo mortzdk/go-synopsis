@@ -3,7 +3,12 @@
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // PMPlus implementation.
-// Reference: "Universal Hashing with P+M" by Dietzfelbinger et al.
+// Reference: "Regular and almost universal hashing: an efficient
+// implementation" by Daniel Lemire, Dmytro Ivanchykhin, and Sergey
+// Ignatchenko (2017): the affine PM+-Multilinear family h(x)=(ax+b) mod p
+// over a pseudo-Mersenne prime p, here specialized to the actual Mersenne
+// prime p=2^61-1 (the paper's own kappa=0 case), which is 1/(p-1-kappa)-
+// almost universal - indistinguishable from the ideal c=1.0 at this p.
 //
 // Distributed under terms of the MIT license.
 //

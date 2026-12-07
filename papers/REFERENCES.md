@@ -261,12 +261,13 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/uhash/poly1305/poly1305.go`
 - **Note**: Strong universal hashing based on polynomial evaluation in a prime field. The actual `Hash`/`Sign` construction is Dietzfelbinger-style multiply-shift hashing (`h(x) = (r*x+s) mod 2^64`, reduced to `bins`), which requires its multiplier `r` to be odd for the universality guarantee to hold; `Gen()` previously generated `r` from the raw RNG output with no parity constraint, so an even `r` (confirmed reproducible) collapsed `Sign()` to a constant output for every input. Fixed by forcing `r` odd in `Gen()`.
 
-### PM+ (Polynomial Multiplication Plus)
-- **Paper**: [Regular and almost universal hashing: an efficient implementation](https://arxiv.org/abs/1707.01452)
+### PM+ (Pseudo-Mersenne Plus)
+- **Paper**: [Regular and almost universal hashing: an efficient implementation](https://arxiv.org/abs/1609.09840)
 - **Authors**: Daniel Lemire, Dmytro Ivanchykhin, and Sergey Ignatchenko
-- **Year**: 2017
+- **Year**: 2017 (Software: Practice and Experience)
+- **Local Copy**: `papers/lemire_ivanchykhin_ignatchenko_2017_pmplus.pdf`
 - **Implementation**: `pkg/uhash/pmplus/pmplus.go`
-- **Note**: Highly optimized for Mersenne prime 2^61-1.
+- **Note**: Corrected two errors: the previous URL (`1707.01452`) pointed to an unrelated astrophysics paper (gamma-ray burst redshifts), and the section title's acronym expansion ("Polynomial Multiplication Plus") was wrong - the paper's own name for the family is "Pseudo+Mersenne-Multilinear (PM+-Multilinear)". The code's own file-header comment separately cited a non-existent "Universal Hashing with P+M" by Dietzfelbinger et al.; corrected to cite this paper. Verified the construction matches: the paper's affine PM+-Multilinear family `h(x)=(ax+b) mod p` over a pseudo-Mersenne prime `p` (proven `1/(p-1-kappa)`-almost universal, where `kappa` is the prime's small offset from a power of two) matches `Hash`'s `(a*x+b) mod p` with `p=2^61-1`, the paper's own example pseudo-Mersenne (here an exact Mersenne) prime - at this `p`, `1/(p-1-kappa)` is indistinguishable from the ideal `1/p` at floating-point precision, so `Universal()=1.0` is correct in practice (not exactly 1.0 in the paper's own almost-universal sense, consistent with how this codebase already treats other Mersenne-prime-based hash families elsewhere).
 
 ## Bitmap Indexes
 
