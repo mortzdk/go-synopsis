@@ -15,6 +15,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countmedian"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmincu"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/sbf"
 	"github.com/mortzdk/go-synopsis/pkg/frequency/wavingsketch"
@@ -104,6 +105,29 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 			name: "CountMin_L1_P2",
 			factory: func(eps, del float64) frequency.Query {
 				s := countmin.New()
+				h := carterwegman.New2UniP2(mwc.New(42))
+				c := h.Universal()
+				w := int64(math.Ceil((math.E * c) / eps))
+				m := uhash.Uint64ToM(w)
+				wP2 := int64(1 << m)
+				d := int64(math.Ceil(math.Log2(1/del) / math.Log2(math.E)))
+				_ = s.InitFixed(h, math.E, wP2, d)
+				return s
+			},
+		},
+		{
+			name: "CountMinCU_L1",
+			factory: func(eps, del float64) frequency.Query {
+				s := countmincu.New()
+				h := carterwegman.New2UniP2(mwc.New(42))
+				_ = s.Init(h, math.E, eps, del)
+				return s
+			},
+		},
+		{
+			name: "CountMinCU_L1_P2",
+			factory: func(eps, del float64) frequency.Query {
+				s := countmincu.New()
 				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
 				w := int64(math.Ceil((math.E * c) / eps))

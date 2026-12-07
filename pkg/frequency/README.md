@@ -77,6 +77,20 @@ s.Update(42, 1)
 freq := s.Point(42)
 ```
 
+### [Count-Min Sketch with Conservative Update](countmincu/) — `countmincu.New()`
+
+Same dimensions and L1-norm guarantee as plain Count-Min; only the update rule differs. Instead of incrementing every row unconditionally, it first finds the current minimum estimate, then raises only the counters still below it (plus the incoming count) up to that value. This strictly reduces (never increases) overestimation error on the same stream, at no extra space or time cost. **Cash Register model only** — `Update` silently no-ops on `count <= 0`, since Conservative Update has no sound inverse for a decrement.
+
+- Space: $O\!\left(\tfrac{1}{\varepsilon} \log \tfrac{1}{\delta}\right)$ counters (identical to Count-Min)
+- Update/Query: $O\!\left(\log \tfrac{1}{\delta}\right)$
+
+```go
+s := countmincu.New()
+_ = s.Init(hash, math.E, 0.01, 0.01)
+s.Update(42, 1)
+freq := s.Point(42)
+```
+
 ### [Count-Sketch](countsketch/) — `countsketch.New()`
 
 Sign-based variant providing **unbiased L2-norm** guarantees. Supports negative updates (turnstile model at the sketch level). Uses median estimation to eliminate systematic bias.
@@ -132,7 +146,7 @@ Implements `Query` directly. Supports `SetMedianFunc` for custom selection algor
 
 ## Performance Optimization: Power-of-Two Widths
 
-For Count-Min, Count-Sketch, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations that provide a **~1.5–2× speedup** in Update and Point hot paths:
+For Count-Min, Count-Min-CU, Count-Sketch, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations that provide a **~1.5–2× speedup** in Update and Point hot paths:
 
 ```go
 width := int64(1 << 10) // 1024
