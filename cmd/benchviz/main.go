@@ -2477,6 +2477,9 @@ const htmlTemplate = `<!DOCTYPE html>
                     <select id="hh-uni-select" class="select-input" onchange="onHHFilterChange()">
                         <!-- JS populated -->
                     </select>
+                    <select id="hh-dist-select" class="select-input" onchange="onHHFilterChange()">
+                        <!-- JS populated -->
+                    </select>
                 </div>
             </div>
 
@@ -2626,6 +2629,9 @@ const htmlTemplate = `<!DOCTYPE html>
                     <select id="cashregisterhh-setup-select" class="select-input" onchange="onCashRegisterFilterChange()">
                         <option value="100">Setup A (k=100)</option>
                         <option value="1000">Setup B (k=1000)</option>
+                    </select>
+                    <select id="cashregisterhh-dist-select" class="select-input" onchange="onCashRegisterFilterChange()">
+                        <!-- JS populated -->
                     </select>
                 </div>
             </div>
@@ -4284,6 +4290,7 @@ const htmlTemplate = `<!DOCTYPE html>
             // Sketches unique params mapping
             populateSketchDropdowns();
             populateHHDropdowns();
+            populateCashRegisterDropdowns();
             populateMedianDropdowns();
             populateCardinalityDropdowns();
         }
@@ -4377,6 +4384,22 @@ const htmlTemplate = `<!DOCTYPE html>
                         if (first.params.base) document.getElementById('hh-base-select').value = first.params.base;
                         if (first.params.gran) document.getElementById('hh-gran-select').value = first.params.gran;
                         if (first.params.uni) document.getElementById('hh-uni-select').value = first.params.uni;
+                        if (first.params.distribution) {
+                            const distSel = document.getElementById('hh-dist-select');
+                            if (distSel) distSel.value = first.params.distribution;
+                        }
+                    }
+                }
+            } else if (category === 'ComparableHH') {
+                const compBenches = BENCHMARK_DATA.filter(r => r.category === 'ComparableHH');
+                if (compBenches.length > 0) {
+                    const first = compBenches[0];
+                    if (first.params) {
+                        if (first.params.k) document.getElementById('cashregisterhh-setup-select').value = first.params.k;
+                        if (first.params.distribution) {
+                            const distSel = document.getElementById('cashregisterhh-dist-select');
+                            if (distSel) distSel.value = first.params.distribution;
+                        }
                     }
                 }
             } else if (category === 'Cardinality') {
@@ -4399,6 +4422,7 @@ const htmlTemplate = `<!DOCTYPE html>
             const bases = getUniqueValues('HeavyHitter', 'base');
             const grans = getUniqueValues('HeavyHitter', 'gran');
             const unis = getUniqueValues('HeavyHitter', 'uni');
+            const dists = getUniqueValues('HeavyHitter', 'distribution');
 
             const sketchSel = document.getElementById('hh-sketch-select');
             sketchSel.innerHTML = '';
@@ -4442,8 +4466,28 @@ const htmlTemplate = `<!DOCTYPE html>
                 else if (num === 1024) label = '2^10 (1,024)';
                 uniSel.innerHTML += '<option value="' + v + '">Universe size: ' + label + '</option>';
             });
+
+            const distSel = document.getElementById('hh-dist-select');
+            if (distSel) {
+                distSel.innerHTML = '';
+                dists.forEach(v => {
+                    distSel.innerHTML += '<option value="' + v + '">Distribution: ' + v + '</option>';
+                });
+            }
             
             preselectValidCombination('HeavyHitter');
+        }
+
+        function populateCashRegisterDropdowns() {
+            const dists = getUniqueValues('ComparableHH', 'distribution');
+            const distSel = document.getElementById('cashregisterhh-dist-select');
+            if (distSel) {
+                distSel.innerHTML = '';
+                dists.forEach(v => {
+                    distSel.innerHTML += '<option value="' + v + '">Distribution: ' + v + '</option>';
+                });
+            }
+            preselectValidCombination('ComparableHH');
         }
 
         function populateMedianDropdowns() {
@@ -6300,6 +6344,8 @@ const htmlTemplate = `<!DOCTYPE html>
             const base = document.getElementById('hh-base-select').value;
             const gran = document.getElementById('hh-gran-select').value;
             const uni = document.getElementById('hh-uni-select').value;
+            const distSelect = document.getElementById('hh-dist-select');
+            const dist = distSelect ? distSelect.value : '';
 
             // Helper to estimate exact capacity-allocated Space footprint (in bytes) if missing in historical logs
             function getEstimatedHHHSpace(type, sketch, phiVal, epsVal, deltaVal, baseVal, granVal, uniVal) {
@@ -6337,7 +6383,8 @@ const htmlTemplate = `<!DOCTYPE html>
                        r.params.delta === delta && 
                        r.params.base === base && 
                        r.params.gran === gran &&
-                       r.params.uni === uni;
+                       r.params.uni === uni &&
+                       r.params.distribution === dist;
             });
 
             const emptyState = document.getElementById('hh-empty-state');
@@ -6485,10 +6532,12 @@ const htmlTemplate = `<!DOCTYPE html>
             destroyAllCharts();
 
             const setupK = document.getElementById('cashregisterhh-setup-select').value;
+            const distSelect = document.getElementById('cashregisterhh-dist-select');
+            const dist = distSelect ? distSelect.value : '';
 
-            // Filter BENCHMARK_DATA to only category === 'ComparableHH' and matching setupK
+            // Filter BENCHMARK_DATA to only category === 'ComparableHH' and matching setupK and distribution
             const matching = BENCHMARK_DATA.filter(r => {
-                return r.category === 'ComparableHH' && r.params && r.params.k === setupK;
+                return r.category === 'ComparableHH' && r.params && r.params.k === setupK && r.params.distribution === dist;
             });
 
             const algorithmsList = [

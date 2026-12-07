@@ -10,6 +10,7 @@ package median
 import (
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -27,6 +28,7 @@ func benchmarkMedian(b *testing.B, m median, size uint64) {
 	urand.Shuffle(src, baseData)
 
 	b.ResetTimer()
+	p := pmu.Start()
 	for i := 0; b.Loop(); i++ {
 		b.StopTimer()
 		// algorithms are in-place, so we MUST copy the randomized data every time.
@@ -35,6 +37,7 @@ func benchmarkMedian(b *testing.B, m median, size uint64) {
 		b.StartTimer()
 		m(data)
 	}
+	p.Stop(b)
 }
 
 func BenchmarkMedian_size_1024(b *testing.B) {

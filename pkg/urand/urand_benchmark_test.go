@@ -10,6 +10,7 @@ package urand_test
 import (
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"github.com/mortzdk/go-synopsis/pkg/urand/gorand"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
@@ -30,11 +31,17 @@ func BenchmarkGenerators(b *testing.B) {
 
 	for _, g := range generators {
 		b.Run(g.name+"/Uint64", func(b *testing.B) {
+			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				_ = g.gen.Uint64()
 			}
 		})
 		b.Run(g.name+"/Float64", func(b *testing.B) {
+			b.ResetTimer()
+			p := pmu.Start()
+			defer p.Stop(b)
 			for i := 0; i < b.N; i++ {
 				_ = g.gen.Float64()
 			}
