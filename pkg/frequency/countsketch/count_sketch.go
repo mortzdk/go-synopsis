@@ -70,17 +70,25 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 		return
 	}
 
-	// Guard against k approaching 2 from above, where the depth denominator
-	// tends to zero and the formula below blows up (or, via float64->int64
-	// conversion of an overflowing value, wraps negative).
-	denom := (1.0 / 6.0) - (1.0 / (3.0 * k))
-	if denom <= 0 {
+	// Chebyshev gives each row a failure probability q = 1/k (k > 2, so q < 0.5).
+	// By Hoeffding's inequality, Pr[Binomial(d, q) >= d/2] <= exp(-2*d*(0.5-q)^2),
+	// so d rows suffice for the median's failure probability to be at most delta
+	// once d >= ln(1/delta) / (2*(0.5-q)^2). (A prior formula, 1/6 - 1/(3k), is
+	// the exact Chernoff bound for the specific case k=3 - it matches this one
+	// exactly at k=3, which is also pkg/frequency/theoretical_bounds_test.go's
+	// WavingSketch L2 test constant (18 = 1/(1/6-1/9)) - but decays only linearly
+	// as k -> 2 instead of quadratically, under-provisioning depth there: e.g. at
+	// k=2.1, delta=0.01, it picked d=581, whose true failure probability is
+	// ~0.125, over 12x the promised delta (confirmed via exact binomial-tail
+	// computation).
+	gap := 0.5 - (1.0 / k)
+	if gap <= 0 {
 		err = errors.New("k is too close to 2, resulting sketch depth is too large")
 		return
 	}
 
 	wFloat := math.Ceil((k * c) / (epsilon * epsilon))
-	dFloat := math.Ceil(math.Log(1.0/delta) / denom)
+	dFloat := math.Ceil(math.Log(1.0/delta) / (2 * gap * gap))
 	if math.IsInf(wFloat, 0) || math.IsInf(dFloat, 0) {
 		err = errors.New("resulting sketch dimensions are too large")
 		return
@@ -163,7 +171,8 @@ func (cms *Sketch) InitFixed(h uhash.Uhash, k float64, w int64, d int64) (err er
 	}
 
 	epsilon = math.Sqrt((c * k) / float64(w))
-	delta = math.Pow(math.E, -((float64(d) * (-2.0 + k)) / (6.0 * k)))
+	gap := 0.5 - (1.0 / k)
+	delta = math.Exp(-2 * float64(d) * gap * gap)
 
 	if epsilon > 0.5 {
 		err = errors.New("width and error probability of a bucket does not create an epsilon less than or equal to 0.5")

@@ -498,12 +498,12 @@ func TestCountSketchDepth(t *testing.T) {
 		return
 	}
 
-	if cms.Depth() != 20 {
+	if cms.Depth() != 13 {
 		t.Error(
 			"for",
 			"d",
 			"expected",
-			20,
+			13,
 			"got",
 			cms.Depth(),
 		)
@@ -564,13 +564,12 @@ func TestCountSketchEpsilonAndDelta(t *testing.T) {
 		return
 	}
 
-	//0.18887560283756186
-	if cms.Delta() != 0.18887560283756186 {
+	if cms.Delta() != 0.0820849986238988 {
 		t.Error(
 			"for",
 			"delta",
 			"expected",
-			0.18887560283756183,
+			0.0820849986238988,
 			"got",
 			cms.Delta(),
 		)
@@ -657,6 +656,37 @@ func TestCountSketchErrors(t *testing.T) {
 	}
 	if err := cms.InitFixed(h, 10.0, 4, 10); err == nil {
 		t.Error("InitFixed: expected error for epsilon > 0.5")
+	}
+}
+
+// TestCountSketchDepthMeetsHoeffdingBound verifies, for k across the full
+// valid range (including close to the k>2 boundary, where a prior formula was
+// found to under-provision depth), that Init()'s chosen depth d actually
+// satisfies the Hoeffding condition the delta guarantee depends on:
+// Pr[Binomial(d, 1/k) >= d/2] <= exp(-2*d*(0.5-1/k)^2) <= delta, i.e.
+// 2*d*(0.5-1/k)^2 >= ln(1/delta). This is a deterministic algebraic check
+// (not a statistical simulation): the prior buggy formula (1/6 - 1/(3k))
+// fails it for k close to 2, e.g. k=2.1, delta=0.01 picked d=581, for which
+// 2*581*(0.5-1/2.1)^2 = 0.66 < ln(1/0.01) = 4.6 - an under-provisioned,
+// unsafe depth.
+func TestCountSketchDepthMeetsHoeffdingBound(t *testing.T) {
+	h := carterwegman.New2UniP2(xorshift.New(0))
+
+	for _, k := range []float64{2.01, 2.1, 2.5, 3, 4, 10, 100} {
+		for _, delta := range []float64{0.1, 0.01, 0.001} {
+			cms := New().(*Sketch)
+			if err := cms.Init(h, k, 0.1, delta); err != nil {
+				t.Fatalf("Init(k=%v, delta=%v) failed: %v", k, delta, err)
+			}
+
+			d := float64(cms.Depth())
+			gap := 0.5 - (1.0 / k)
+			lhs := 2 * d * gap * gap
+			rhs := math.Log(1.0 / delta)
+			if lhs < rhs {
+				t.Errorf("k=%v delta=%v: depth %d does not meet the Hoeffding bound (2*d*gap^2=%f < ln(1/delta)=%f)", k, delta, cms.Depth(), lhs, rhs)
+			}
+		}
 	}
 }
 
