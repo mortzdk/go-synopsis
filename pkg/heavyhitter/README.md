@@ -23,9 +23,10 @@ A critical theoretical distinction exists between the types of streams supported
 
 ### 1. The Cash Register Model
 In this model, the stream consists solely of positive increments ($c \ge 0$). Frequencies only grow over time.
-* **Supported By**: Flat trackers (**Space Saving**, **Misra-Gries**, **Lossy Counting**, and **Sketch Heaps** like Count-Min / Count-Median + Heap).
+* **Supported By**: Flat trackers (**Space Saving**, **Misra-Gries**, **Lossy Counting**, **HeavyKeeper**, and **Sketch Heaps** like Count-Min / Count-Median + Heap).
 * **Limitation Rationale**: 
   * Deterministic flat trackers (Space Saving, Misra-Gries, and Lossy Counting) maintain a small, fixed set of active counters. Negative updates (deletions) when a key is not monitored are mathematically undefined and break frequency bounds.
+  * HeavyKeeper's probabilistic exponential-decay eviction has no inverse operation: a decayed bucket's lost count cannot be un-decayed, so a decrement cannot be soundly applied against it.
   * Sketch Heaps use a min-heap to keep track of top-performing items in real-time. If an item's count is decremented (turnstile deletion), its true count might drop below other non-monitored items. Since a sub-linear heap structure cannot search all elements of a sketch in $O(1)$ time to find the next largest key, decrements are not supported.
 
 ### 2. The Turnstile Model
@@ -96,6 +97,7 @@ type HeavyHitterInteger interface {
 - **[Misra-Gries](misragries/README.md)**: Deterministic Top-$K$ tracker running Frequent algorithm with $O(1)$ average-case update time.
 - **[Lossy Counting](lossycounting/README.md)**: Approximate Top-$K$ tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
 - **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-$K$ tracking combining a min-heap with a Count-Min or Count-Median sketch backend.
+- **HeavyKeeper**: Approximate Top-$K$ tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-$K$ candidates are tracked via the same min-heap technique as Sketch Heap.
 
 ---
 

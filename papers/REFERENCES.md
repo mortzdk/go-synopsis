@@ -103,6 +103,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/heavyhitter/sparserecovery/sparserecovery.go`
 - **Note**: The paper's per-cell `count`/`keySum`/`valueSum` fields and its robust fingerprint extension (`hashkeySum` via an auxiliary hash) map directly to the code's `S0`/`S1`/`S2`. The paper's `LIST ENTRIES` decoding (repeatedly extract singleton cells) is explicitly identified by the paper itself as equivalent to peeling the 2-core of a random hypergraph, matching this package's own naming. Synopsis generalizes the paper's `count ∈ {1}` singleton (insert/delete) test to arbitrary weighted, turnstile-model counts, using `S0` as the divisor and `S1/S0` as the recovered index.
 
+### HeavyKeeper
+- **Paper**: [HeavyKeeper: An Accurate Algorithm for Finding Top-k Elephant Flows](https://www.usenix.org/system/files/atc18-gong.pdf)
+- **Authors**: Junzhi Gong, Tong Yang, Haowei Zhang, Hao Li, Steve Uhlig, Shigang Chen, Lorna Uden, Xiaoming Li
+- **Year**: 2018
+- **Venue**: USENIX ATC 2018, pp. 909-921
+- **Local Copy**: `papers/gong_etal_2018_heavykeeper.pdf`
+- **Implementation**: `pkg/heavyhitter/heavykeeper/heavykeeper.go`
+- **Note**: Implements the paper's "count-with-exponential-decay" strategy exactly (§4, Figure 2 cases 1-3): a d x w matrix of (fingerprint, counter) buckets; an empty bucket (C=0) is claimed outright; a fingerprint match increments the counter; a fingerprint mismatch applies "exponential-weakening decay" - the counter is decremented with probability `P_decay = b^(-C)` (paper's eq., b≈1.08), and only on reaching 0 is the bucket reclaimed by the new flow (fingerprint replaced, counter reset to 1). Verified against a deterministic mock hash forcing a controlled bucket collision (`TestDecayRuleMatchesPaperFormula`), checking the exact eviction boundary on both sides of `P_decay`. Per the paper ("if a flow is held at multiple buckets, HeavyKeeper reports the maximum counter field"), the point estimate is the max count among the d buckets whose fingerprint matches the queried item. Top-K candidate tracking reuses this repo's existing min-heap-over-estimate technique (`pkg/heavyhitter/sketchtopk`). Cash-Register model (non-negative updates only) - the decay rule has no sound inverse for decrements, so (like SpaceSaving/MisraGries/LossyCounting) it cannot support deletions. The paper gives no closed-form epsilon/delta sizing formula for width/depth (same situation as WavingSketch's experimentally-fixed Heavy Part size); they are caller-provided capacity parameters.
+
 ### Time lower bounds for nonadaptive turnstile streaming algorithms
 - **Paper**: [Time lower bounds for nonadaptive turnstile streaming algorithms](https://arxiv.org/abs/1407.2151)
 - **Authors**: Kasper Green Larsen, Jelani Nelson, and Huy L. Nguyễn

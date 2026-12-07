@@ -19,6 +19,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/heavykeeper"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
@@ -163,6 +164,23 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 				})
 			}
 
+			// Flat HeavyKeeper (String)
+			hkStringHash := carterwegman.New2UniP2(mwc.New(42))
+			hkStringFinger := carterwegman.New2UniP2(mwc.New(43))
+			hkString, err := heavykeeper.New(hkStringHash, hkStringFinger, mwc.New(44), setup.k, int64(8*setup.k), 4, 1.08)
+			if err == nil {
+				b.Run(fmt.Sprintf("Update_HeavyKeeper_String_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
+					p := pmu.Start()
+					b.ResetTimer()
+					for i := 0; b.Loop(); i++ {
+						hkString.Update(zipfStrings[i%streamSize], 1)
+					}
+					p.Stop(b)
+					b.ReportMetric(float64(hkString.Space()), "Space")
+					reportAccuracy(b, hkString, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
+				})
+			}
+
 			// Flat Count-Min Heap (String)
 			// Flat CM sketch error parameters: eps = 1/k
 			cmhHash := carterwegman.New2UniP2(mwc.New(42))
@@ -256,6 +274,24 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 					p.Stop(b)
 					b.ReportMetric(float64(lcInt.Space()), "Space")
 					reportAccuracy(b, lcInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
+				})
+			}
+
+			// Adapted HeavyKeeper (Integer)
+			hkIntHash := carterwegman.New2UniP2(mwc.New(42))
+			hkIntFinger := carterwegman.New2UniP2(mwc.New(43))
+			hkIntTracker, err := heavykeeper.New(hkIntHash, hkIntFinger, mwc.New(44), setup.k, int64(8*setup.k), 4, 1.08)
+			if err == nil {
+				hkInt := heavyhitter.NewDeterministicInteger(hkIntTracker)
+				b.Run(fmt.Sprintf("Update_HeavyKeeper_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
+					p := pmu.Start()
+					b.ResetTimer()
+					for i := 0; b.Loop(); i++ {
+						hkInt.Update(zipfInts[i%streamSize], 1)
+					}
+					p.Stop(b)
+					b.ReportMetric(float64(hkInt.Space()), "Space")
+					reportAccuracy(b, hkInt, zipfInts, zipfStrings, streamSize, setup.phi, setup.eps)
 				})
 			}
 
@@ -575,6 +611,25 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 				})
 			}
 
+			// HeavyKeeper String
+			hkQStringHash := carterwegman.New2UniP2(mwc.New(42))
+			hkQStringFinger := carterwegman.New2UniP2(mwc.New(43))
+			hkQString, err := heavykeeper.New(hkQStringHash, hkQStringFinger, mwc.New(44), setup.k, int64(8*setup.k), 4, 1.08)
+			if err == nil {
+				for i := 0; i < streamSize; i++ {
+					hkQString.Update(zipfStrings[i], 1)
+				}
+				b.Run(fmt.Sprintf("Query_HeavyKeeper_String_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
+					p := pmu.Start()
+					b.ResetTimer()
+					for i := 0; b.Loop(); i++ {
+						_ = hkQString.Query()
+					}
+					p.Stop(b)
+					b.ReportMetric(float64(hkQString.Space()), "Space")
+				})
+			}
+
 			// CountMinHeap String
 			cmhHash := carterwegman.New2UniP2(mwc.New(42))
 			cmhString, err := sketchtopk.NewCountMinHeap(setup.k, cmhHash, 2.0, 1.0/float64(setup.k), setup.del)
@@ -675,6 +730,26 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 					}
 					p.Stop(b)
 					b.ReportMetric(float64(lcInt.Space()), "Space")
+				})
+			}
+
+			// HeavyKeeper Integer
+			hkQIntHash := carterwegman.New2UniP2(mwc.New(42))
+			hkQIntFinger := carterwegman.New2UniP2(mwc.New(43))
+			hkQIntTracker, err := heavykeeper.New(hkQIntHash, hkQIntFinger, mwc.New(44), setup.k, int64(8*setup.k), 4, 1.08)
+			if err == nil {
+				hkQInt := heavyhitter.NewDeterministicInteger(hkQIntTracker)
+				for i := 0; i < streamSize; i++ {
+					hkQInt.Update(zipfInts[i], 1)
+				}
+				b.Run(fmt.Sprintf("Query_HeavyKeeper_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
+					p := pmu.Start()
+					b.ResetTimer()
+					for i := 0; b.Loop(); i++ {
+						_ = hkQInt.Query()
+					}
+					p.Stop(b)
+					b.ReportMetric(float64(hkQInt.Space()), "Space")
 				})
 			}
 

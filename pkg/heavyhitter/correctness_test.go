@@ -21,6 +21,7 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/grouptesting"
+	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/heavykeeper"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical"
 	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/lossycounting"
@@ -114,6 +115,19 @@ func getEstimatedCount(itk heavyhitter.Integer, item int64) int64 {
 				return getUnexportedField(nVal).Int()
 			}
 		}
+
+	case *heavykeeper.HeavyKeeper:
+		itemMapField := tVal.FieldByName("itemMap")
+		if !itemMapField.IsValid() {
+			return 0
+		}
+		itemMap := getUnexportedField(itemMapField).Interface().(map[string]*heavykeeper.Node)
+		if node, exists := itemMap[itemStr]; exists {
+			nVal := reflect.ValueOf(node).Elem().FieldByName("count")
+			if nVal.IsValid() {
+				return getUnexportedField(nVal).Int()
+			}
+		}
 	}
 
 	return 0
@@ -158,6 +172,10 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 			hashGT := carterwegman.New2UniP2(mwc.New(1337))
 			gt, _ := grouptesting.New(hashGT, phi, epsilon, delta)
 
+			hashHK := carterwegman.New2UniP2(mwc.New(45))
+			fingerHK := carterwegman.New2UniP2(mwc.New(46))
+			hk, _ := heavykeeper.New(hashHK, fingerHK, mwc.New(47), k, int64(8*k), 4, 1.08)
+
 			h_cm := carterwegman.New2UniP2(mwc.New(42))
 			hhh_cm, _ := hierarchical.New(countmin.New, h_cm, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query], phi, epsilon, delta, 2.0, 1<<16, 2)
 			hchh_cm, _ := constant.New(countmin.New, h_cm, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query], phi, epsilon, delta, 2.0, 1<<16, 2)
@@ -179,6 +197,7 @@ func TestFlatTrackersThesisMetrics(t *testing.T) {
 				{"LossyCounting", heavyhitter.NewDeterministicInteger(lc)},
 				{"CountMinHeap", heavyhitter.NewDeterministicInteger(cmh)},
 				{"CountSketchHeap", heavyhitter.NewDeterministicInteger(cmdh)},
+				{"HeavyKeeper", heavyhitter.NewDeterministicInteger(hk)},
 				{"HHH_CountMin", hhh_cm},
 				{"HCHH_CountMin", hchh_cm},
 				{"HHH_CountSketch", hhh_cs},
