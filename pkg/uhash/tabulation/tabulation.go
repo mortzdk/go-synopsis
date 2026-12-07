@@ -43,13 +43,14 @@ func New(rng urand.Source) uhash.Uhash {
 	return v
 }
 
+// tableBytes is the exact size of data Gen() produces and Hash() requires:
+// 8 tables of 256 uint64s (one table per 8-bit chunk of a 64-bit key).
+const tableBytes = 8 * 256 * 8
+
 // Gen generates pseudo-random data.
 func (v *tab) Gen() (data []byte) {
-	// Simple tabulation uses 256 * 8 = 2048 bytes for each 8-bit chunk of key
-	// For 64-bit key, we need 8 tables of 256 uint64s.
-	dataSize := 8 * 256 * 8
-	data = make([]byte, dataSize)
-	for i := 0; i < dataSize; i += 8 {
+	data = make([]byte, tableBytes)
+	for i := 0; i < tableBytes; i += 8 {
 		binary.LittleEndian.PutUint64(data[i:i+8], v.rng.Uint64())
 	}
 	return
@@ -60,6 +61,9 @@ func (v *tab) updateIsP2() {
 }
 
 func (v *tab) Hash(data []byte, i int64) int64 {
+	if len(data) < tableBytes {
+		return 0
+	}
 	val := uint64(i)
 	table := (*[8][256]uint64)(unsafe.Pointer(&data[0]))
 	h := table[0][uint8(val)] ^
