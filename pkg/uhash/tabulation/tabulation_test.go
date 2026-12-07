@@ -116,3 +116,40 @@ func TestTabulationHash(t *testing.T) {
 func TestTabulationSign(t *testing.T) {
 	testSign(t, New(mwc.New(42)), 128, "Tabulation")
 }
+
+// TestTabulationSetBinsZeroNoPanic reproduces a divide-by-zero panic: the
+// constructor didn't initialize bins before this fix, and SetBins(w) with
+// w <= 0 stored that value as-is, so the first Hash call computed
+// h % uint64(v.bins) with bins == 0.
+func TestTabulationSetBinsZeroNoPanic(t *testing.T) {
+	h := New(mwc.New(42))
+	data := h.Gen()
+	if res := h.Hash(data, 1); res != 0 {
+		t.Errorf("Hash with default bins got %d, want 0", res)
+	}
+
+	for _, w := range []int64{0, -1, -1000} {
+		h.SetBins(w)
+		if res := h.Hash(data, 1); res != 0 {
+			t.Errorf("SetBins(%d): Hash got %d, want 0 (clamped to 1 bin)", w, res)
+		}
+	}
+}
+
+// TestTabulationHashShortDataNoOOB reproduces an out-of-bounds heap read:
+// Hash cast data to *[8][256]uint64 (requiring exactly tableBytes bytes) with
+// no length check, so data shorter than tableBytes let the cast read past the
+// end of the backing array. Hash must now return 0 for any data shorter than
+// tableBytes instead of reading out of bounds.
+func TestTabulationHashShortDataNoOOB(t *testing.T) {
+	h := New(mwc.New(42))
+	h.SetBins(128)
+	h.SetM(uhash.Uint64ToM(128))
+
+	for _, n := range []int{0, 1, 8, tableBytes - 1} {
+		data := make([]byte, n)
+		if res := h.Hash(data, 1); res != 0 {
+			t.Errorf("Hash with %d-byte data got %d, want 0", n, res)
+		}
+	}
+}

@@ -123,3 +123,21 @@ func TestPMPlusMethods(t *testing.T) {
 		t.Errorf("Sign: expected 1 or -1, got %d", sign)
 	}
 }
+
+// TestPMPlusSetBinsZeroNoPanic reproduces a divide-by-zero panic: the
+// constructor didn't initialize bins before this fix, and SetBins(w) with
+// w <= 0 stored that value as-is, so the first Hash call divided by bins == 0.
+func TestPMPlusSetBinsZeroNoPanic(t *testing.T) {
+	h := New(mwc.New(42))
+	data := h.Gen()
+	if res := h.Hash(data, 1); res != 0 {
+		t.Errorf("Hash with default bins got %d, want 0", res)
+	}
+
+	for _, w := range []int64{0, -1, -1000} {
+		h.SetBins(w)
+		if res := h.Hash(data, 1); res != 0 {
+			t.Errorf("SetBins(%d): Hash got %d, want 0 (clamped to 1 bin)", w, res)
+		}
+	}
+}

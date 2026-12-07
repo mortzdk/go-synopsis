@@ -236,6 +236,43 @@ func TestCarterWegmanSign(t *testing.T) {
 	testSign(t, New2UniP2(mwc.New(42)), 128, "2UniP2")
 }
 
+// TestCarterWegmanSetBinsZeroNoPanic reproduces a divide-by-zero panic: none
+// of the constructors initialized bins before this fix, and SetBins(w) with
+// w <= 0 stored that value as-is, so the first Hash call computed
+// val % uint64(v.bins) with bins == 0.
+func TestCarterWegmanSetBinsZeroNoPanic(t *testing.T) {
+	ctors := []struct {
+		name string
+		h    uhash.Uhash
+	}{
+		{"1Uni", New1Uni(mwc.New(42))},
+		{"2Uni", New2Uni(mwc.New(42))},
+		{"1UniP2", New1UniP2(mwc.New(42))},
+		{"2UniP2", New2UniP2(mwc.New(42))},
+	}
+
+	for _, c := range ctors {
+		t.Run(c.name+"_NeverCalled", func(t *testing.T) {
+			data := c.h.Gen()
+			if res := c.h.Hash(data, 1); res != 0 {
+				t.Errorf("Hash with default bins got %d, want 0", res)
+			}
+		})
+	}
+
+	for _, w := range []int64{0, -1, -1000} {
+		for _, c := range ctors {
+			t.Run(c.name, func(t *testing.T) {
+				c.h.SetBins(w)
+				data := c.h.Gen()
+				if res := c.h.Hash(data, 1); res != 0 {
+					t.Errorf("SetBins(%d): Hash got %d, want 0 (clamped to 1 bin)", w, res)
+				}
+			})
+		}
+	}
+}
+
 func TestCarterWegmanSeedAndReset(t *testing.T) {
 	h1 := New1Uni(mwc.New(42))
 	h2 := New1UniP2(mwc.New(42))
