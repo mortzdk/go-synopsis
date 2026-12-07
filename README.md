@@ -128,6 +128,16 @@ make report
 
 The report will be generated at `./benchmark_report.html`.
 
+## Development
+
+Every change must pass `go vet ./...`, `staticcheck ./...`, and `go test ./...` (see `AGENTS.md`). To run these automatically:
+
+```bash
+make install-hooks
+```
+
+This points git at the repo-tracked hooks in `.githooks/`: a pre-commit hook (vet + staticcheck) and a pre-push hook (the full test suite). It's local enforcement only — convenient for catching problems before they leave your machine, not a server-side gate.
+
 ## License
 
-This project is distributed under the MIT license. See headers in source files for more information.
+This project is distributed under the MIT license. See [LICENSE](LICENSE) for the full text.

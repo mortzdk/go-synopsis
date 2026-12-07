@@ -1,4 +1,4 @@
-.PHONY: version name package all dist clean cover vet fmt test report report-live report-clean bench bench-pkg bench-compare
+.PHONY: version name package all dist clean cover vet fmt test report report-live report-clean bench bench-pkg bench-compare install-hooks
 
 # Functions
 not-containing = $(foreach v,$(2),$(if $(findstring $(1),$(v)),,$(v)))
@@ -150,3 +150,13 @@ fmt:
 
 lint:
 	staticcheck ./...
+
+# Point git at the repo-tracked hooks in .githooks/, so pre-commit (vet +
+# staticcheck) and pre-push (full test suite) run locally for anyone who
+# runs this once after cloning. This is enforcement on the contributor's own
+# machine only, not a server-side gate - a PR can still be pushed with
+# --no-verify or from a client that never ran this target.
+install-hooks:
+	git config core.hooksPath .githooks
+	chmod +x .githooks/pre-commit .githooks/pre-push
+	@echo "Git hooks installed (core.hooksPath=.githooks)."

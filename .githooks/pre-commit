@@ -1,0 +1,17 @@
+#!/bin/sh
+# Enforces the AGENTS.md bar before a commit is made: go vet and staticcheck
+# must pass clean. Install with `make install-hooks` (sets core.hooksPath).
+#
+# Bypass only when you know what you're doing: git commit --no-verify.
+
+set -e
+
+echo "pre-commit: go vet ./..."
+go vet ./...
+
+if ! command -v staticcheck >/dev/null 2>&1; then
+	echo "pre-commit: staticcheck not found on PATH, skipping (install: go install honnef.co/go/tools/cmd/staticcheck@latest)" >&2
+else
+	echo "pre-commit: staticcheck ./..."
+	staticcheck ./...
+fi
