@@ -178,10 +178,15 @@ func TestL2TheoreticalGuarantees(t *testing.T) {
 		for r := 0; r < runs; r++ {
 			h := carterwegman.New2Uni(xorshift.New(uint64(r)))
 
-			// WavingSketch L2 bounds: w = 3 / eps^2, d = 18 * ln(1/delta)
-			w := int64(math.Ceil(3.0*h.Universal()) / (eps * eps))
-			d := int64(math.Ceil(math.Log(1.0/delta) / ((1.0 / 6.0) - (1.0 / 9.0))))
-			s, _ := wavingsketch.New(h, w, d)
+			// WavingSketch's variance bound (paper Theorem D.1) has the same
+			// 1/l collision-variance form as Count-Sketch's 1/width, so size
+			// l (the number of buckets) the same way; d (the Heavy Part size
+			// per bucket) is not derived from epsilon/delta in the paper -
+			// it fixes d=16 experimentally (Appendix C.1) as a precision/
+			// throughput trade-off knob, so this test does too.
+			l := int64(math.Ceil(3.0*h.Universal()) / (eps * eps))
+			d := int64(16)
+			s, _ := wavingsketch.New(h, l, d)
 
 			rng := rand.New(rand.NewSource(int64(r)))
 			trueFreqs := make([]int64, universe)

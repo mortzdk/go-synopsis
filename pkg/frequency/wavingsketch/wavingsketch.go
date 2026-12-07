@@ -2,7 +2,7 @@
 // wavingsketch.go
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
-// A WavingSketch implementation for frequency estimation (Point Query Mode).
+// A WavingSketch implementation for frequency estimation.
 //
 // Distributed under terms of the MIT license.
 //
@@ -13,170 +13,167 @@ import (
 	"errors"
 	"unsafe"
 
-	"github.com/mortzdk/go-synopsis/pkg/median"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// Bucket represents a bucket in WavingSketch.
-type Bucket struct {
-	Item  int64 // Candidate item key
-	Count int64 // Candidate estimated frequency
-	Noise int64 // Signed noise accumulator
+// cell is one slot in a bucket's Heavy Part: a tracked candidate item and
+// its accumulated frequency. Confirmed distinguishes an item inserted while
+// the Heavy Part still had room ("flag" true in the paper) from one that
+// arrived later by replacing the smallest-frequency cell ("flag" false).
+type cell struct {
+	Item      int64
+	Freq      int64
+	Confirmed bool
 }
 
-// Sketch represents a WavingSketch for frequency estimation in Point Query Mode.
+// Sketch represents a WavingSketch for frequency estimation.
+//
+// Grounded in: "WavingSketch: An Unbiased and Generic Sketch for Finding
+// Top-k Items in Data Streams" (Li, Li, Xu, Jiang, Yang, Cui, Dai & Zhang,
+// KDD 2020), Algorithm 1 (Appendix A). The sketch is a single array of l
+// buckets; each bucket has a Heavy Part of up to d cells (a small set of
+// tracked candidate items) plus one persistent Waving Counter, shared by
+// every item that has ever hashed to that bucket and is not currently
+// tracked in its Heavy Part. The Waving Counter is never reset: it
+// accumulates the signed contribution of untracked items, and - crucially -
+// a confirmed item's full mass is folded back into it at the moment that
+// item is evicted from the Heavy Part. This persistence (not a per-
+// replacement reset) is what gives the sketch its unbiased point-query
+// guarantee even for items no longer tracked in any Heavy Part.
 type Sketch struct {
-	width     int64              // Number of buckets per row (w)
-	depth     int64              // Number of rows (d)
-	matrix    []Bucket           // 2D matrix of buckets [d * w]
-	hash      uhash.Uhash        // The universal hash engine
-	hSize     int                // Hash seed size per row (total for mapping & signs)
-	hashData  []byte             // Pre-serialized seeds
-	medianBuf []int64            // Pre-allocated buffer for median calculations to avoid allocations
-	medFunc   median.Func[int64] // Median function used
+	l        int64       // number of buckets
+	d        int64       // cells per bucket's Heavy Part
+	cells    []cell      // flat array of l*d cells; bucket i owns cells[i*d:(i+1)*d]
+	used     []int64     // number of cells[i*d:(i+1)*d] currently occupied, per bucket
+	counters []int64     // the persistent Waving Counter, per bucket
+	hash     uhash.Uhash // the universal hash engine
+	hashData []byte      // pre-serialized seed data: [0:hSize) for Hash, [hSize:2*hSize) for Sign
+	hSize    int64       // size of one half of hashData
 }
 
-// New creates a new WavingSketch instance with w buckets and d rows.
-func New(h uhash.Uhash, w int64, d int64) (*Sketch, error) {
-	if w <= 0 {
-		return nil, errors.New("w (width) must be greater than 0")
+// New creates a new WavingSketch with l buckets and d cells per bucket's
+// Heavy Part.
+func New(h uhash.Uhash, l int64, d int64) (*Sketch, error) {
+	if l <= 0 {
+		return nil, errors.New("l (number of buckets) must be greater than 0")
 	}
 	if d <= 0 {
-		return nil, errors.New("d (depth) must be greater than 0")
+		return nil, errors.New("d (Heavy Part size) must be greater than 0")
 	}
 	if h == nil {
 		return nil, errors.New("hash function cannot be nil")
 	}
 
-	m := uhash.Uint64ToM(w)
+	m := uhash.Uint64ToM(l)
 
-	// Config hash function for w bins
-	h.SetBins(w)
+	// Config hash function for l bins
+	h.SetBins(l)
 	h.SetM(m)
 
 	data := h.Gen()
-	o := len(data)
+	o := int64(len(data))
 
 	s := &Sketch{
-		width:     w,
-		depth:     d,
-		matrix:    make([]Bucket, d*w),
-		hash:      h,
-		hSize:     o * 2,
-		hashData:  make([]byte, d*int64(o)*2),
-		medianBuf: make([]int64, d),
+		l:        l,
+		d:        d,
+		cells:    make([]cell, l*d),
+		used:     make([]int64, l),
+		counters: make([]int64, l),
+		hash:     h,
+		hSize:    o,
+		hashData: make([]byte, o*2),
 	}
 
-	if d <= 600 {
-		s.medFunc = median.QS[int64]
-	} else {
-		s.medFunc = median.FloydRivest[int64]
-	}
-
-	for i := int64(0); i < d; i++ {
-		for j := int64(0); j < 2; j++ {
-			copy(s.hashData[i*int64(o)*2+j*int64(o):i*int64(o)*2+(j+1)*int64(o)], h.Gen())
-		}
-	}
+	copy(s.hashData[:o], data)
+	copy(s.hashData[o:], h.Gen())
 
 	return s, nil
 }
 
-// SetMedianFunc sets the median function used in the sketch.
-func (s *Sketch) SetMedianFunc(f median.Func[int64]) {
-	s.medFunc = f
-}
-
-// Update registers the arrival of an item with a given frequency count.
+// Update registers the arrival of an item with a given (possibly negative,
+// turnstile) frequency delta, per Algorithm 1.
 func (s *Sketch) Update(item int64, count int64) {
 	if count == 0 {
 		return
 	}
 
-	var (
-		wi int64
-		di int64
-	)
-
-	matrix := s.matrix
-	width := s.width
-	hash := s.hash
-	depth := s.depth
 	hData := s.hashData
-	hSize := int64(s.hSize)
-	o := hSize / 2
+	hSize := s.hSize
+	hash := s.hash
+	d := s.d
 
-	hStart := int64(0)
-	mStart := int64(0)
-	for di = 0; di < depth; di++ {
-		rowHData := hData[hStart : hStart+hSize]
-		wi = hash.Hash(rowHData[:o], item)
+	idx := hash.Hash(hData[:hSize], item)
+	sign := int64(hash.Sign(hData[hSize:], item))
 
-		s_i := int64(hash.Sign(rowHData[o:], item))
-		bucket := &matrix[mStart+wi]
+	base := idx * d
+	cells := s.cells[base : base+d]
+	n := s.used[idx]
 
-		if bucket.Item == item {
-			bucket.Count += count
-			if bucket.Count < 0 {
-				bucket.Count = -bucket.Count
+	// Case 1 (lines 2-5): item already tracked in the Heavy Part.
+	for i := int64(0); i < n; i++ {
+		if cells[i].Item == item {
+			cells[i].Freq += count
+			if !cells[i].Confirmed {
+				s.counters[idx] += sign * count
 			}
-		} else {
-			bucket.Noise += s_i * count
-			absNoise := bucket.Noise
-			if absNoise < 0 {
-				absNoise = -absNoise
-			}
-			if absNoise > bucket.Count {
-				bucket.Item = item
-				bucket.Count = absNoise
-				bucket.Noise = 0
-			}
+			return
 		}
-		hStart += hSize
-		mStart += width
+	}
+
+	// Case 2 (lines 6-7): not tracked, but the Heavy Part still has room.
+	if n < d {
+		cells[n] = cell{Item: item, Freq: count, Confirmed: true}
+		s.used[idx] = n + 1
+		return
+	}
+
+	// Case 3 (lines 8-16): not tracked, Heavy Part full.
+	fhatOld := s.counters[idx] * sign // line 1, using the counter before this event
+	s.counters[idx] += sign * count   // line 9, always fold this arrival in
+
+	minIdx := int64(0)
+	for i := int64(1); i < d; i++ {
+		if cells[i].Freq < cells[minIdx].Freq {
+			minIdx = i
+		}
+	}
+	minFreq := cells[minIdx].Freq
+
+	if fhatOld >= minFreq { // line 12
+		if cells[minIdx].Confirmed {
+			// lines 13-14: fold the evicted item's own mass back in, signed
+			// by its own sign, not this arrival's.
+			evictedSign := int64(hash.Sign(hData[hSize:], cells[minIdx].Item))
+			s.counters[idx] += minFreq * evictedSign
+		}
+		// line 15
+		cells[minIdx] = cell{Item: item, Freq: fhatOld + count, Confirmed: false}
 	}
 }
 
-// Point performs a point query and returns the median of the row estimations.
+// Point performs a point query and returns an estimate of item's frequency:
+// its tracked value if it is in its bucket's Heavy Part, otherwise the
+// bucket's Waving Counter projected through item's sign.
 func (s *Sketch) Point(item int64) int64 {
-	var (
-		wi int64
-		di int64
-	)
-
-	matrix := s.matrix
-	width := s.width
-	hash := s.hash
-	depth := s.depth
 	hData := s.hashData
-	hSize := int64(s.hSize)
-	o := hSize / 2
-	medianBuf := s.medianBuf
+	hSize := s.hSize
+	hash := s.hash
+	d := s.d
 
-	hStart := int64(0)
-	mStart := int64(0)
-	for di = 0; di < depth; di++ {
-		rowHData := hData[hStart : hStart+hSize]
-		wi = hash.Hash(rowHData[:o], item)
+	idx := hash.Hash(hData[:hSize], item)
 
-		s_i := int64(hash.Sign(rowHData[o:], item))
-		bucket := matrix[mStart+wi]
+	base := idx * d
+	cells := s.cells[base : base+d]
+	n := s.used[idx]
 
-		var est_r int64
-		if bucket.Item == item {
-			est_r = bucket.Count
-		} else {
-			est_r = s_i * bucket.Noise
-			if est_r < 0 {
-				est_r = 0
-			}
+	for i := int64(0); i < n; i++ {
+		if cells[i].Item == item {
+			return cells[i].Freq
 		}
-		medianBuf[di] = est_r
-		hStart += hSize
-		mStart += width
 	}
 
-	return s.medFunc(medianBuf)
+	sign := int64(hash.Sign(hData[hSize:], item))
+	return s.counters[idx] * sign
 }
 
 // RangeSum performs a naive range sum query on the sketch.
@@ -195,8 +192,14 @@ func (s *Sketch) RangeSum(l int64, r int64) int64 {
 
 // Reset resets the sketch to its original state.
 func (s *Sketch) Reset() {
-	for i := range s.matrix {
-		s.matrix[i] = Bucket{}
+	for i := range s.cells {
+		s.cells[i] = cell{}
+	}
+	for i := range s.used {
+		s.used[i] = 0
+	}
+	for i := range s.counters {
+		s.counters[i] = 0
 	}
 	s.hash.Reset()
 }
@@ -204,9 +207,10 @@ func (s *Sketch) Reset() {
 // Space returns the memory footprint of the WavingSketch in bytes.
 func (s *Sketch) Space() uint64 {
 	space := uint64(unsafe.Sizeof(*s))
-	space += uint64(cap(s.matrix)) * uint64(unsafe.Sizeof(Bucket{}))
+	space += uint64(cap(s.cells)) * uint64(unsafe.Sizeof(cell{}))
+	space += uint64(cap(s.used)) * 8
+	space += uint64(cap(s.counters)) * 8
 	space += uint64(cap(s.hashData))
-	space += uint64(cap(s.medianBuf)) * 8
 	if s.hash != nil {
 		space += s.hash.Space()
 	}

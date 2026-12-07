@@ -215,13 +215,17 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 			},
 		},
 		{
+			// l sized the same way as Count-Sketch's width (the paper's
+			// variance bound has the same 1/l collision-variance form); d,
+			// the Heavy Part size per bucket, is not epsilon/delta-derived
+			// in the paper - it fixes d=16 experimentally (Appendix C.1).
 			name: "WavingSketch_L2",
 			factory: func(eps, del float64) frequency.Query {
 				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
-				w := int64(math.Ceil(3.0*c) / (eps * eps))
-				d := int64(math.Ceil(math.Log(1.0/del) / ((1.0 / 6.0) - (1.0 / 9.0))))
-				s, _ := wavingsketch.New(h, w, d)
+				l := int64(math.Ceil(3.0*c) / (eps * eps))
+				d := int64(16)
+				s, _ := wavingsketch.New(h, l, d)
 				return s
 			},
 		},
@@ -230,12 +234,11 @@ func BenchmarkFrequencyEstimation(b *testing.B) {
 			factory: func(eps, del float64) frequency.Query {
 				h := carterwegman.New2UniP2(mwc.New(42))
 				c := h.Universal()
-				k := 3.0
-				w := int64(math.Ceil(k*c) / (eps * eps))
-				mVal := uhash.Uint64ToM(w)
-				wP2 := int64(1 << mVal)
-				d := int64(math.Ceil(math.Log(1.0/del) / ((1.0 / 6.0) - (1.0 / (3.0 * k)))))
-				s, _ := wavingsketch.New(h, wP2, d)
+				l := int64(math.Ceil(3.0*c) / (eps * eps))
+				mVal := uhash.Uint64ToM(l)
+				lP2 := int64(1 << mVal)
+				d := int64(16)
+				s, _ := wavingsketch.New(h, lP2, d)
 				return s
 			},
 		},

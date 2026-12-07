@@ -27,14 +27,18 @@ This folder contains the original research papers for the algorithms implemented
 - **Authors**: Saar Cohen and Yossi Matias
 - **Year**: 2003
 - **Venue**: ACM SIGMOD 2003, pp. 241-252
+- **Local Copy**: `papers/spectral_bloom_filters.pdf` (Stanford tech report version)
 - **Implementation**: `pkg/frequency/sbf/sbf.go`
+- **Note**: Re-verified against the paper's §2.2 "basic construction and maintenance": `Update` increments all `k` hashed counters on insert (and would decrement on delete), `Point` returns the minimum ("Minimum Selection", the paper's baseline estimator `f̂x = mx`). This implements that basic variant only - not the paper's more accurate but non-trivial-to-implement "Minimal Increase" (increment only counters currently at the row-minimum) or "Recurring Minimum" (secondary SBF for recurring-minimum items) optimizations from §3.
 
 ### WavingSketch
 - **Paper**: WavingSketch: An Unbiased and Generic Sketch for Finding Top-k Items in Data Streams
-- **Authors**: Zhuochen Liu, Yuanpeng Chen, Yuan Wan, Tong Yang, et al.
+- **Authors**: Jizhou Li, Zikun Li, Yifei Xu, Shiqi Jiang, Tong Yang, Bin Cui, Yafei Dai, Gong Zhang
 - **Year**: 2020
 - **Venue**: ACM KDD 2020, pp. 1574-1584
+- **Local Copy**: `papers/wavingsketch_kdd2020.pdf`
 - **Implementation**: `pkg/frequency/wavingsketch/wavingsketch.go`
+- **Note**: The previous author list (Zhuochen Liu, Yuanpeng Chen, Yuan Wan, Tong Yang, et al.) was fabricated - confirmed via the paper's own PDF and DBLP that none of those names (besides Tong Yang) appear as authors; corrected above. Separately, found and fixed a much larger issue: the previous implementation was architecturally a Count-Sketch variant (a width x depth matrix of independent hash rows combined by median, one candidate per bucket, noise accumulator reset to zero on every replacement), not the paper's actual algorithm. Reimplemented to match Algorithm 1 (Appendix A) exactly: a single array of `l` buckets, each with a `d`-cell "Heavy Part" (tracked candidate items, Space-Saving-style) plus one **persistent** "Waving Counter" that is never reset and folds a confirmed item's full mass back in at the moment it is evicted from the Heavy Part - this persistence (not a reset) is what gives the sketch its unbiased point-query guarantee for evicted items. Verified the exact case-by-case bookkeeping (lines 1-16) by hand against a deterministic mock hash (`TestWavingSketchAlgorithm1CaseTrace`), and confirmed the new implementation still passes the existing statistical L2-error-bound test. The paper does not give a closed-form epsilon/delta sizing formula for `d` (the Heavy Part size per bucket, unlike Count-Sketch's row count) - it fixes `d=16` experimentally (Appendix C.1) as a precision/throughput trade-off, which the repo's parameter-sizing tests and benchmarks now do too; `l` (bucket count) is sized the same way as Count-Sketch's width, since the paper's own variance bound (Theorem D.1) has the same 1/l collision-variance form.
 
 ## Heavy Hitters
 
