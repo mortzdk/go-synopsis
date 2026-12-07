@@ -30,6 +30,8 @@ type Hierarchical struct {
 	logm        uint8
 	threshold   float64
 	QueryPool   []*Query
+	offsets     []int64
+	cutoffs     []uint8
 }
 
 // New creates a new Hierarchical instance according to error guaranteeing parameters.
@@ -130,19 +132,30 @@ func New(
 	h.queue = fifoFactoryQuery(queries)
 	h.QueryPool = make([]*Query, 0)
 
+	offsets := make([]int64, levels)
+	for i := uint8(0); i < levels; i++ {
+		offsets[i] = int64(((uint64(1) << (i * granularity)) - 1) / (branching - 1))
+	}
+	h.offsets = offsets
+
+	cutoffs := make([]uint8, logm+1)
+	for i := uint8(0); i <= logm; i++ {
+		cutoffs[i] = ((logm - i) * granularity)
+	}
+	h.cutoffs = cutoffs
+
 	return h, nil
 }
 
 // Update updates the tree with a given value
 func (h *Hierarchical) Update(item int64, c int64) {
 	for i := uint8(0); i < h.levels; i++ {
-		x := item >> ((h.logm - i) * h.granularity)
-		offset := ((uint64(1) << (i * h.granularity)) - 1) / (h.branching - 1)
-		h.top[x+int64(offset)] += c
+		x := item >> h.cutoffs[i]
+		h.top[x+h.offsets[i]] += c
 	}
 
 	for i := h.levels; i <= h.logm; i++ {
-		x := item >> ((h.logm - i) * h.granularity)
+		x := item >> h.cutoffs[i]
 		h.tree[i-h.levels].Update(x, c)
 	}
 
@@ -178,8 +191,7 @@ func (h *Hierarchical) Query() []int64 {
 			x = (q.key << h.granularity) + int64(i)
 
 			if childLevel < h.levels {
-				offset := ((uint64(1) << (childLevel * h.granularity)) - 1) / (h.branching - 1)
-				if h.top[x+int64(offset)] >= int64(threshold) {
+				if h.top[x+h.offsets[childLevel]] >= int64(threshold) {
 					if childLevel == h.logm {
 						h.result.PushBack(x)
 					} else {
@@ -251,8 +263,7 @@ func (h *Hierarchical) QueryHierarchical() []PrefixResult {
 			var estimate int64
 
 			if childLevel < h.levels {
-				offset := ((uint64(1) << (childLevel * h.granularity)) - 1) / (h.branching - 1)
-				estimate = h.top[x+int64(offset)]
+				estimate = h.top[x+h.offsets[childLevel]]
 			} else {
 				estimate = h.tree[childLevel-h.levels].Point(x)
 			}
@@ -362,6 +373,9 @@ func (h *Hierarchical) Space() uint64 {
 	// Size of Query pool
 	space += uint64(cap(h.QueryPool) * 8)
 	space += uint64(len(h.QueryPool)) * uint64(unsafe.Sizeof(Query{}))
+
+	// Size of offsets slice
+	space += uint64(cap(h.offsets)) * 8
 
 	return space
 }

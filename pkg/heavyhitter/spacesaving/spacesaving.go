@@ -35,8 +35,11 @@ type SpaceSaving struct {
 	k           int
 	nodeMap     map[string]*Node
 	bucketHead  *Bucket // Pointer to the minimum frequency bucket
+	bucketTail  *Bucket // Pointer to the maximum frequency bucket
 	l1          uint64
 	freeBuckets *Bucket // Pool of recycled empty buckets
+	nodePool    []Node  // Contiguous slice of pre-allocated nodes
+	freeNodes   *Node   // Free list of nodes
 }
 
 // New creates a new SpaceSaving Top-K tracker with capacity k.
@@ -44,10 +47,17 @@ func New(k int) *SpaceSaving {
 	if k <= 0 {
 		return nil
 	}
-	return &SpaceSaving{
-		k:       k,
-		nodeMap: make(map[string]*Node, k),
+	s := &SpaceSaving{
+		k:        k,
+		nodeMap:  make(map[string]*Node, k),
+		nodePool: make([]Node, k),
 	}
+	// Chain nodes in free list using next pointers
+	for i := 0; i < k-1; i++ {
+		s.nodePool[i].next = &s.nodePool[i+1]
+	}
+	s.freeNodes = &s.nodePool[0]
+	return s
 }
 
 // Update registers the arrival of an item with a given frequency count.
@@ -65,10 +75,13 @@ func (s *SpaceSaving) Update(item string, count int64) {
 
 	// Case 2: Summary has free capacity
 	if len(s.nodeMap) < s.k {
-		node := &Node{
-			item:  item,
-			count: count,
-		}
+		node := s.freeNodes
+		s.freeNodes = node.next
+		node.next = nil
+		node.prev = nil
+		node.item = item
+		node.count = count
+		node.maxError = 0
 		s.nodeMap[item] = node
 		s.insertNodeIntoBucket(node, count, nil)
 		return
@@ -98,14 +111,9 @@ func (s *SpaceSaving) Query() []string {
 	candidates := make([]string, 0, len(s.nodeMap))
 
 	// Traverse buckets from highest frequency to lowest
-	currBucket := s.bucketHead
+	currBucket := s.bucketTail
 	if currBucket == nil {
 		return candidates
-	}
-
-	// Find the tail of the bucket list (highest frequency)
-	for currBucket.next != nil {
-		currBucket = currBucket.next
 	}
 
 	// Traverse backwards to collect candidates
@@ -123,9 +131,28 @@ func (s *SpaceSaving) Query() []string {
 
 // Reset clears all tracked items and buckets.
 func (s *SpaceSaving) Reset() {
-	s.nodeMap = make(map[string]*Node, s.k)
-	s.bucketHead = nil
+	clear(s.nodeMap)
 	s.l1 = 0
+	// Recycle all buckets
+	curr := s.bucketHead
+	if curr != nil {
+		tail := curr
+		for tail.next != nil {
+			tail = tail.next
+		}
+		tail.next = s.freeBuckets
+		s.freeBuckets = curr
+		s.bucketHead = nil
+		s.bucketTail = nil
+	}
+	// Re-chain all nodes in free list and zero them out
+	for i := 0; i < s.k; i++ {
+		s.nodePool[i] = Node{}
+	}
+	for i := 0; i < s.k-1; i++ {
+		s.nodePool[i].next = &s.nodePool[i+1]
+	}
+	s.freeNodes = &s.nodePool[0]
 }
 
 // L1 returns the L1 norm of the data.
@@ -231,6 +258,7 @@ func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64, startBucket *B
 		// First bucket creation
 		targetBucket = s.getBucket(val)
 		s.bucketHead = targetBucket
+		s.bucketTail = targetBucket
 	} else {
 		// Start search from startBucket if valid, otherwise head
 		curr := startBucket
@@ -262,6 +290,8 @@ func (s *SpaceSaving) insertNodeIntoBucket(node *Node, val int64, startBucket *B
 				targetBucket.prev = lastLess
 				if lastLess.next != nil {
 					lastLess.next.prev = targetBucket
+				} else {
+					s.bucketTail = targetBucket
 				}
 				lastLess.next = targetBucket
 			}
@@ -290,6 +320,8 @@ func (s *SpaceSaving) removeBucket(b *Bucket) {
 
 	if b.next != nil {
 		b.next.prev = b.prev
+	} else {
+		s.bucketTail = b.prev
 	}
 
 	s.putBucket(b)

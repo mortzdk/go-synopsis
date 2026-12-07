@@ -27,17 +27,18 @@ type Bucket struct {
 // SparseRecovery tracks heavy hitters using a k-sparse recovery sketch (IBLT) with peeling.
 // It implements the heavyhitter.Integer interface.
 type SparseRecovery struct {
-	k        int         // Target sparsity capacity
-	d        int         // Number of tables (d = 3)
-	b        int         // Buckets per table (b = 2 * k)
-	tables   [][]Bucket  // Table matrix [d][b]
-	hash     uhash.Uhash // Bucket mapping hash function
-	hSize    int         // Mapping hash seed data size
-	hashData []byte      // Pre-generated mapping seeds for the d tables
-	finger   uhash.Uhash // Fingerprint hash function
-	fSize    int         // Fingerprint seed size
-	fData    []byte      // Pre-generated fingerprint seed
-	n        int64       // Sum of all stream update counts (L1 stream weight)
+	k          int         // Target sparsity capacity
+	d          int         // Number of tables (d = 3)
+	b          int         // Buckets per table (b = 2 * k)
+	tables     [][]Bucket  // Table matrix [d][b]
+	tablesCopy [][]Bucket  // Pre-allocated copy of tables for peeling in Query()
+	hash       uhash.Uhash // Bucket mapping hash function
+	hSize      int         // Mapping hash seed data size
+	hashData   []byte      // Pre-generated mapping seeds for the d tables
+	finger     uhash.Uhash // Fingerprint hash function
+	fSize      int         // Fingerprint seed size
+	fData      []byte      // Pre-generated fingerprint seed
+	n          int64       // Sum of all stream update counts (L1 stream weight)
 }
 
 // New creates a new k-Sparse Recovery turn-stile heavy hitter tracker.
@@ -81,21 +82,24 @@ func New(h uhash.Uhash, finger uhash.Uhash, k int) (*SparseRecovery, error) {
 	copy(fData, finger.Gen())
 
 	tables := make([][]Bucket, d)
+	tablesCopy := make([][]Bucket, d)
 	for i := 0; i < d; i++ {
 		tables[i] = make([]Bucket, b)
+		tablesCopy[i] = make([]Bucket, b)
 	}
 
 	return &SparseRecovery{
-		k:        k,
-		d:        d,
-		b:        b,
-		tables:   tables,
-		hash:     h,
-		hSize:    oMap,
-		hashData: hashData,
-		finger:   finger,
-		fSize:    oFinger,
-		fData:    fData,
+		k:          k,
+		d:          d,
+		b:          b,
+		tables:     tables,
+		tablesCopy: tablesCopy,
+		hash:       h,
+		hSize:      oMap,
+		hashData:   hashData,
+		finger:     finger,
+		fSize:      oFinger,
+		fData:      fData,
 	}, nil
 }
 
@@ -118,23 +122,24 @@ func (sr *SparseRecovery) Update(item int64, count int64) {
 	// Compute fingerprint for the item
 	fp := finger.Hash(fData, item)
 
+	hStart := int64(0)
 	for r := 0; r < sr.d; r++ {
-		rowHData := hData[int64(r)*o : (int64(r)+1)*o]
+		rowHData := hData[hStart : hStart+o]
 		bucket := h.Hash(rowHData, item)
 
 		sr.tables[r][bucket].S0 += count
 		sr.tables[r][bucket].S1 += item * count
 		sr.tables[r][bucket].S2 += fp * count
+		hStart += o
 	}
 }
 
 // Query decodes the sketch using the hypergraph peeling algorithm and returns
 // the candidate list of recovered non-zero items.
 func (sr *SparseRecovery) Query() []int64 {
-	// 1. Clone tables to perform peeling
-	tablesCopy := make([][]Bucket, sr.d)
+	// 1. Copy tables to scratchpad to perform peeling
+	tablesCopy := sr.tablesCopy
 	for r := 0; r < sr.d; r++ {
-		tablesCopy[r] = make([]Bucket, sr.b)
 		copy(tablesCopy[r], sr.tables[r])
 	}
 
@@ -186,13 +191,13 @@ func (sr *SparseRecovery) Query() []int64 {
 	hData := sr.hashData
 
 	// Get bucket indices across all d tables for a given item
-	getItemBuckets := func(item int64) []int {
-		buckets := make([]int, sr.d)
+	getItemBuckets := func(item int64, buckets []int) {
+		hStart := int64(0)
 		for r := 0; r < sr.d; r++ {
-			rowHData := hData[int64(r)*o : (int64(r)+1)*o]
+			rowHData := hData[hStart : hStart+o]
 			buckets[r] = int(h.Hash(rowHData, item))
+			hStart += o
 		}
-		return buckets
 	}
 
 	// Peeling loop
@@ -212,7 +217,9 @@ func (sr *SparseRecovery) Query() []int64 {
 		recoveredMap[item] = true
 
 		// Peel this item out of all tables
-		buckets := getItemBuckets(item)
+		var bucketsBuf [3]int
+		buckets := bucketsBuf[:sr.d]
+		getItemBuckets(item, buckets)
 		fp := finger.Hash(fData, item)
 
 		for r := 0; r < sr.d; r++ {
@@ -266,6 +273,12 @@ func (sr *SparseRecovery) Space() uint64 {
 	space += uint64(cap(sr.tables)) * 24
 	for r := 0; r < sr.d; r++ {
 		space += uint64(cap(sr.tables[r])) * uint64(unsafe.Sizeof(Bucket{}))
+	}
+
+	// TablesCopy matrix overhead
+	space += uint64(cap(sr.tablesCopy)) * 24
+	for r := 0; r < sr.d; r++ {
+		space += uint64(cap(sr.tablesCopy[r])) * uint64(unsafe.Sizeof(Bucket{}))
 	}
 
 	// Mapping hash data overhead

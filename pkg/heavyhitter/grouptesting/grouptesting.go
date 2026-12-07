@@ -12,6 +12,7 @@ package grouptesting
 import (
 	"errors"
 	"math"
+	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
@@ -114,16 +115,19 @@ func (gt *GroupTesting) Update(item int64, count int64) {
 	o := int64(gt.hSize)
 	hData := gt.hashData
 
+	hStart := int64(0)
 	for j := int64(0); j < d; j++ {
-		rowHData := hData[j*o : (j+1)*o]
+		rowHData := hData[hStart : hStart+o]
 		bucket := h.Hash(rowHData, item)
 
 		gt.rows[j][bucket].Count += count
-		for i := 0; i < 64; i++ {
-			if (item & (1 << uint(i))) != 0 {
-				gt.rows[j][bucket].BitCounts[i] += count
-			}
+		temp := uint64(item)
+		for temp != 0 {
+			i := bits.TrailingZeros64(temp)
+			gt.rows[j][bucket].BitCounts[i] += count
+			temp = temp & (temp - 1)
 		}
+		hStart += o
 	}
 }
 
@@ -151,8 +155,9 @@ func (gt *GroupTesting) Query() []int64 {
 	o := int64(gt.hSize)
 	hData := gt.hashData
 
+	hStart := int64(0)
 	for j := int64(0); j < d; j++ {
-		rowHData := hData[j*o : (j+1)*o]
+		rowHData := hData[hStart : hStart+o]
 		for g := int64(0); g < w; g++ {
 			bucket := gt.rows[j][g]
 
@@ -183,6 +188,7 @@ func (gt *GroupTesting) Query() []int64 {
 				}
 			}
 		}
+		hStart += o
 	}
 
 	// Filter candidates using majority consensus across rows
@@ -205,10 +211,7 @@ func (gt *GroupTesting) Query() []int64 {
 func (gt *GroupTesting) Reset() {
 	for j := int64(0); j < gt.d; j++ {
 		for g := int64(0); g < gt.w; g++ {
-			gt.rows[j][g].Count = 0
-			for i := 0; i < 64; i++ {
-				gt.rows[j][g].BitCounts[i] = 0
-			}
+			gt.rows[j][g] = Bucket{}
 		}
 	}
 	gt.n = 0

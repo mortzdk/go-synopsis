@@ -30,11 +30,14 @@ type HeapNode struct {
 
 // SketchHeap implements the heavyhitter.HeavyHitter interface.
 type SketchHeap struct {
-	k       int
-	sketch  frequency.Sketch
-	itemMap map[string]*HeapNode
-	heap    []*HeapNode
-	n       int64 // Sum of all stream update counts
+	k           int
+	sketch      frequency.Sketch
+	itemMap     map[string]*HeapNode
+	heap        []*HeapNode
+	n           int64 // Sum of all stream update counts
+	epsilon     float64
+	nodePool    []HeapNode
+	nodePoolIdx int
 }
 
 // New creates a generic SketchHeap Top-K tracker with a pre-initialized Sketch.
@@ -43,10 +46,12 @@ func New(k int, sk frequency.Sketch) *SketchHeap {
 		return nil
 	}
 	return &SketchHeap{
-		k:       k,
-		sketch:  sk,
-		itemMap: make(map[string]*HeapNode, k),
-		heap:    make([]*HeapNode, 0, k),
+		k:        k,
+		sketch:   sk,
+		itemMap:  make(map[string]*HeapNode, k),
+		heap:     make([]*HeapNode, 0, k),
+		epsilon:  sk.Epsilon(),
+		nodePool: make([]HeapNode, k),
 	}
 }
 
@@ -100,7 +105,7 @@ func (s *SketchHeap) Update(item string, count int64) {
 	// Case 1: Item is already monitored in the heap
 	if node, exists := s.itemMap[item]; exists {
 		node.count = est
-		node.maxError = int64(s.sketch.Epsilon() * float64(s.n))
+		node.maxError = int64(s.epsilon * float64(s.n))
 		s.siftDown(node.index)
 		s.siftUp(node.index)
 		return
@@ -108,12 +113,12 @@ func (s *SketchHeap) Update(item string, count int64) {
 
 	// Case 2: Heap has free capacity
 	if len(s.heap) < s.k {
-		node := &HeapNode{
-			item:     item,
-			count:    est,
-			maxError: int64(s.sketch.Epsilon() * float64(s.n)),
-			index:    len(s.heap),
-		}
+		node := &s.nodePool[s.nodePoolIdx]
+		s.nodePoolIdx++
+		node.item = item
+		node.count = est
+		node.maxError = int64(s.epsilon * float64(s.n))
+		node.index = len(s.heap)
 		s.heap = append(s.heap, node)
 		s.itemMap[item] = node
 		s.siftUp(node.index)
@@ -127,7 +132,7 @@ func (s *SketchHeap) Update(item string, count int64) {
 
 		root.item = item
 		root.count = est
-		root.maxError = int64(s.sketch.Epsilon() * float64(s.n))
+		root.maxError = int64(s.epsilon * float64(s.n))
 		s.itemMap[item] = root
 
 		s.siftDown(0)
@@ -152,9 +157,13 @@ func (s *SketchHeap) L1() uint64 {
 
 // Reset clears all tracked items and resets the sketch.
 func (s *SketchHeap) Reset() {
-	s.itemMap = make(map[string]*HeapNode, s.k)
-	s.heap = make([]*HeapNode, 0, s.k)
+	clear(s.itemMap)
+	s.heap = s.heap[:0]
 	s.n = 0
+	s.nodePoolIdx = 0
+	for i := range s.nodePool {
+		s.nodePool[i] = HeapNode{}
+	}
 	s.sketch.Reset()
 }
 

@@ -101,7 +101,10 @@ func (l *LossyCounting) Query() []string {
 
 // Reset clears all tracked entries and resets the stream count.
 func (l *LossyCounting) Reset() {
-	l.entries = make(map[string]*Entry)
+	for _, entry := range l.entries {
+		l.putEntry(entry)
+	}
+	clear(l.entries)
 	l.n = 0
 }
 

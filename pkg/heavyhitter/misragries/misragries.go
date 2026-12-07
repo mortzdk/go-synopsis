@@ -81,7 +81,7 @@ func (m *MisraGries) L1() uint64 {
 
 // Reset clears all counters in the tracker.
 func (m *MisraGries) Reset() {
-	m.counters = make(map[string]int64, m.k)
+	clear(m.counters)
 	m.l1 = 0
 }
 
