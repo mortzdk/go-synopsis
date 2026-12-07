@@ -26,6 +26,7 @@ type pmplus struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 const (
@@ -51,6 +52,10 @@ func (v *pmplus) Gen() (data []byte) {
 	return
 }
 
+func (v *pmplus) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
 func (v *pmplus) Hash(data []byte, i int64) int64 {
 	a := binary.LittleEndian.Uint64(data[:8])
 	b := binary.LittleEndian.Uint64(data[8:])
@@ -73,7 +78,13 @@ func (v *pmplus) Hash(data []byte, i int64) int64 {
 		lo += 8
 	}
 
-	res := lo % prime
+	res := (lo & prime) + (lo >> 61)
+	if res >= prime {
+		res -= prime
+	}
+	if v.isP2 {
+		return int64(res & uint64(v.bins-1))
+	}
 	return int64(res % uint64(v.bins))
 }
 
@@ -104,10 +115,12 @@ func (v *pmplus) Universal() float64 {
 
 func (v *pmplus) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *pmplus) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *pmplus) Space() uint64 {

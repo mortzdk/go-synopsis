@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/pmu"
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/clhash"
@@ -40,6 +41,8 @@ func runBenchmarkGen(b *testing.B, h uhash.Uhash, config benchConfig) {
 	h.SetBins(config.bins)
 	h.SetM(uhash.Uint64ToM(config.bins))
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_ = h.Gen()
 	}
@@ -58,6 +61,8 @@ func runBenchmarkHash(b *testing.B, h uhash.Uhash, config benchConfig) {
 	}
 
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_ = h.Hash(data, inputs[i%streamSize])
 	}
@@ -76,6 +81,8 @@ func runBenchmarkSign(b *testing.B, h uhash.Uhash, config benchConfig) {
 	}
 
 	b.ResetTimer()
+	p := pmu.Start()
+	defer p.Stop(b)
 	for i := 0; i < b.N; i++ {
 		_ = h.Sign(data, inputs[i%streamSize])
 	}

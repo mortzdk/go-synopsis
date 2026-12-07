@@ -23,6 +23,7 @@ type ms1uni struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 type ms2uni struct {
@@ -31,6 +32,7 @@ type ms2uni struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 const (
@@ -55,6 +57,14 @@ func New2Uni(rng urand.Source) uhash.Uhash {
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
 	return v
+}
+
+func (v *ms1uni) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
+func (v *ms2uni) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
 }
 
 // Gen generates pseudo-random data.
@@ -86,7 +96,7 @@ func (v *ms1uni) Hash(data []byte, i int64) int64 {
 		b int64 = int64(binary.LittleEndian.Uint64(data[8:]))
 	)
 	res := uint64(a*i + b)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if v.isP2 {
 		return int64(res >> (64 - v.m))
 	}
 	return int64(res % uint64(v.bins))
@@ -98,7 +108,7 @@ func (v *ms2uni) Hash(data []byte, i int64) int64 {
 		a int64 = int64(binary.LittleEndian.Uint64(data))
 	)
 	res := uint64(a * i)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if v.isP2 {
 		return int64(res >> (64 - v.m))
 	}
 	return int64(res % uint64(v.bins))
@@ -165,21 +175,25 @@ func (v *ms2uni) Universal() float64 {
 // SetBins sets the number of bins.
 func (v *ms1uni) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 // SetBins sets the number of bins.
 func (v *ms2uni) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 // SetM sets the value M.
 func (v *ms1uni) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 // SetM sets the value M.
 func (v *ms2uni) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *ms1uni) Space() uint64 {

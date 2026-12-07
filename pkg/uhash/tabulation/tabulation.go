@@ -25,6 +25,7 @@ type tab struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 const (
@@ -53,13 +54,24 @@ func (v *tab) Gen() (data []byte) {
 	return
 }
 
+func (v *tab) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
 func (v *tab) Hash(data []byte, i int64) int64 {
 	val := uint64(i)
-	var h uint64
-	for j := uint(0); j < 8; j++ {
-		chunk := uint8(val >> (j * 8))
-		offset := (j * 256 * 8) + (uint(chunk) * 8)
-		h ^= binary.LittleEndian.Uint64(data[offset : offset+8])
+	table := (*[8][256]uint64)(unsafe.Pointer(&data[0]))
+	h := table[0][uint8(val)] ^
+		table[1][uint8(val>>8)] ^
+		table[2][uint8(val>>16)] ^
+		table[3][uint8(val>>24)] ^
+		table[4][uint8(val>>32)] ^
+		table[5][uint8(val>>40)] ^
+		table[6][uint8(val>>48)] ^
+		table[7][uint8(val>>56)]
+
+	if v.isP2 {
+		return int64(h & uint64(v.bins-1))
 	}
 	return int64(h % uint64(v.bins))
 }
@@ -91,10 +103,12 @@ func (v *tab) Universal() float64 {
 
 func (v *tab) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *tab) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *tab) Space() uint64 {

@@ -27,6 +27,7 @@ type cw1uni struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 type cw2uni struct {
@@ -35,6 +36,7 @@ type cw2uni struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 type cw1unip2 struct {
@@ -43,6 +45,7 @@ type cw1unip2 struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 type cw2unip2 struct {
@@ -51,6 +54,7 @@ type cw2unip2 struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 const (
@@ -97,6 +101,22 @@ func New2UniP2(rng urand.Source) uhash.Uhash {
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
 	return v
+}
+
+func (v *cw1uni) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
+func (v *cw2uni) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
+func (v *cw1unip2) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
+func (v *cw2unip2) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
 }
 
 // Gen generates pseudo-random data.
@@ -165,8 +185,14 @@ func (v *cw1uni) Hash(data []byte, i int64) int64 {
 		lo += 50
 	}
 
-	val := lo % uint64(prime)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if lo >= 2*uint64(prime) {
+		lo -= 2 * uint64(prime)
+	}
+	if lo >= uint64(prime) {
+		lo -= uint64(prime)
+	}
+	val := lo
+	if v.isP2 {
 		return int64(val >> (64 - v.m))
 	}
 	return int64(val % uint64(v.bins))
@@ -188,8 +214,14 @@ func (v *cw2uni) Hash(data []byte, i int64) int64 {
 		lo += 50
 	}
 
-	val := lo % uint64(prime)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if lo >= 2*uint64(prime) {
+		lo -= 2 * uint64(prime)
+	}
+	if lo >= uint64(prime) {
+		lo -= uint64(prime)
+	}
+	val := lo
+	if v.isP2 {
 		return int64(val >> (64 - v.m))
 	}
 	return int64(val % uint64(v.bins))
@@ -201,7 +233,7 @@ func (v *cw1unip2) Hash(data []byte, i int64) int64 {
 	ui := uint64(i)
 
 	res := ((a * ui) + b) & uint64(mersenne)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
 	return int64(res % uint64(v.bins))
@@ -212,7 +244,7 @@ func (v *cw2unip2) Hash(data []byte, i int64) int64 {
 	ui := uint64(i)
 
 	res := (a * ui) & uint64(mersenne)
-	if v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins) {
+	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
 	return int64(res % uint64(v.bins))
@@ -320,34 +352,42 @@ func (v *cw2unip2) Universal() float64 {
 
 func (v *cw1uni) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *cw2uni) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *cw1unip2) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *cw2unip2) SetBins(w int64) {
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *cw1uni) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *cw2uni) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *cw1unip2) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *cw2unip2) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *cw1uni) Space() uint64 {

@@ -21,11 +21,13 @@ import (
 )
 
 type poly struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
+	bins   int64
+	seed   uint64
+	m      uint8
+	u      float64
+	rng    urand.Source
+	isP2   bool
+	rem264 uint64
 }
 
 const (
@@ -54,26 +56,21 @@ func (v *poly) Hash(data []byte, i int64) int64 {
 	r := binary.LittleEndian.Uint64(data[:8])
 	s := binary.LittleEndian.Uint64(data[8:])
 	ui := uint64(i)
-	bins := uint64(v.bins)
 
 	hi, lo := bits.Mul64(r, ui)
 	lo, carry := bits.Add64(lo, s, 0)
 	hi, _ = bits.Add64(hi, 0, carry)
 
-	// Since r*i + s can be up to ~2^128, and bins can be small,
-	// bits.Div64(hi, lo, bins) will panic if the quotient overflows 64 bits (hi >= bins).
-	// We use the property: (hi * 2^64 + lo) % bins = (hi * (2^64 % bins) + lo) % bins
+	if v.isP2 {
+		return int64(lo & uint64(v.bins-1))
+	}
 
-	// R = 2^64 % bins
-	// 2^64 % bins = (^uint64(0) % bins + 1) % bins
-	rem264 := (^uint64(0)%bins + 1) % bins
-
-	hi2, lo2 := bits.Mul64(hi, rem264)
+	hi2, lo2 := bits.Mul64(hi, v.rem264)
 	lo3, carry2 := bits.Add64(lo2, lo, 0)
 	hi3, _ := bits.Add64(hi2, 0, carry2)
 
 	// Now (hi3, lo3) < bins * 2^64, so Div64 is safe.
-	_, rem := bits.Div64(hi3, lo3, bins)
+	_, rem := bits.Div64(hi3, lo3, uint64(v.bins))
 	return int64(rem)
 }
 
@@ -104,6 +101,14 @@ func (v *poly) Universal() float64 {
 
 func (v *poly) SetBins(w int64) {
 	v.bins = w
+	if w > 0 {
+		bins := uint64(w)
+		v.isP2 = (bins & (bins - 1)) == 0
+		v.rem264 = (^uint64(0)%bins + 1) % bins
+	} else {
+		v.isP2 = false
+		v.rem264 = 0
+	}
 }
 
 func (v *poly) SetM(m uint8) {
