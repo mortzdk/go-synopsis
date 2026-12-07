@@ -8,6 +8,8 @@
 package sbf
 
 import (
+	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
@@ -74,6 +76,67 @@ func TestSBFValidationErrors(t *testing.T) {
 	}
 	if _, err := New(nil, 100, 4); err == nil {
 		t.Error("Expected error for nil hash")
+	}
+}
+
+// TestSBFL1TheoreticalGuarantee is a self-contained version of the shared
+// pkg/frequency.TestL1TheoreticalGuarantees's "SBF (L1)" case, scoped to this
+// package: SBF's point query is the paper's "Minimum Selection" baseline
+// estimator (minimum over k hashed counters, never negative-biased), so its
+// error is bounded one-sided by the counting-Bloom-filter collision mass;
+// using the same base-e-optimal m = ceil(n*ln(1/delta)/eps), k = ceil(ln(1/delta))
+// sizing, the estimate should stay within eps*||v||_1 of the truth in all but
+// a delta fraction of items, across independent seeded trials on a skewed stream.
+func TestSBFL1TheoreticalGuarantee(t *testing.T) {
+	const (
+		eps      = 0.05
+		delta    = 0.01
+		universe = 1000
+		stream   = 10000
+		runs     = 15
+	)
+
+	n := 1.0 / eps
+	m := int64(math.Ceil(-n * math.Log(delta)))
+	k := int64(math.Ceil(-math.Log(delta)))
+
+	failureCount := 0
+	for r := 0; r < runs; r++ {
+		h := carterwegman.New2Uni(xorshift.New(uint64(r)))
+		s, err := New(h, m, k)
+		if err != nil {
+			t.Fatalf("run %d: failed to create SBF: %v", r, err)
+		}
+
+		rng := rand.New(rand.NewSource(int64(r)))
+		zipf := rand.NewZipf(rng, 1.1, 1.0, universe-1)
+
+		trueFreqs := make([]int64, universe)
+		var l1 int64
+		for i := 0; i < stream; i++ {
+			item := int64(zipf.Uint64())
+			s.Update(item, 1)
+			trueFreqs[item]++
+			l1++
+		}
+
+		bound := eps * float64(l1)
+		violations := 0
+		for i := int64(0); i < universe; i++ {
+			diff := math.Abs(float64(s.Point(i) - trueFreqs[i]))
+			if diff > bound {
+				violations++
+			}
+		}
+
+		if float64(violations)/float64(universe) > delta {
+			failureCount++
+		}
+	}
+
+	empiricalDelta := float64(failureCount) / float64(runs)
+	if empiricalDelta > 0.15 {
+		t.Errorf("L1 bound failure rate too high: %f (expected <= %f)", empiricalDelta, 0.15)
 	}
 }
 

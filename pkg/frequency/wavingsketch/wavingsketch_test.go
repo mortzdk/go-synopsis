@@ -8,12 +8,79 @@
 package wavingsketch
 
 import (
+	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 	"github.com/mortzdk/go-synopsis/pkg/urand/xorshift"
 )
+
+// TestWavingSketchL2TheoreticalGuarantee is a self-contained version of the
+// shared pkg/frequency.TestL2TheoreticalGuarantees's "WavingSketch L2" case,
+// scoped to this package. The stream mixes a small pool of 10 very heavy
+// items into a wider universe (universe=500, stream=5000, 20% heavy-pool
+// draws) specifically so the Heavy Part (d=16 slots per bucket) fills and
+// evicts repeatedly, exercising the persistent Waving Counter's fold-back
+// path - not just accumulation without replacement - since that path is
+// where a bookkeeping bug would most likely hide.
+func TestWavingSketchL2TheoreticalGuarantee(t *testing.T) {
+	const (
+		eps      = 0.1
+		delta    = 0.05
+		universe = 500
+		stream   = 5000
+		runs     = 12
+	)
+
+	failureCount := 0
+	for r := 0; r < runs; r++ {
+		h := carterwegman.New2Uni(xorshift.New(uint64(r)))
+
+		l := int64(math.Ceil(3.0*h.Universal()) / (eps * eps))
+		d := int64(16)
+		s, err := New(h, l, d)
+		if err != nil {
+			t.Fatalf("run %d: failed to create WavingSketch: %v", r, err)
+		}
+
+		rng := rand.New(rand.NewSource(int64(r)))
+		trueFreqs := make([]int64, universe)
+		var l2Sq float64
+		for i := 0; i < stream; i++ {
+			item := int64(rng.Intn(universe))
+			if rng.Float64() < 0.2 {
+				item = int64(rng.Intn(10))
+			}
+			s.Update(item, 1)
+			trueFreqs[item]++
+		}
+
+		for _, f := range trueFreqs {
+			l2Sq += float64(f * f)
+		}
+		l2 := math.Sqrt(l2Sq)
+
+		bound := eps * l2
+		violations := 0
+		for i := int64(0); i < universe; i++ {
+			diff := math.Abs(float64(s.Point(i) - trueFreqs[i]))
+			if diff > bound {
+				violations++
+			}
+		}
+
+		if float64(violations)/float64(universe) > delta {
+			failureCount++
+		}
+	}
+
+	empiricalDelta := float64(failureCount) / float64(runs)
+	if empiricalDelta > 0.15 {
+		t.Errorf("L2 bound failure rate too high for WavingSketch: %f", empiricalDelta)
+	}
+}
 
 // detHash is a minimal, fully deterministic uhash.Uhash stub: every item
 // hashes to bucket 0, and each item's sign is whatever the signs map says
