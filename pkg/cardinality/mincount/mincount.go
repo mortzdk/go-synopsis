@@ -2,7 +2,7 @@
 // mincount.go
 //
 // MinCount cardinality estimator.
-// Grounded in: "Order statistics and estimating cardinalities of multisets" (Giroire, 2005)
+// Grounded in: "Order statistics and estimating cardinalities of massive data sets" (Giroire, 2005)
 //
 // Distributed under terms of the MIT license.
 //

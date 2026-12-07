@@ -106,6 +106,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/cardinality/adaptive/adaptive.go`
 - **Note**: The source file's previous "Grounded in" comment cited a non-existent title ("Fast Cardinality Estimation in Self-Similarity Checking"); corrected. The implementation's LogLog-style registers, Durand-Flajolet alpha_m=0.39701 constant, and the empty-bucket-ratio switch between Linear Counting (`beta >= 0.051`, i.e. small cardinalities) and LogLog (`beta < 0.051`, large cardinalities) match the paper's Equation 8 exactly.
 
+### MinCount (k-Minimum Values)
+- **Paper**: [Order statistics and estimating cardinalities of massive data sets](https://dmtcs.episciences.org/3353/pdf)
+- **Authors**: Frédéric Giroire
+- **Year**: 2005
+- **Venue**: 2005 International Conference on Analysis of Algorithms, DMTCS proc. AD, pp. 157-166
+- **Local Copy**: `papers/giroire_mincount.pdf`
+- **Implementation**: `pkg/cardinality/mincount/mincount.go`
+- **Note**: The source file's previous "Grounded in" comment said "multisets" where the real title says "massive data sets"; corrected. Implements the paper's "inverse family" estimator: a max-heap of the k smallest normalized hash values, with cardinality estimate `(k-1)/U_(k)` where `U_(k)` is the k-th smallest value - matches the paper's estimator exactly.
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
