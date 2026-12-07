@@ -448,11 +448,13 @@ This folder contains the original research papers for the algorithms implemented
 - **Note**: `exact.go`'s binary tree of weight sums, with tree-descent drawing and O(log n) ancestor-sum updates after zeroing a sampled leaf, matches this paper's $O(K \log n)$ tree-based renormalization approach.
 
 ### Random Sampling with a Reservoir
+- **Paper**: Random Sampling with a Reservoir
 - **Authors**: Jeffrey S. Vitter
 - **Year**: 1985
 - **Venue**: ACM Transactions on Mathematical Software, Vol. 11, No. 1, pp. 37-57
+- **Local Copy**: `papers/vitter_1985_reservoir.pdf`
 - **Implementation**: `pkg/sampling/reservoir/vitterz/vitterz.go`
-- **Note**: No local copy held; `vitterz.go` ports Algorithm Z / Algorithm X from PostgreSQL's `src/backend/utils/misc/sampling.c`, itself based on this paper.
+- **Note**: `vitterz.go` ports Algorithm Z / Algorithm X from PostgreSQL's `src/backend/utils/misc/sampling.c`, itself based on this paper. Re-verified directly against the paper's own optimized Pascal-like pseudocode (Section 8), not just against the Postgres port: the Algorithm X skip-count recurrence (`quot *= (t-k)/t` after each `t++`, derived from the `num = t-n` invariant), the threshold switch at `t <= T*k` (paper recommends `T` in 10-40, `T=22` used in their own measurements - a performance choice, not a correctness constraint), and every formula in Algorithm Z's rejection loop (`X = t*(W-1)`, the `h(S)/cg(X)` squeeze test's `lhs`/`rhs`, the `f(S)/cg(X)` fallback test's `y` and its `denom`/`numerLim` product loop, and the `W` regeneration) all match the paper's pseudocode term-for-term. The one difference - `term := t-k+1` is recomputed fresh each call here instead of maintained incrementally via `term := term+S+1` - is an algebraically equivalent reformulation (given the `term = t-n+1` invariant, `t_new - n + 1 = term_old + S + 1`), not a bug. No discrepancies found.
 
 ### Background Reading (Sampling)
 - **Paper**: Sequential Reservoir Sampling with a Non-Uniform Distribution

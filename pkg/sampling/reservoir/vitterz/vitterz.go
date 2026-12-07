@@ -13,9 +13,14 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
-// AlgorithmZ implementation of Vitter's Algorithm Z for reservoir sampling.
-// This algorithm calculates skip distances to bypass elements, resulting in
-// significant performance improvements over Algorithm R for large streams.
+// AlgorithmZ implementation of Vitter's Algorithm Z for reservoir sampling
+// (Vitter, 1985). This algorithm calculates skip distances to bypass
+// elements, resulting in significant performance improvements over Algorithm
+// R for large streams. Grounded in the paper's Section 8 optimized
+// implementation: Algorithm X's skip-count recurrence is used while
+// t <= 22*k, after which Algorithm Z's rejection-acceptance technique (the
+// h(S)/cg(X) squeeze test, falling back to the exact f(S)/cg(X) test) takes
+// over for the rest of the stream - see getSkip below.
 type AlgorithmZ[T any] struct {
 	k          int
 	n          uint64
