@@ -77,14 +77,17 @@ This folder contains the original research papers for the algorithms implemented
 - **Note**: The prior implementation diverged from the paper's Figure 3 `GroupTest` procedure in three ways, all now fixed: (1) bit reconstruction used a per-bucket majority test instead of the paper's fixed global threshold `t = n/(k+1)` applied to both sides of each bit's split, with the group rejected outright whenever the split is ambiguous (neither or both sides clear `t`); (2) candidate verification used majority-of-rows consensus instead of the paper's requirement that every one of the `T` independent rows pass; (3) the row count `T` was computed as `ceil(ln(1/delta))`, omitting the paper's `k`-dependence entirely and using natural log instead of log base 2 (Lemma 3.3/3.4 give `T = ceil(log2(k/delta))`), and the hash family's universality constant `c` (validated at construction but otherwise unused) was never applied to scale the paper's `W >= 2k` and `W >= 2/epsilon` bounds for non-2-universal families (`W >= 2kc` and `W >= 2c/epsilon`). Reimplemented to match Figure 3 exactly.
 
 ### Hierarchical Heavy Hitters
-- **Paper**: [Finding Hierarchical Heavy Hitters in Streaming Data](https://www.vldb.org/conf/2003/papers/S14P01.pdf)
+- **Paper**: [Finding Hierarchical Heavy Hitters in Data Streams](https://www.vldb.org/conf/2003/papers/S15P01.pdf)
 - **Authors**: Graham Cormode, Flip Korn, S. Muthukrishnan, and Divesh Srivastava
-- **Year**: 2003
-- **Implementation**: `pkg/heavyhitter/hierarchical/hierarchical.go`
+- **Year**: 2003 (VLDB, pp. 464-475)
+- **Local Copy**: `papers/cormode_korn_muthukrishnan_srivastava_vldb2003.pdf`
+- **Implementation**: `pkg/heavyhitter/hierarchical/hierarchical.go`, `pkg/heavyhitter/hierarchical-constant/hierarchical_constant.go`
+- **Note**: The previous URL (`S14P01.pdf`) pointed to an unrelated paper ("Combi-Operator"); corrected to the right paper in this VLDB 2003 proceedings volume (`S15P01.pdf`). `QueryHierarchical`'s top-down oracle search (compute a node's raw weight `w`, recursively find `W` = the sum of its already-reported HHH descendants' weights, report the node and propagate `w` upward if `w-W` still clears the threshold, otherwise propagate `W`) was re-verified by hand-tracing nested and sibling HHH cases against §4.1's "Search Algorithm" (the flattened, subtract-from-every-ancestor-directly loop is mathematically equivalent to that section's single-step recursion, confirmed by induction over the subtraction identity `claimed(ancestor) = sum of each reported descendant's own already-discounted residual`). The `threshold = (phi-epsilon)*L1` convention matches §2.1's general "report items with proportion in `(phi-epsilon, phi)`" approximate-HH definition (Figure 8's literal `floor(phiN)` is written for the idealized exact-oracle model of §4.1, not the realistic approximate-sketch one). Two intentional generalizations beyond the paper: (1) any `frequency.Sketch` (Count-Sketch, Count-Min, etc.) may back each level, not just the paper's specific "Random Subset Sums" construction, which §4.1 itself presents as one oracle realization among options; (2) `delta` is explicitly split across levels via a union bound (`delta*phi/(branching*logm)`), a stricter allocation than Proposition 7's single shared `delta`, needed because the search issues many per-node sketch queries rather than the one Proposition 7 analyzes in isolation.
 
 ### Hierarchical Constant Heavy Hitters
 - **Thesis Reference**: Jonas Nicolai Hovmand & Morten Houmøller Nygaard (Aarhus University, 2016)
 - **Implementation**: `pkg/heavyhitter/hierarchical-constant/hierarchical_constant.go`
+- **Note**: Shares its `QueryHierarchical` top-down discounting search with `pkg/heavyhitter/hierarchical` above (same §4.1 "Search Algorithm" grounding and verification); the thesis contributes the constant-width-per-level sketch sizing specific to this variant.
 
 ### Sparse Recovery (IBLT)
 - **Paper**: [Invertible Bloom Lookup Tables](https://arxiv.org/abs/1101.2245)

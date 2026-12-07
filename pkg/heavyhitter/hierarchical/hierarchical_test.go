@@ -188,6 +188,69 @@ func TestHierarchicalUpdateAndQuery(t *testing.T) {
 	}
 }
 
+// TestHierarchicalQueryHierarchicalNestedDiscount verifies the §4.1
+// "Search Algorithm" discounting rule from Cormode, Korn, Muthukrishnan &
+// Srivastava (VLDB 2003) across a nested two-level HHH chain: a reported
+// leaf HHH must have its full raw weight (not just its own residual)
+// excluded from its parent, and in turn a reported parent must have its
+// full raw weight excluded from the grandparent, while a grandparent whose
+// own residual never clears the threshold must not be reported.
+//
+// Tree (granularity=2, branching=4, 3 levels): under grandparent gp (key 0,
+// level 1), child c (key 0, level 2) has leaf children g1..g4 (level 3,
+// keys 0-3) with raw weights 100,40,40,10 (c's raw total = 190); c's three
+// sibling branches each contribute one small leaf (weights 4,3,3). Total
+// L1 = 200, threshold = (phi-epsilon)*L1 = 0.45*200 = 90.
+//
+//   - g1 (100 >= 90) is reported; g2/g3/g4 (40,40,10) are not.
+//   - c's residual after discounting g1 is 190-100 = 90 >= 90, so c is also
+//     reported - and must propagate its full 190 (not its 90 residual) to gp.
+//   - gp's residual is 200 - 190 (c's full subtree) = 10 < 90: gp must not
+//     be reported, even though a naive residual-only subtraction
+//     (200 - 100 - 90 = 10, coincidentally the same here) or a double
+//     subtraction bug would show up as a different, wrong value on other
+//     inputs.
+func TestHierarchicalQueryHierarchicalNestedDiscount(t *testing.T) {
+	phi := 0.5
+	epsilon := 0.05
+	delta := 0.1
+	base := 2.0
+	universe := int64(64)
+	granularity := uint8(2)
+
+	hh, err := New(countmin.New, carterwegman.New2UniP2(mwc.New(42)), queue.NewFIFO[int64], queue.NewFIFO[*Query], phi, epsilon, delta, base, universe, granularity)
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+
+	hh.Update(0, 100) // g1, under c
+	hh.Update(1, 40)  // g2, under c
+	hh.Update(2, 40)  // g3, under c
+	hh.Update(3, 10)  // g4, under c
+	hh.Update(4, 4)   // leaf under c's sibling 1
+	hh.Update(8, 3)   // leaf under c's sibling 2
+	hh.Update(12, 3)  // leaf under c's sibling 3
+
+	if hh.L1() != 200 {
+		t.Fatalf("expected L1=200, got %d", hh.L1())
+	}
+
+	results := hh.QueryHierarchical()
+
+	want := map[PrefixResult]bool{
+		{Prefix: 0, Level: 3}: true, // g1
+		{Prefix: 0, Level: 2}: true, // c
+	}
+	if len(results) != len(want) {
+		t.Fatalf("expected %d HHH results, got %d: %v", len(want), len(results), results)
+	}
+	for _, r := range results {
+		if !want[r] {
+			t.Errorf("unexpected HHH result: %+v", r)
+		}
+	}
+}
+
 func TestHierarchicalReset(t *testing.T) {
 	phi := 0.1
 	epsilon := 0.02

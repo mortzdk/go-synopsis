@@ -11,8 +11,27 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 )
 
-// Hierarchical datastructure holds data used to facilitate the Hierarchical
-// HeavyHitter algorithm
+// Hierarchical implements the Hierarchical Heavy Hitters (HHH) search
+// algorithm over turnstile (insert/delete) streams.
+//
+// Grounded in: "Finding Hierarchical Heavy Hitters in Data Streams"
+// (Cormode, Korn, Muthukrishnan & Srivastava, VLDB 2003), Section 4.1
+// "Search Algorithm": QueryHierarchical performs the paper's top-down
+// recursive search (compute a node's raw weight w, recursively find W -
+// the sum of the weights of already-reported HHH descendants - and report
+// the node, propagating w upward, once w-W still clears the threshold;
+// otherwise propagate W unchanged) over a tree of per-level frequency
+// sketches. The shallowest levels (small enough universe) are stored
+// exactly rather than approximately, a pure space/accuracy optimization
+// the paper's oracle model is agnostic to. threshold = (phi-epsilon)*L1
+// matches Section 2.1's general approximate-HH definition (report items
+// with true proportion in (phi-epsilon, phi)), since Figure 8/Section 4.1's
+// literal floor(phi*N) assumes an idealized exact-range-sum oracle. Any
+// frequency.Sketch may back a level (Section 4.1 presents its own "Random
+// Subset Sums" construction as one such oracle realization, not a
+// requirement); delta is explicitly split across levels via a union bound,
+// a stricter allocation than Proposition 7's single shared delta, to
+// account for the many per-node sketch queries the search issues.
 type Hierarchical struct {
 	branching   uint64
 	top         []int64

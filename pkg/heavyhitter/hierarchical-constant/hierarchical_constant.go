@@ -14,6 +14,14 @@ import (
 
 // HierarchicalConstant holds the data structures used to facilitate the
 // Hierarchical Heavy Hitter algorithm with a constant-sized sketch per level.
+//
+// Grounded in: Jonas Nicolai Hovmand & Morten Houmøller Nygaard's thesis
+// (Aarhus University, 2016) for the constant-width-per-level construction
+// (see Theses section of papers/REFERENCES.md); QueryHierarchical's
+// top-down discounting search otherwise follows the same Section 4.1
+// "Search Algorithm" as `pkg/heavyhitter/hierarchical` - see that
+// package's doc comment for the full grounding and generalization notes,
+// which apply here identically.
 type HierarchicalConstant struct {
 	branching   uint64
 	top         []int64
