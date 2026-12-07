@@ -1,6 +1,6 @@
 //
 // heavyhitter.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.dk>
+// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // Distributed under terms of the MIT license.
 //

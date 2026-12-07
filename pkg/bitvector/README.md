@@ -4,7 +4,7 @@
 
 ## Interface Definition
 
-The core contract is the `Bitvector` interface, defined in [bitvector.go](file:///home/mortz/Workspace/Synopsis/pkg/bitvector/bitvector.go):
+The core contract is the `Bitvector` interface, defined in [bitvector.go](bitvector.go):
 
 ```go
 type Bitvector interface {

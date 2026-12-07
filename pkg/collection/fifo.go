@@ -1,6 +1,6 @@
 //
 // fifo.go
-// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.dk>
+// Copyright (C) 2017 Morten Houmøller Nygaard <mortzdk@gmail.com>
 //
 // An interface used to define methods FIFO queue implementation.
 //

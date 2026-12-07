@@ -4,7 +4,7 @@
 
 ## Interface Contracts
 
-All distinct count estimators implement the `Estimator` interface defined in [cardinality.go](file:///home/mortz/Workspace/Synopsis/pkg/cardinality/cardinality.go):
+All distinct count estimators implement the `Estimator` interface defined in [cardinality.go](cardinality.go):
 
 ```go
 type Estimator interface {
@@ -40,7 +40,7 @@ The package includes 7 specialized distinct count estimators:
 
 ## Performance Characteristics
 
-Based on the [cardinality_benchmark_test.go](file:///home/mortz/Workspace/Synopsis/pkg/cardinality/cardinality_benchmark_test.go) suite, the trade-offs are structured as follows:
+Based on the [cardinality_benchmark_test.go](cardinality_benchmark_test.go) suite, the trade-offs are structured as follows:
 
 * **Update Latency**: `HyperBitBit` and `LinearCounting` exhibit the fastest `Add` times due to simple register shifts and bit vector writes.
 * **Accuracy (ARE - Average Relative Error)**: `HyperLogLog` and `AdaptiveCounting` yield the lowest relative error boundaries under both uniform and skewed distributions when configured with medium-to-high precision ($p \ge 12$).
