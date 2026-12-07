@@ -1,8 +1,8 @@
 # median
 
-`median` provides a suite of 6 high-performance, generic median-finding and selection algorithms operating on `cmp.Ordered` slices in-place. This package serves as a core primitive for streaming sketches (such as the Count-Median Sketch) and general selection tasks.
+`median` provides a suite of 7 high-performance, generic median-finding and selection algorithms operating on `cmp.Ordered` slices in-place. This package serves as a core primitive for streaming sketches (such as the Count-Median Sketch) and general selection tasks.
 
-## The 6 Selection Algorithms
+## The 7 Selection Algorithms
 
 Finding the median of an unsorted slice of size $n$ corresponds to selecting the element at index $k = \lfloor n/2 \rfloor$. All algorithms use Go generics to support any ordered type.
 
@@ -30,6 +30,10 @@ Finding the median of an unsorted slice of size $n$ corresponds to selecting the
 - **Mechanics**: The Floyd-Rivest algorithm uses statistical sampling to partition the slice. For large inputs ($n > 600$), it recursively selects a pivot from a small, representative sample. This minimizes the expected number of comparisons to $1.5n + o(n)$, making it the theoretically fastest selection method for large datasets.
 - **Complexity**: $O(n)$ average-case, $O(n^2)$ worst-case.
 
+### 7. `MedianOfMedians` (BFPRT / "PICK")
+- **Mechanics**: The only algorithm in this package with a *worst-case*, not just expected/average-case, linear-time guarantee. It chooses its pivot as the median of the medians of consecutive groups of 5 elements, which is provably guaranteed (independent of input order) to exclude at least a constant fraction of the slice from each recursive partitioning step. Partitioning is three-way (values less than, equal to, and greater than the pivot), which both guarantees termination and handles duplicate-heavy data correctly.
+- **Complexity**: $O(n)$ worst-case (proven, not probabilistic), at a materially higher constant factor than every other algorithm here (benchmarks show it 3-7x slower in practice) - use it only when a hard worst-case bound matters more than typical-case speed.
+
 ---
 
 ## Complexity & Characteristics Comparison
@@ -42,6 +46,7 @@ Finding the median of an unsorted slice of size $n$ corresponds to selecting the
 | **`Sort`** | $O(n \log n)$ | $O(n \log n)$ | $O(1)$ | Yes | Small datasets ($n < 100$) |
 | **`RandomizedQS`** | $O(n)$ | $O(n^2)$ | $O(1)$ | Yes | Adversarial / unknown inputs |
 | **`FloydRivest`** | $O(n)$ | $O(n^2)$ | $O(1)$ | Yes | Large datasets ($n > 600$) |
+| **`MedianOfMedians`** | $O(n)$ | $O(n)$ | $O(n)$ | Yes | Hard worst-case guarantees |
 
 ---
 

@@ -289,6 +289,117 @@ func FloydRivest[T cmp.Ordered](values []T) T {
 	return values[k]
 }
 
+// MedianOfMedians finds the median value in a slice using the median-of-
+// medians ("PICK") selection algorithm. Unlike every other algorithm in this
+// package, it guarantees worst-case O(n) time, not just expected/average-case
+// O(n): it partitions around a pivot chosen as the median of the medians of
+// consecutive groups of 5 elements, which is provably guaranteed to discard
+// at least a constant fraction of the slice on every recursive step,
+// regardless of the input's distribution or adversarial ordering.
+//
+// Grounded in: "Time Bounds for Selection" (Blum, Floyd, Pratt, Rivest,
+// Tarjan, JCSS 7(4), pp. 448-461, 1973). The paper's general PICK algorithm
+// is parameterized by a column size c, and proves (Sec. 2) that linear-time
+// recursion requires c >= 5; this implementation fixes c = 5, the standard
+// "groups of 5" presentation of the algorithm. The paper's own column-size-5
+// specialization yields their headline worst-case bound of (at most) 5.4305n
+// comparisons.
+func MedianOfMedians[T cmp.Ordered](values []T) T {
+	length := len(values)
+	if length == 0 {
+		var zero T
+		return zero
+	}
+	k := length / 2
+	medianOfMediansSelect(values, 0, length-1, k)
+	return values[k]
+}
+
+// medianOfMediansSelect partitions values[left:right+1] in place so that
+// values[k] holds the element that would occupy index k if the range were
+// sorted, using medianOfMediansPivot's guaranteed-good pivot to bound the
+// total work across all recursive levels to O(right-left+1).
+//
+// Uses a small auxiliary slice (at most ceil(n/5) elements per level,
+// geometrically decreasing across recursion so O(n) in total) to hold each
+// level's group medians - the standard, correctness-first presentation of
+// the algorithm (as in e.g. CLRS), rather than the more intricate in-place,
+// O(1)-extra-space variants described elsewhere in the literature.
+func medianOfMediansSelect[T cmp.Ordered](values []T, left, right, k int) {
+	for {
+		if right-left < 5 {
+			insertionSort(values, left, right)
+			return
+		}
+
+		pivot := medianOfMediansPivot(values, left, right)
+
+		// Three-way (Dutch national flag) partition around the pivot's
+		// value: values[left:lt] < pivot, values[lt:gt+1] == pivot,
+		// values[gt+1:right+1] > pivot. A plain two-way Hoare partition (as
+		// used by Median/RandomizedQS above, where the pivot is always an
+		// in-range index whose uniqueness doesn't matter) can degenerate
+		// here: medianOfMediansPivot's chosen value can coincide with the
+		// current range's extreme element, and a two-way scan can then
+		// converge in a single pass with zero swaps, leaving one side of
+		// the split exactly as large as before the call - no progress, and
+		// an infinite loop with this function's iterative retry structure.
+		// Three-way partitioning sidesteps this: the pivot's own source
+		// value is always present in range, so the equal-bucket [lt, gt] is
+		// always non-empty, which guarantees lt-1 < right and gt+1 > left -
+		// real, bounded progress on every iteration, regardless of
+		// duplicates or where the pivot's value falls in the range.
+		lt, i, gt := left, left, right
+		for i <= gt {
+			switch {
+			case values[i] < pivot:
+				values[lt], values[i] = values[i], values[lt]
+				lt++
+				i++
+			case values[i] > pivot:
+				values[gt], values[i] = values[i], values[gt]
+				gt--
+			default:
+				i++
+			}
+		}
+
+		switch {
+		case k < lt:
+			right = lt - 1
+		case k > gt:
+			left = gt + 1
+		default:
+			// k falls within the equal-to-pivot range: values[k] already
+			// holds the correct value.
+			return
+		}
+	}
+}
+
+// medianOfMediansPivot returns the median of the medians of consecutive
+// groups of 5 elements in values[left:right+1] - BFPRT's pivot choice. By the
+// paper's Sec. 2 argument, at least half of the ceil(n/5) group medians are
+// <= this pivot, and (barring the last partial group and the group
+// containing the pivot itself) each contributes at least 2 more elements
+// also <= it, guaranteeing roughly 3n/10 elements on each side - which is
+// what bounds the worst-case recursion to T(n) = T(n/5) + T(7n/10) + O(n).
+func medianOfMediansPivot[T cmp.Ordered](values []T, left, right int) T {
+	n := right - left + 1
+	numGroups := (n + 4) / 5
+	medians := make([]T, numGroups)
+
+	for g := 0; g < numGroups; g++ {
+		gLeft := left + g*5
+		gRight := min(gLeft+4, right)
+		insertionSort(values, gLeft, gRight)
+		medians[g] = values[(gLeft+gRight)/2]
+	}
+
+	medianOfMediansSelect(medians, 0, numGroups-1, numGroups/2)
+	return medians[numGroups/2]
+}
+
 func floydRivestSelect[T cmp.Ordered](values []T, left, right, k int) {
 	for right > left {
 		if right-left < 12 {
