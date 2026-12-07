@@ -8,7 +8,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [An Improved Data Stream Summary: The Count-Min Sketch and its Applications](http://dimacs.rutgers.edu/~graham/pubs/papers/cm-full.pdf)
 - **Authors**: Graham Cormode and S. Muthukrishnan
 - **Year**: 2005
-- **Local Copy**: papers/count_min_sketch.pdf
+- **Local Copy**: `papers/count_min_sketch.pdf`
 - **Implementation**: `pkg/frequency/countmin/count_min_sketch.go`
 - **Note**: Verified against Theorem 1's exact `w = ceil(e/epsilon)`, `d = ceil(ln(1/delta))` sizing (for a pairwise-independent hash, base-e). `Init`'s formulas, `w = ceil(b*c/epsilon)` and `d = ceil(log_b(1/delta))`, are a sound generalization of the same Markov-inequality proof to an arbitrary log base `b` and hash universality constant `c >= 1` (recovering the paper's exact bound at `b=e, c=1`): widening `w` by a factor `b*c` instead of `e` lowers each row's failure probability to `1/b` (by the same Markov argument, since a `c`-almost-universal hash only weakens the per-row collision bound by that factor), and `d = log_b(1/delta)` independent rows then drive the combined (all-rows-fail) probability down to `delta`. `Update`/`Point` match the paper's update and min-estimator procedures (§4.1) exactly. `RangeSum` here is a self-documented naive per-element loop, not the paper's dyadic range-tree construction (Theorem 4/§4.2) - no accuracy claim is made for it beyond the sum of per-item `Point` errors.
 
@@ -247,7 +247,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [Faster 64-bit universal hashing using carry-less multiplications](https://arxiv.org/abs/1503.03465)
 - **Authors**: Daniel Lemire and Owen Kaser
 - **Year**: 2016 (Journal of Cryptographic Engineering)
-- **Local Copy**: papers/clhash.pdf
+- **Local Copy**: `papers/clhash.pdf`
 - **Implementation**: `pkg/uhash/clhash/clhash.go`
 - **Note**: Title corrected (was "Speeding up universal hashing using carry-less multiplication", which is not this paper's actual title). More importantly, a genuine code bug was found and fixed here, not just a citation issue: `Hash()` reduced the 128-bit carry-less product `x=hi:lo` down to 64 bits with a naive `hi ^ lo` XOR-fold. That fold is not a valid reduction modulo the paper's p=2^64+27 and does not achieve the claimed `Universal()=1.0` bound - brute-force verification (both a small-scale Python model and a full 64-bit Go program replicating the repo's own `clmul`) showed the adversarial pair i=0 and i=0xFFFFFFFFFFFFFFFF collides with ~50% probability for any key, instead of the expected near-`1/m` rate. Fixed by implementing the paper's actual Lemma 6 / Algorithm 4 "modulo" reduction: since p=2^64+r (r=27=x^4+x^3+x+1), 2^64 ≡ r (mod p), so z = hi (x) r (carry-less), and x mod p = (w (x) r) xor (z mod 2^64) xor (x mod 2^64), where w = z's high part (degree <= 3, so a second small carry-less multiplication by r suffices - no lookup table needed, matching the paper's own `modulo()` C intrinsics listing, whose 16-entry pshufb table was verified byte-for-byte to equal `w*r` for w=0..15). Both multiplications reuse the existing `clmul()` primitive (confirmed correct, unchanged, on both the PCLMULQDQ assembly and generic Go fallback paths) - only the combining logic in `Hash()` needed to change. Regression test: `TestCLHASHAdversarialPairNoCollisionBias` in `clhash_test.go`.
 
@@ -255,7 +255,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [A New Hashing Method With Application for Game Playing](https://minds.wisc.edu/handle/1793/57624)
 - **Authors**: Albert L. Zobrist
 - **Year**: 1970 (University of Wisconsin-Madison CS Technical Report #88; reprinted ICCA Journal 13(2), 1990)
-- **Local Copy**: papers/zobrist_1970.pdf
+- **Local Copy**: `papers/zobrist_1970.pdf`
 - **Implementation**: `pkg/uhash/zobrist/zobrist.go`
 - **Note**: Fixed both the title (was "A New Hashing Method", missing "With Application for Game Playing") and the URL (was `dl.acm.org/doi/10.1145/321592.321596`, which resolves to an unrelated 1970 paper, "Optimization of Memory Hierarchies in Multiprogrammed Systems" by Ramamoorthy & Chandy). Zobrist's 1970 report predates k-independence theory - it proposes the XOR-random-value-per-feature technique for board-game hashing on a practical basis, with no formal independence proof. The repo's construction (one random 64-bit value per bit position, XORed in when that bit of the key is set) is a linear map over GF(2); this was verified directly (not via the general tabulation-hashing literature) to be exactly pairwise/XOR-universal, justifying `Universal()=1.0`: for any x != y, h(x) xor h(y) is the XOR of >=1 independent uniform random table entries (one per differing bit), hence itself exactly uniform, giving `Pr[h(x)=h(y)]=1/2^m` exactly for power-of-two widths. The old note's claim of "3-independence" (borrowed from general simple-tabulation hashing with alphabets of size > 2, e.g. Patrascu-Thorup 2011) is false for this 2-symbol-alphabet degenerate case: a direct counterexample (x=1, y=2, z=x^y=3) shows `Hash(z) = Hash(x) ^ Hash(y)` always, by linearity, which a 3-independent family must not satisfy. Corrected to document exact 2-universality only, not 3-independence. No code change - `Universal()=1.0` was already correct.
 
@@ -263,6 +263,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [The Poly1305-AES message-authentication code](https://cr.yp.to/mac/poly1305-20050329.pdf)
 - **Authors**: Daniel J. Bernstein
 - **Year**: 2005
+- **Local Copy**: `papers/poly1305.pdf`
 - **Implementation**: `pkg/uhash/poly1305/poly1305.go`
 - **Note**: Strong universal hashing based on polynomial evaluation in a prime field. The actual `Hash`/`Sign` construction is Dietzfelbinger-style multiply-shift hashing (`h(x) = (r*x+s) mod 2^64`, reduced to `bins`), which requires its multiplier `r` to be odd for the universality guarantee to hold; `Gen()` previously generated `r` from the raw RNG output with no parity constraint, so an even `r` (confirmed reproducible) collapsed `Sign()` to a constant output for every input. Fixed by forcing `r` odd in `Gen()`. Separately found and fixed a second bug in the power-of-two-bins branch of `Hash`: it extracted the LOW `m` bits of `r*i+s` (`lo & (bins-1)`), but with an odd multiplier the low bits of a multiply-shift product are only weakly mixed - e.g. for any `i` that is a multiple of `2^62`, the low 61 bits of `r*i+s mod 2^64` equal the low 61 bits of `s` for every `r`, so `i=0` and `i=1<<62` collided with probability 1 (confirmed via the new `TestPoly1305UniversalityCollisionRate`). The correct Dietzfelbinger construction takes the TOP `m` bits instead (`lo >> (64-m)`), which is what `pkg/uhash/carterwegman`'s `cw1uni`/`cw2uni` already did correctly for their own power-of-two branch; fixed to match. The pre-existing `TestPoly1305EvenRNoSignBias` regression test used a stub RNG yielding tiny sequential values, which (after this fix) kept `r*i+s` far below the extracted top-bit range for every `i` in the test's loop regardless of parity; updated the stub to a splitmix64-style mix (still forced even) so it exercises realistic-magnitude values.
 
@@ -280,7 +281,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [Consistently faster and smaller compressed bitmaps with Roaring](https://arxiv.org/abs/1603.06549)
 - **Authors**: Daniel Lemire, Gregory Ssi-Yan-Kai, and Owen Kaser
 - **Year**: 2016 (Software: Practice and Experience, 46(11), 1547-1569)
-- **Local Copy**: papers/lemire_ssiyankai_kaser_2016_roaring.pdf
+- **Local Copy**: `papers/lemire_ssiyankai_kaser_2016_roaring.pdf`
 - **Implementation**: `pkg/bitmap/roaring/roaring.go`
 - **Note**: Fixed the arXiv ID (was `1603.06543`, which resolves to an unrelated astrophysics paper on three-body orbital motion; the correct ID is `1603.06549`, confirmed against the fetched PDF's title/author list). The implementation is a thin wrapper around the independently maintained `github.com/RoaringBitmap/roaring` library, which implements this paper's hybrid array/bitmap/run-container format directly; no paper-vs-code algorithmic verification was needed here beyond confirming the delegation.
 
@@ -288,7 +289,7 @@ This folder contains the original research papers for the algorithms implemented
 - **Paper**: [An Efficient Compression Scheme For Bitmap Indices](https://sdm.lbl.gov/~kewu/ps/LBNL-49626.pdf)
 - **Authors**: Kesheng Wu, Ekow J. Otoo, and Arie Shoshani
 - **Year**: 2004 (Lawrence Berkeley National Laboratory Technical Report LBNL-49626)
-- **Local Copy**: papers/wu_otoo_shoshani_2004_wah.pdf
+- **Local Copy**: `papers/wu_otoo_shoshani_2004_wah.pdf`
 - **Implementation**: `pkg/bitmap/wah/wah.go`
 - **Note**: Replaced the URL (the IEEE Xplore document id `1339893` could not be verified - IEEE Xplore returned an empty HTTP 202 on every fetch attempt, and no bibliographic database search surfaced a matching ICDE/IEEE record under this title) with the authors' own open-access LBNL technical report PDF, confirmed to be the same paper (title, authors, and 2004 date all match). Verified the implementation's bit layout matches the paper exactly: for a w-bit word (w=32 here), a literal word has MSB=0 and the lower w-1=31 bits hold literal bitmap bits; a fill word has MSB=1, the next bit is the fill type (0-fill/1-fill), and the remaining w-2=30 bits hold the fill length in literal-groups, matching Lemma 1's bound of a single fill word covering up to 2^(w-2)-1 = 0x3FFFFFFF literal groups (exactly the repo's fill-length cap/splitting logic in `Compress`/`Add`).
 
