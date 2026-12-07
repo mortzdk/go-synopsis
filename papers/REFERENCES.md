@@ -193,15 +193,23 @@ This folder contains the original research papers for the algorithms implemented
 - **Year**: 1980
 - **Venue**: SIAM Journal on Computing, Vol. 9, No. 1, pp. 111-113
 - **Local Copy**: `papers/wong_easton.pdf`
-- **Implementation**: likely `pkg/sampling/reservoir/exact/exact.go` and/or `pkg/sampling/reservoir/exactwalkers/exactwalkers.go` (not yet cited in-code; mapping to confirm)
+- **Implementation**: `pkg/sampling/reservoir/exact/exact.go`
+- **Note**: `exact.go`'s binary tree of weight sums, with tree-descent drawing and O(log n) ancestor-sum updates after zeroing a sampled leaf, matches this paper's $O(K \log n)$ tree-based renormalization approach.
 
-### Sequential Reservoir Sampling with a Non-Uniform Distribution
+### Random Sampling with a Reservoir
+- **Authors**: Jeffrey S. Vitter
+- **Year**: 1985
+- **Venue**: ACM Transactions on Mathematical Software, Vol. 11, No. 1, pp. 37-57
+- **Implementation**: `pkg/sampling/reservoir/vitterz/vitterz.go`
+- **Note**: No local copy held; `vitterz.go` ports Algorithm Z / Algorithm X from PostgreSQL's `src/backend/utils/misc/sampling.c`, itself based on this paper.
+
+### Background Reading (Sampling)
 - **Paper**: Sequential Reservoir Sampling with a Non-Uniform Distribution
 - **Authors**: M. Kolonko and D. Wäsch
 - **Year**: 2004
 - **Institution**: Technical University of Clausthal
 - **Local Copy**: `papers/KolonkoWaesch2004.pdf`
-- **Implementation**: likely `pkg/sampling/reservoir/varopt/varopt.go` and/or `pkg/sampling/reservoir/systematic/systematic.go` (not yet cited in-code; mapping to confirm)
+- **Note**: Kept as background reading on single-pass, unknown-population-size weighted reservoir sampling. No single implementation file in this repository maps cleanly to it; its territory overlaps with the Efraimidis-Spirakis algorithms above. Not attributed to a specific file.
 
 ## Theses
 
