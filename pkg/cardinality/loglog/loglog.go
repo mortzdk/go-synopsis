@@ -2,7 +2,7 @@
 // loglog.go
 //
 // LogLog cardinality estimator.
-// Grounded in: "LogLog: Practical Space-Efficient Estimates of Cardinality of Multisets" (Durand & Flajolet, 2003)
+// Grounded in: "Loglog Counting of Large Cardinalities" (Durand & Flajolet, ESA 2003)
 //
 // Distributed under terms of the MIT license.
 //

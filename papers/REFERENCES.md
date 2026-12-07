@@ -115,6 +115,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/cardinality/mincount/mincount.go`
 - **Note**: The source file's previous "Grounded in" comment said "multisets" where the real title says "massive data sets"; corrected. Implements the paper's "inverse family" estimator: a max-heap of the k smallest normalized hash values, with cardinality estimate `(k-1)/U_(k)` where `U_(k)` is the k-th smallest value - matches the paper's estimator exactly.
 
+### LogLog
+- **Paper**: [Loglog Counting of Large Cardinalities](http://algo.inria.fr/flajolet/Publications/DuFl03-LNCS.pdf)
+- **Authors**: Marianne Durand and Philippe Flajolet
+- **Year**: 2003
+- **Venue**: ESA 2003, LNCS 2832, pp. 605-617
+- **Local Copy**: `papers/loglog.pdf`
+- **Implementation**: `pkg/cardinality/loglog/loglog.go`
+- **Note**: The source file's previous "Grounded in" comment cited an incorrect title. Implementation matches the paper's basic LogLog algorithm exactly: registers store the max leading-zero-run+1 per bucket, and the estimate is `E = alpha_m * m * 2^avg`, with `alpha_infinity = 0.39701` (the paper's own constant, usable in place of the exact `alpha_m` "without much detectable bias").
+
 ## Universal Hashing
 
 ### Carter-Wegman (Universal Hashing)
