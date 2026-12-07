@@ -67,6 +67,52 @@ go test -bench=. -benchmem ./pkg/... > benchmarks_raw.log
 ./bin/benchviz -file benchmarks_raw.log
 ```
 
+### Run just one package, instead of the full sweep
+
+`-pkg` scopes a live run to one or more package paths (comma-separated),
+skipping the full `./pkg` discovery:
+
+```bash
+./bin/benchviz -pkg ./pkg/frequency/countmin
+# or via make:
+make bench-pkg PKG=./pkg/frequency/countmin
+```
+
+### Compare two runs (e.g. before/after a change)
+
+There is no live tracking of "before" state - you capture it yourself as a
+log file, make your change, capture "after" as a second log file, then diff
+them:
+
+```bash
+# before your change
+./bin/benchviz -pkg ./pkg/frequency/countmin -count 10 -out /dev/null
+mv benchmarks_raw.log before.log
+
+# make your change, then:
+./bin/benchviz -pkg ./pkg/frequency/countmin -count 10 -out /dev/null
+mv benchmarks_raw.log after.log
+
+./bin/benchviz -old before.log -new after.log
+# or via make:
+make bench-compare OLD=before.log NEW=after.log
+```
+
+`-count` (passed through to `go test -count`) repeats each benchmark that
+many times; use at least 5 if you want the comparison's significance check to
+mean anything - with `-count=1` (the default) there is no variance to compare
+against, and every row is reported as "single sample, no significance check"
+rather than a false claim of confidence.
+
+The comparison is a simple z-score-style check (the gap between the two
+means against their combined standard error, flagged significant at `|z| >=
+2`, roughly a 95% two-sided threshold under a normal approximation) - it is
+deliberately dependency-free rather than a full Mann-Whitney/t-test like
+`golang.org/x/perf/benchstat` uses, but is enough to separate real
+regressions from machine noise when run with a reasonable `-count`.
+`-threshold` (default 5.0) sets the minimum `|%% change|` before a row counts
+towards the "N exceed threshold" summary line.
+
 ## Supported Benchmark Prefixes
 
 | Prefix | View |

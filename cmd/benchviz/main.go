@@ -55,7 +55,24 @@ type BenchmarkSuite struct {
 func main() {
 	filePath := flag.String("file", "", "Path to a file containing pre-saved go test -bench output (optional, runs live if empty)")
 	outPath := flag.String("out", "benchmark_report.html", "Path to output the generated HTML report")
+	pkgFlag := flag.String("pkg", "", "Comma-separated package path(s) to benchmark live, e.g. ./pkg/frequency/countmin/... (default: auto-discover and run every package under ./pkg)")
+	oldPath := flag.String("old", "", "Path to a baseline go test -bench log, for -compare mode")
+	newPath := flag.String("new", "", "Path to a candidate go test -bench log, for -compare mode")
+	threshold := flag.Float64("threshold", 5.0, "Minimum |%% change| in ns/op for -compare mode to flag a benchmark as changed, before the significance check")
+	count := flag.Int("count", 1, "Repeat each benchmark this many times (passed through to go test -count); use >=5 to get a meaningful significance check out of a later -compare run")
 	flag.Parse()
+
+	if *oldPath != "" || *newPath != "" {
+		if *oldPath == "" || *newPath == "" {
+			fmt.Println("Error: -compare mode requires both -old and -new")
+			os.Exit(1)
+		}
+		if err := runCompare(*oldPath, *newPath, *threshold); err != nil {
+			fmt.Printf("Error comparing benchmark logs: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	var suite BenchmarkSuite
 	suite.Date = time.Now().Format("2006-01-02 15:04:05")
@@ -71,13 +88,23 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
-		fmt.Println("Running benchmark suite live...")
-		rawLines, err = runLiveBenchmarks()
+		var pkgs []string
+		if *pkgFlag != "" {
+			for _, p := range strings.Split(*pkgFlag, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					pkgs = append(pkgs, p)
+				}
+			}
+			fmt.Printf("Running benchmark suite live, scoped to: %s...\n", strings.Join(pkgs, ", "))
+		} else {
+			fmt.Println("Running benchmark suite live...")
+		}
+		rawLines, err = runLiveBenchmarks(pkgs, *count)
 		if err != nil {
 			fmt.Printf("Error running benchmarks: %v\n", err)
 			fmt.Println("Attempting to continue parsing what was collected...")
 		}
-		
+
 		logPath := "benchmarks_raw.log"
 		fmt.Printf("Saving raw benchmark output to: %s...\n", logPath)
 		writeErr := os.WriteFile(logPath, []byte(strings.Join(rawLines, "\n")), 0644)
@@ -154,16 +181,26 @@ func findBenchmarkPackages(root string) ([]string, error) {
 	return pkgs, nil
 }
 
-func runLiveBenchmarks() ([]string, error) {
-	pkgs, err := findBenchmarkPackages("./pkg")
-	if err != nil || len(pkgs) == 0 {
-		fmt.Printf("Dynamic package discovery failed or found no benchmarks (%v). Falling back to global sweep...\n", err)
-		pkgs = []string{"./pkg/..."}
-	} else {
-		fmt.Printf("Dynamically discovered %d packages containing benchmarks: %s\n", len(pkgs), strings.Join(pkgs, ", "))
+// runLiveBenchmarks runs `go test -bench` live. If pkgs is non-empty, it is
+// used as-is (scoping the run to exactly those package paths); otherwise
+// every package under ./pkg containing a Benchmark function is discovered
+// and run.
+func runLiveBenchmarks(pkgs []string, count int) ([]string, error) {
+	var err error
+	if len(pkgs) == 0 {
+		pkgs, err = findBenchmarkPackages("./pkg")
+		if err != nil || len(pkgs) == 0 {
+			fmt.Printf("Dynamic package discovery failed or found no benchmarks (%v). Falling back to global sweep...\n", err)
+			pkgs = []string{"./pkg/..."}
+		} else {
+			fmt.Printf("Dynamically discovered %d packages containing benchmarks: %s\n", len(pkgs), strings.Join(pkgs, ", "))
+		}
+	}
+	if count < 1 {
+		count = 1
 	}
 
-	args := append([]string{"test", "-benchmem", "-run=^$", "-bench=."}, pkgs...)
+	args := append([]string{"test", "-benchmem", "-run=^$", "-bench=.", fmt.Sprintf("-count=%d", count)}, pkgs...)
 	cmd := exec.Command("go", args...)
 
 	// Create pipes to capture both stdout and stderr in real-time
@@ -299,7 +336,8 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 
 			// Parse metadata from benchmark name
 			parseBenchmarkMetadata(&res)
-			results = append(results, res)		}
+			results = append(results, res)
+		}
 	}
 
 	return results
@@ -314,11 +352,11 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 		strings.HasPrefix(res.Name, "BenchmarkIntersection/") ||
 		strings.HasPrefix(res.Name, "BenchmarkRank/") ||
 		strings.HasPrefix(res.Name, "BenchmarkSelect/") {
-		
+
 		res.Category = "Bitmap"
 		res.Mode = "Standard"
 		slashParts := strings.Split(res.Name, "/")
-		
+
 		if strings.HasPrefix(res.Name, "BenchmarkAdd/") {
 			if len(slashParts) >= 3 {
 				alg := slashParts[1]
@@ -636,7 +674,7 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 					res.Algorithm = parts[2]
 				}
 			}
-			
+
 			startIndex := 2
 			if firstPart == "TurnstileHH" {
 				hasSketch := false
@@ -653,7 +691,7 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 					startIndex = 3
 				}
 			}
-			
+
 			for i := startIndex; i < len(parts)-1; i += 2 {
 				key := parts[i]
 				if key == "del" {
@@ -732,7 +770,7 @@ func parseBenchmarkMetadata(res *BenchmarkResult) {
 				res.Type = parts[2+offset]
 				res.Algorithm = parts[2+offset]
 			}
-			for i := 3+offset; i < len(parts)-1; i += 2 {
+			for i := 3 + offset; i < len(parts)-1; i += 2 {
 				res.Params[parts[i]] = cleanParamVal(parts[i+1])
 			}
 		} else if firstPart == "Generators" {

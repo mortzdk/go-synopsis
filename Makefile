@@ -1,4 +1,4 @@
-.PHONY: version name package all dist clean cover vet fmt test report report-clean
+.PHONY: version name package all dist clean cover vet fmt test report report-live report-clean bench bench-pkg bench-compare
 
 # Functions
 not-containing = $(foreach v,$(2),$(if $(findstring $(1),$(v)),,$(v)))
@@ -92,6 +92,28 @@ report:
 report-live:
 	@echo "Forcing a live benchmark suite run..."
 	go run cmd/benchviz/main.go
+
+# Run the benchmarks of one package only, instead of the full ./pkg sweep.
+# Usage: make bench-pkg PKG=./pkg/frequency/countmin COUNT=5
+# COUNT (default 1) is passed through to `go test -count`; use >=5 if you
+# intend to feed the resulting log into `make bench-compare` below, since a
+# single sample (COUNT=1) can't support the significance check.
+PKG   ?= ./pkg/...
+COUNT ?= 1
+bench-pkg:
+	@echo "Running benchmarks for $(PKG) (count=$(COUNT))..."
+	go run cmd/benchviz/main.go -pkg "$(PKG)" -count $(COUNT)
+
+# Compare two previously-saved benchmark logs (e.g. one from before a change,
+# one from after) and report the %% change per benchmark, flagging whether
+# each change looks significant relative to its own run-to-run noise.
+# Usage: make bench-compare OLD=before.log NEW=after.log
+bench-compare:
+	@if [ -z "$(OLD)" ] || [ -z "$(NEW)" ]; then \
+		echo "Usage: make bench-compare OLD=<path> NEW=<path>"; \
+		exit 1; \
+	fi
+	go run cmd/benchviz/main.go -old "$(OLD)" -new "$(NEW)"
 
 report-clean:
 	@echo "Cleaning up generated reports and raw benchmark logs..."
