@@ -8,6 +8,7 @@
 package heavyhitter_test
 
 import (
+	"net"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
@@ -188,5 +189,52 @@ func TestHierarchicalIntegerNative(t *testing.T) {
 func TestDeterministicIntegerNilSafety(t *testing.T) {
 	if adapter := heavyhitter.NewDeterministicInteger(nil); adapter != nil {
 		t.Error("Expected NewDeterministicInteger(nil) to return nil")
+	}
+}
+
+func TestIPv4ToIntRoundTrip(t *testing.T) {
+	cases := []struct {
+		ip   string
+		want int64
+	}{
+		{"0.0.0.0", 0},
+		{"255.255.255.255", 0xFFFFFFFF},
+		{"192.168.1.1", 0xC0A80101},
+		{"10.0.0.1", 0x0A000001},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.ip, func(t *testing.T) {
+			got, err := heavyhitter.IPv4ToInt(net.ParseIP(tc.ip))
+			if err != nil {
+				t.Fatalf("IPv4ToInt(%s) returned unexpected error: %v", tc.ip, err)
+			}
+			if got != tc.want {
+				t.Errorf("IPv4ToInt(%s) = %#x, want %#x", tc.ip, got, tc.want)
+			}
+
+			back, err := heavyhitter.IntToIPv4(got)
+			if err != nil {
+				t.Fatalf("IntToIPv4(%#x) returned unexpected error: %v", got, err)
+			}
+			if !back.Equal(net.ParseIP(tc.ip)) {
+				t.Errorf("IntToIPv4(%#x) = %s, want %s", got, back, tc.ip)
+			}
+		})
+	}
+}
+
+func TestIPv4ToIntRejectsIPv6(t *testing.T) {
+	if _, err := heavyhitter.IPv4ToInt(net.ParseIP("::1")); err == nil {
+		t.Error("expected IPv4ToInt to reject an IPv6 address")
+	}
+}
+
+func TestIntToIPv4RejectsOutOfRange(t *testing.T) {
+	if _, err := heavyhitter.IntToIPv4(-1); err == nil {
+		t.Error("expected IntToIPv4 to reject a negative item")
+	}
+	if _, err := heavyhitter.IntToIPv4(int64(1) << 32); err == nil {
+		t.Error("expected IntToIPv4 to reject an item beyond the IPv4 range")
 	}
 }

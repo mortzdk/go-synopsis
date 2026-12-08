@@ -462,3 +462,45 @@ func (h *Hierarchical) BranchingFactor() uint64 {
 func (h *Hierarchical) Base() float64 {
 	return h.base
 }
+
+// Logm returns the tree height: the number of levels below the root. Level 0
+// is the root itself (the whole universe); level Logm() is the leaf level
+// (a fully-specified item, e.g. a single IP address at full width).
+func (h *Hierarchical) Logm() uint8 {
+	return h.logm
+}
+
+// PointQuery returns the estimated frequency for a specific hierarchical key
+// at the given level (e.g. a specific subnet prefix), without requiring it
+// to first be auto-discovered by Query or QueryHierarchical. Use
+// heavyhitter.PrefixKey to derive key from a raw item and a desired prefix
+// length.
+//
+// level must be in [0, Logm()]; key must be in [0, BranchingFactor()^level).
+// level 0 (key must be 0) returns the total stream count (L1()). Levels
+// below the exact/approximate crossover are read from the exact top array
+// and carry no estimation error at all; levels at or past the crossover are
+// read from this structure's per-level frequency.Sketch, inheriting that
+// sketch's own proven error bound - the same bound QueryHierarchical's
+// auto-discovery relies on for every level uniformly, since Standard HHH
+// scales every level's sketch to the same union-bound delta (unlike
+// Constant-Space HHH, whose internal levels use a looser constant delta -
+// see that package's own PointQuery doc for the difference).
+func (h *Hierarchical) PointQuery(key int64, level uint8) (int64, error) {
+	if level > h.logm {
+		return 0, errors.New("level out of range")
+	}
+	if level == 0 {
+		if key != 0 {
+			return 0, errors.New("key out of range")
+		}
+		return int64(h.l1), nil
+	}
+	if maxKey := int64(1) << (uint64(level) * uint64(h.granularity)); key < 0 || key >= maxKey {
+		return 0, errors.New("key out of range")
+	}
+	if level < h.levels {
+		return h.top[key+h.offsets[level]], nil
+	}
+	return h.tree[level-h.levels].Point(key), nil
+}

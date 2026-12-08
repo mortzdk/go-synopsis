@@ -478,3 +478,54 @@ func (h *HierarchicalConstant) BranchingFactor() uint64 {
 func (h *HierarchicalConstant) Base() float64 {
 	return h.base
 }
+
+// Logm returns the tree height: the number of levels below the root. Level 0
+// is the root itself (the whole universe); level Logm() is the leaf level
+// (a fully-specified item, e.g. a single IP address at full width).
+func (h *HierarchicalConstant) Logm() uint8 {
+	return h.logm
+}
+
+// PointQuery returns the estimated frequency for a specific hierarchical key
+// at the given level (e.g. a specific subnet prefix), without requiring it
+// to first be auto-discovered by Query or QueryHierarchical. Use
+// heavyhitter.PrefixKey to derive key from a raw item and a desired prefix
+// length.
+//
+// level must be in [0, Logm()]; key must be in [0, BranchingFactor()^level).
+// level 0 (key must be 0) returns the total stream count (L1()).
+//
+// Unlike Standard HHH, where every approximate level shares the same tight
+// union-bound delta, this structure's error bound is NOT uniform across
+// levels: exact levels (below the exact/approximate crossover) carry no
+// error at all, the final leaf level (Logm()) is backed by a separately,
+// tightly-sized verification sketch (deltaVerification, see this package's
+// README), but every INTERNAL approximate level in between is backed by a
+// sketch sized with the much looser, constant per-level delta = 0.5/k. That
+// looser delta is sufficient for QueryHierarchical's own bottom-up
+// discounting search (which only needs internal levels as a coarse
+// candidate pre-filter, verified again at the leaf), but a PointQuery
+// against an internal, non-leaf, non-exact level in isolation carries that
+// same looser guarantee, not the tight one - treat an internal-level result
+// as a rougher estimate than a leaf-level or exact-level one.
+func (h *HierarchicalConstant) PointQuery(key int64, level uint8) (int64, error) {
+	if level > h.logm {
+		return 0, errors.New("level out of range")
+	}
+	if level == 0 {
+		if key != 0 {
+			return 0, errors.New("key out of range")
+		}
+		return int64(h.l1), nil
+	}
+	if maxKey := int64(1) << (uint64(level) * uint64(h.granularity)); key < 0 || key >= maxKey {
+		return 0, errors.New("key out of range")
+	}
+	if level < h.levels {
+		return h.top[key+h.offsets[level]], nil
+	}
+	if level < h.logm {
+		return h.tree[level-h.levels].Point(key), nil
+	}
+	return h.sketch.Point(key), nil
+}

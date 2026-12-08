@@ -178,3 +178,99 @@ func TestHierarchicalConstantPrefixes(t *testing.T) {
 		runHHHScenario(t, h, scenario)
 	}
 }
+
+// runPointQueryScenario mirrors Scenario 2's "distributed heavy subnet"
+// setup from runHHHScenario above: universe 256 (8 bits), granularity 2
+// (branching k=4), so Logm()==4 and each level is a 2-bit prefix.
+//   - Level 1: 2-bit prefix (shift right by 6)
+//   - Level 2: 4-bit prefix (shift right by 4)
+//   - Level 3: 6-bit prefix (shift right by 2) - the exact/approximate
+//     crossover for these parameters falls here or below, exercised alongside
+//     the exact root/level-0 case and the leaf (level 4) case.
+func runPointQueryScenario(t *testing.T, tracker heavyhitter.HierarchicalInteger) {
+	t.Helper()
+
+	if got := tracker.Logm(); got != 4 {
+		t.Fatalf("expected Logm()==4 for universe 256/granularity 2, got %d", got)
+	}
+	if got := tracker.Granularity(); got != 2 {
+		t.Fatalf("expected Granularity()==2, got %d", got)
+	}
+
+	for host := int64(0xFC); host <= 0xFF; host++ {
+		tracker.Update(host, 100)
+	}
+	tracker.Update(int64(0x01), 1600)
+
+	// level 0 (root) must always return the total L1 count, regardless of key.
+	total, err := tracker.PointQuery(0, 0)
+	if err != nil {
+		t.Fatalf("PointQuery(0, 0) returned error: %v", err)
+	}
+	if total != 2000 {
+		t.Errorf("PointQuery(0, 0) = %d, want 2000 (total L1)", total)
+	}
+
+	// level 3 prefix 0x3F (0xFC>>2 .. 0xFF>>2) should report the full 400
+	// from the 4 hosts in that subnet - derived via PrefixKey from a raw
+	// member IP, not hardcoded, to exercise the conversion helper itself.
+	key := heavyhitter.PrefixKey(int64(0xFC), 3, tracker.Logm(), tracker.Granularity())
+	if key != 0x3F {
+		t.Fatalf("PrefixKey(0xFC, level 3, logm 4, granularity 2) = %#x, want 0x3F", key)
+	}
+	subnetCount, err := tracker.PointQuery(key, 3)
+	if err != nil {
+		t.Fatalf("PointQuery(0x3F, 3) returned error: %v", err)
+	}
+	if subnetCount != 400 {
+		t.Errorf("PointQuery(0x3F, 3) = %d, want 400", subnetCount)
+	}
+
+	// leaf level (4): a specific host's exact update count.
+	leafKey := heavyhitter.PrefixKey(int64(0xFD), 4, tracker.Logm(), tracker.Granularity())
+	if leafKey != 0xFD {
+		t.Fatalf("PrefixKey at the leaf level should be the identity, got %#x", leafKey)
+	}
+	hostCount, err := tracker.PointQuery(leafKey, 4)
+	if err != nil {
+		t.Fatalf("PointQuery(0xFD, 4) returned error: %v", err)
+	}
+	if hostCount != 100 {
+		t.Errorf("PointQuery(0xFD, 4) = %d, want 100", hostCount)
+	}
+
+	// Out-of-range level and key must error, not panic or silently clamp.
+	if _, err := tracker.PointQuery(0, tracker.Logm()+1); err == nil {
+		t.Error("PointQuery with level beyond Logm() should return an error")
+	}
+	if _, err := tracker.PointQuery(1<<16, 2); err == nil {
+		t.Error("PointQuery with a key out of range for its level should return an error")
+	}
+	if _, err := tracker.PointQuery(1, 0); err == nil {
+		t.Error("PointQuery(nonzero key, level 0) should return an error")
+	}
+}
+
+func TestHierarchicalPointQuery(t *testing.T) {
+	hash := carterwegman.New2UniP2(xorshift.New(42))
+	h, err := hierarchical.New(
+		countmin.New, hash, queue.NewFIFO[int64], queue.NewFIFO[*hierarchical.Query],
+		0.1, 0.02, 0.05, 2.0, 256, 2,
+	)
+	if err != nil {
+		t.Fatalf("Failed to initialize standard HHH: %v", err)
+	}
+	runPointQueryScenario(t, h)
+}
+
+func TestHierarchicalConstantPointQuery(t *testing.T) {
+	hash := carterwegman.New2UniP2(xorshift.New(42))
+	h, err := constant.New(
+		countmin.New, hash, queue.NewFIFO[int64], queue.NewFIFO[*constant.Query],
+		0.1, 0.02, 0.05, 2.0, 256, 2,
+	)
+	if err != nil {
+		t.Fatalf("Failed to initialize constant HHH: %v", err)
+	}
+	runPointQueryScenario(t, h)
+}
