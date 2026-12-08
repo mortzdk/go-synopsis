@@ -13,20 +13,21 @@
 package rank9
 
 import (
-	"encoding/binary"
 	"math/bits"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
-	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 )
 
 // Rank9 is a space-efficient data structure for answering rank queries.
 // It uses interleaved superblocks and blocks to achieve O(1) query time.
+//
+// Like every other rank structure in this package family, Rank9 queries its
+// backing bitvector through the bitvector.Bitvector interface rather than
+// caching a raw word array, so every implementation is compared on the same
+// basis.
 type Rank9 struct {
 	bv    bitvector.Bitvector
-	data  []uint64
-	isBE  bool
 	count []uint64
 }
 
@@ -60,17 +61,8 @@ func New(bv bitvector.Bitvector) *Rank9 {
 	}
 	count[numCount] = c
 
-	var data []uint64
-	if wv, ok := bv.(*wordvector.Wordvector); ok {
-		data = wv.Data()
-	} else if sv, ok := bv.(*wordvector.Simdvector); ok {
-		data = sv.Data()
-	}
-
 	return &Rank9{
 		bv:    bv,
-		data:  data,
-		isBE:  bitvector.NativeEndian == binary.BigEndian,
 		count: count,
 	}
 }
@@ -100,19 +92,9 @@ func (r *Rank9) Rank(i uint64) uint64 {
 		bitsInWord = 64
 	}
 
-	var remainder uint64
-	if r.data != nil {
-		val := r.data[wordIdx]
-		if r.isBE {
-			val >>= (64 - bitsInWord)
-		} else {
-			val &= (uint64(1) << bitsInWord) - 1
-		}
-		remainder = uint64(bits.OnesCount64(val))
-	} else {
-		// Calculate the population count of the word up to bit i-1.
-		remainder, _ = r.bv.OnesInRange(wordIdx*64, bitsInWord)
-	}
+	// Population count of the word up to bit i-1, via the shared bitvector
+	// interface (same access path every other rank structure uses).
+	remainder, _ := r.bv.OnesInRange(wordIdx*64, bitsInWord)
 
 	relativeCount := (r.count[block+1] >> (63 - 9*offset)) & 0x1FF
 
