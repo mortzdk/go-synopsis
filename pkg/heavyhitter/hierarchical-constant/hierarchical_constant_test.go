@@ -100,13 +100,54 @@ func TestHierarchicalConstantExtraCoverage(t *testing.T) {
 		t.Error("Expected Space to return non-zero footprint")
 	}
 
-	// 9. Reset loops cover
-	hhApprox.result.PushBack(int64(42))
-	hhApprox.queue.PushBack(&Query{key: 1, level: 0})
+	// 9. Reset clears tracked state. queue/result are now pooled,
+	// call-scoped scratch state (sync.Pool), never held as persistent
+	// fields between calls - see TestHierarchicalConstantConcurrentQuerySafe.
+	hhApprox.Update(5, 10)
 	hhApprox.Reset()
+	if hhApprox.L1() != 0 {
+		t.Error("Expected L1 to be 0 after Reset")
+	}
+}
 
-	if hhApprox.result.Len() != 0 || hhApprox.queue.Len() != 0 {
-		t.Error("Expected queues to be empty after Reset")
+// TestHierarchicalConstantConcurrentQuerySafe is a regression test: Query
+// and QueryHierarchical used to share unsynchronized scratch state (a
+// queue, a result FIFO, and a *Query recycling pool) directly as struct
+// fields, so even concurrent *read-only* calls (no concurrent Update at
+// all) raced and could corrupt each other's traversal. Fixed by pooling
+// that scratch state via sync.Pool, which is itself safe for concurrent
+// Get/Put. Run with -race to catch a regression.
+func TestHierarchicalConstantConcurrentQuerySafe(t *testing.T) {
+	fifoFactInt := queue.NewFIFO[int64]
+	fifoFactQuery := queue.NewFIFO[*Query]
+	hash := carterwegman.New2UniP2(mwc.New(42))
+
+	hh, err := New(countmin.New, hash, fifoFactInt, fifoFactQuery, 0.05, 0.01, 0.2, 4.0, 1<<16, 2)
+	if err != nil {
+		t.Fatalf("Failed to create hierarchical constant tracker: %v", err)
+	}
+
+	for i := int64(0); i < 1000; i++ {
+		hh.Update(i%100, 1)
+	}
+
+	const goroutines = 8
+	done := make(chan struct{}, goroutines)
+	for g := 0; g < goroutines; g++ {
+		go func(id int) {
+			defer func() { done <- struct{}{} }()
+			for i := 0; i < 50; i++ {
+				if id%2 == 0 {
+					_ = hh.Query()
+				} else {
+					_ = hh.QueryHierarchical()
+				}
+			}
+		}(g)
+	}
+
+	for g := 0; g < goroutines; g++ {
+		<-done
 	}
 }
 

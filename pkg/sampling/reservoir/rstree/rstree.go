@@ -56,6 +56,20 @@ func (p *pathTracker) track(n *node) {
 }
 
 // RSTree implements the RS-Tree offline weighted reservoir sampling algorithm.
+//
+// RSTree is NOT safe for concurrent Draw calls on one instance, and this is
+// deferred future work rather than fixed in this release (see
+// tasks/lessons.md and pkg/sampling/reservoir/exact's identical caveat,
+// whose undo-log pattern this package's path/tree fields mirror). tree is
+// the sampler's actual working state, destructively mutated and undone
+// in-place within a single Draw call via path (tracking exactly which nodes
+// were touched, so only those are restored); concurrent Draws racing on
+// that mutate-then-undo sequence can leave tree permanently diverged from
+// its invariants, not merely return a wrong sample. Pooling path/tree
+// per-call would defeat this structure's whole point (an in-place destructive
+// draw with undo instead of a full copy every call); a real fix needs either
+// a per-instance mutex (cost on every Draw) or a redesign of the
+// destructive-draw-then-undo strategy.
 type RSTree struct {
 	k          int
 	n          int

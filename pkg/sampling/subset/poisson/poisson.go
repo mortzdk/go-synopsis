@@ -9,6 +9,7 @@ package poisson
 
 import (
 	"math"
+	"sync"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/walkers"
@@ -34,6 +35,15 @@ const certaintyThreshold = 1.0 - 1e-9
 // proportional to each item's odds w_i/(1-w_i), not to its raw weight w_i.
 // Items with w_i == 1 are certainties (odds diverge) and are always
 // included rather than drawn.
+// Concurrency: Draw may now be called concurrently with itself on one
+// instance as far as this structure's own state is concerned - it no longer
+// reuses an unsynchronized scratch field (see bvPool below). That alone does
+// not make concurrent Draw calls safe overall, though: Draw also calls
+// p.w.Draw() and p.rng, and rng is the urand.Source supplied to New, which
+// is itself not safe for concurrent use (see pkg/urand.Source's doc
+// comment). Give each goroutine its own Poisson (constructed with its own
+// urand.Source) rather than share one instance across goroutines, unless the
+// Source passed to New is externally synchronized.
 type Poisson struct {
 	n            int
 	weights      []float64
@@ -47,7 +57,7 @@ type Poisson struct {
 	smallLambda  bool     // randLambda < 30.0, decided once at construction
 	w            *walkers.Walkers
 	rng          urand.Source
-	bv           []uint64 // Reusable bitvector scratchpad
+	bvPool       sync.Pool // Pools []uint64 uniqueness-bitvector scratch for Draw(), cleared on every use, so no drain-to-empty invariant is needed
 }
 
 // New creates a new Poisson skipping sampler.
@@ -88,7 +98,7 @@ func New(weights []float64, rng urand.Source) *Poisson {
 	}
 	sqrtLambda := math.Sqrt(randLambda)
 
-	return &Poisson{
+	p := &Poisson{
 		n:            n,
 		weights:      weights,
 		weightsU:     weightsU,
@@ -102,6 +112,14 @@ func New(weights []float64, rng urand.Source) *Poisson {
 		w:            w,
 		rng:          rng,
 	}
+
+	words := (n + 63) / 64
+	p.bvPool.New = func() any {
+		bv := make([]uint64, words)
+		return &bv
+	}
+
+	return p
 }
 
 // Draw returns a sample of indices from the distribution.
@@ -137,13 +155,10 @@ func (p *Poisson) Draw() []uint64 {
 
 	// Sample exactly sVal unique non-certain elements without replacement
 	sampled := make([]uint64, 0, sVal+len(p.certain))
-	words := (p.n + 63) / 64
-	if len(p.bv) < words {
-		p.bv = make([]uint64, words)
-	} else {
-		clear(p.bv)
-	}
-	bv := p.bv
+	bvPtr := p.bvPool.Get().(*[]uint64)
+	defer p.bvPool.Put(bvPtr)
+	bv := *bvPtr
+	clear(bv)
 
 	q := 0
 	// To prevent infinite loops in degenerate distributions, add a safeguard
@@ -198,8 +213,12 @@ func (p *Poisson) drawPoisson(lambda float64) int {
 }
 
 // Space returns the memory usage in bytes of the data structure.
+//
+// bvPool holds pooled, GC-reclaimable scratch state shared across concurrent
+// Draw() calls via sync.Pool rather than a field with a fixed, always-resident
+// size, so there is nothing deterministic to add here for it.
 func (p *Poisson) Space() uint64 {
-	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8 + uint64(cap(p.certain))*8 + uint64(cap(p.bv))*8
+	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8 + uint64(cap(p.certain))*8
 	if p.w != nil {
 		total += p.w.Space()
 	}

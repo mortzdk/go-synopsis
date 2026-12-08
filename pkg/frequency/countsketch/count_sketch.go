@@ -10,6 +10,7 @@ package countsketch
 import (
 	"errors"
 	"math"
+	"sync"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/frequency"
@@ -19,11 +20,18 @@ import (
 
 // Sketch datastructure holds data used to facilitate the CountSketch
 // algorithm
+//
+// Concurrency: Point may now be called concurrently with itself on one
+// instance - it no longer reuses an unsynchronized scratch field (see
+// medianPool below). Update is NOT safe for concurrent calls, with itself or
+// with a concurrent Point: it writes directly into matrix with no
+// synchronization. Making Update itself concurrency-safe is deferred future
+// work (see tasks/lessons.md), not done in this release.
 type Sketch struct {
 	width      int64              // The width of the sketch
 	depth      int64              // The depth of the sketch
 	matrix     []int64            // The matrix defined by the width and depth
-	median     []int64            // Holds the values for which the median should be found
+	medianPool sync.Pool          // Pools []int64 scratch buffers for Point(), fully overwritten on every use, so no drain-to-empty invariant is needed
 	epsilon    float64            // The approximation value
 	delta      float64            // The accepted error rate
 	hash       uhash.Uhash        // The hash function
@@ -120,7 +128,10 @@ func (cms *Sketch) Init(h uhash.Uhash, k float64, epsilon float64, delta float64
 	cms.epsilon = epsilon
 	cms.delta = delta
 	cms.matrix = make([]int64, d*w)
-	cms.median = make([]int64, d)
+	cms.medianPool.New = func() any {
+		m := make([]int64, d)
+		return &m
+	}
 	cms.hash = h
 	cms.m = m
 	cms.hSize = int(o * 2)
@@ -223,7 +234,9 @@ func (cms *Sketch) Point(i int64) int64 {
 	)
 
 	matrix := cms.matrix
-	medianVals := cms.median
+	medianValsPtr := cms.medianPool.Get().(*[]int64)
+	defer cms.medianPool.Put(medianValsPtr)
+	medianVals := *medianValsPtr
 	width := cms.width
 	hash := cms.hash
 	depth := cms.depth
@@ -306,8 +319,9 @@ func (cms *Sketch) Space() uint64 {
 	// Size of matrix
 	space += uint64(cap(cms.matrix)) * 8
 
-	// Size of median
-	space += uint64(cap(cms.median)) * 8
+	// medianPool holds pooled, GC-reclaimable scratch state shared across
+	// concurrent Point() calls via sync.Pool rather than a field with a fixed,
+	// always-resident size, so there is nothing deterministic to add here for it.
 
 	// Size of hash data
 	space += uint64(cap(cms.hashData))

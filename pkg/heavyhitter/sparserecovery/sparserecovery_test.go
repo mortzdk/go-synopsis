@@ -140,3 +140,38 @@ func TestSparseRecoveryDirty(t *testing.T) {
 	candidates := sr.Query()
 	t.Logf("Over-capacity returned candidates: %v", candidates)
 }
+
+// TestSparseRecoveryConcurrentQuerySafe is a regression test: Query() used to
+// reuse an unsynchronized scratch field (tablesCopy) directly as peeling
+// state, so even concurrent *read-only* calls (no concurrent Update at all)
+// raced and could corrupt each other's peeling. Fixed by pooling that scratch
+// state via sync.Pool, which is itself safe for concurrent Get/Put. Run with
+// -race to catch a regression.
+func TestSparseRecoveryConcurrentQuerySafe(t *testing.T) {
+	hMap := carterwegman.New2UniP2(mwc.New(42))
+	hFinger := carterwegman.New2UniP2(mwc.New(1337))
+
+	sr, err := sparserecovery.New(hMap, hFinger, 10)
+	if err != nil {
+		t.Fatalf("failed to initialize: %v", err)
+	}
+
+	for i := int64(0); i < 8; i++ {
+		sr.Update(i, 10+i)
+	}
+
+	const goroutines = 8
+	done := make(chan struct{}, goroutines)
+	for g := 0; g < goroutines; g++ {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			for i := 0; i < 50; i++ {
+				_ = sr.Query()
+			}
+		}()
+	}
+
+	for g := 0; g < goroutines; g++ {
+		<-done
+	}
+}

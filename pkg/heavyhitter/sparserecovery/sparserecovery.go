@@ -15,6 +15,7 @@ package sparserecovery
 
 import (
 	"errors"
+	"sync"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/heavyhitter"
@@ -30,19 +31,26 @@ type Bucket struct {
 
 // SparseRecovery tracks heavy hitters using a k-sparse recovery sketch (IBLT) with peeling.
 // It implements the heavyhitter.Integer interface.
+//
+// Concurrency: Query may now be called concurrently with itself on one
+// instance - it no longer reuses an unsynchronized scratch field (see
+// tablesCopyPool below). Update is NOT safe for concurrent calls, with
+// itself or with a concurrent Query: it writes directly into tables with no
+// synchronization. Making Update itself concurrency-safe is deferred future
+// work (see tasks/lessons.md), not done in this release.
 type SparseRecovery struct {
-	k          int         // Target sparsity capacity
-	d          int         // Number of tables (d = 3)
-	b          int         // Buckets per table (b = 2 * k)
-	tables     [][]Bucket  // Table matrix [d][b]
-	tablesCopy [][]Bucket  // Pre-allocated copy of tables for peeling in Query()
-	hash       uhash.Uhash // Bucket mapping hash function
-	hSize      int         // Mapping hash seed data size
-	hashData   []byte      // Pre-generated mapping seeds for the d tables
-	finger     uhash.Uhash // Fingerprint hash function
-	fSize      int         // Fingerprint seed size
-	fData      []byte      // Pre-generated fingerprint seed
-	n          int64       // Sum of all stream update counts (L1 stream weight)
+	k              int         // Target sparsity capacity
+	d              int         // Number of tables (d = 3)
+	b              int         // Buckets per table (b = 2 * k)
+	tables         [][]Bucket  // Table matrix [d][b]
+	tablesCopyPool sync.Pool   // Pools [d][b] scratchpads for peeling in Query(), overwritten by copy() on every Get, so no drain-to-empty invariant is needed
+	hash           uhash.Uhash // Bucket mapping hash function
+	hSize          int         // Mapping hash seed data size
+	hashData       []byte      // Pre-generated mapping seeds for the d tables
+	finger         uhash.Uhash // Fingerprint hash function
+	fSize          int         // Fingerprint seed size
+	fData          []byte      // Pre-generated fingerprint seed
+	n              int64       // Sum of all stream update counts (L1 stream weight)
 }
 
 // New creates a new k-Sparse Recovery turn-stile heavy hitter tracker.
@@ -86,25 +94,31 @@ func New(h uhash.Uhash, finger uhash.Uhash, k int) (*SparseRecovery, error) {
 	copy(fData, finger.Gen())
 
 	tables := make([][]Bucket, d)
-	tablesCopy := make([][]Bucket, d)
 	for i := 0; i < d; i++ {
 		tables[i] = make([]Bucket, b)
-		tablesCopy[i] = make([]Bucket, b)
 	}
 
-	return &SparseRecovery{
-		k:          k,
-		d:          d,
-		b:          b,
-		tables:     tables,
-		tablesCopy: tablesCopy,
-		hash:       h,
-		hSize:      oMap,
-		hashData:   hashData,
-		finger:     finger,
-		fSize:      oFinger,
-		fData:      fData,
-	}, nil
+	sr := &SparseRecovery{
+		k:        k,
+		d:        d,
+		b:        b,
+		tables:   tables,
+		hash:     h,
+		hSize:    oMap,
+		hashData: hashData,
+		finger:   finger,
+		fSize:    oFinger,
+		fData:    fData,
+	}
+	sr.tablesCopyPool.New = func() any {
+		tc := make([][]Bucket, d)
+		for i := 0; i < d; i++ {
+			tc[i] = make([]Bucket, b)
+		}
+		return &tc
+	}
+
+	return sr, nil
 }
 
 // Update registers the arrival of an item with a given frequency count.
@@ -142,7 +156,9 @@ func (sr *SparseRecovery) Update(item int64, count int64) {
 // the candidate list of recovered non-zero items.
 func (sr *SparseRecovery) Query() []int64 {
 	// 1. Copy tables to scratchpad to perform peeling
-	tablesCopy := sr.tablesCopy
+	tablesCopyPtr := sr.tablesCopyPool.Get().(*[][]Bucket)
+	defer sr.tablesCopyPool.Put(tablesCopyPtr)
+	tablesCopy := *tablesCopyPtr
 	for r := 0; r < sr.d; r++ {
 		copy(tablesCopy[r], sr.tables[r])
 	}
@@ -287,11 +303,9 @@ func (sr *SparseRecovery) Space() uint64 {
 		space += uint64(cap(sr.tables[r])) * uint64(unsafe.Sizeof(Bucket{}))
 	}
 
-	// TablesCopy matrix overhead
-	space += uint64(cap(sr.tablesCopy)) * 24
-	for r := 0; r < sr.d; r++ {
-		space += uint64(cap(sr.tablesCopy[r])) * uint64(unsafe.Sizeof(Bucket{}))
-	}
+	// tablesCopyPool holds pooled, GC-reclaimable scratch state shared across
+	// concurrent Query() calls via sync.Pool rather than a field with a fixed,
+	// always-resident size, so there is nothing deterministic to add here for it.
 
 	// Mapping hash data overhead
 	space += uint64(cap(sr.hashData))

@@ -276,6 +276,21 @@ func estimateBias(rawEstimate float64, p uint8) float64 {
 }
 
 // Estimate returns the estimated cardinality of unique elements.
+//
+// KNOWN LIMITATION, not fixed here (deferred, see tasks/lessons.md): while
+// isSparse, Estimate calls flushSparse, which merges sparseTemp into
+// sparseList in place - a mutation of shared state from a method that looks
+// read-only. Concurrent Estimate calls, or an Estimate concurrent with Add,
+// race on sparseList/sparseTemp exactly like the scratch-state bugs fixed
+// elsewhere in this release (see pkg/heavyhitter/hierarchical and siblings),
+// but unlike those, flushSparse's mutation is not incidental, call-scoped
+// scratch - it is the sketch's actual, persistent sparse-representation
+// cache, so pooling it per-call (this release's fix pattern) does not apply;
+// a correct fix needs either a mutex (cost on every Add while sparse, this
+// structure's hot path) or a redesign of the sparse/dense transition to not
+// require a side-effecting read. Treat concurrent use of one Sketch,
+// including Estimate alone from multiple goroutines, as unsafe until that
+// design work happens.
 func (s *Sketch) Estimate() uint64 {
 	if s.isSparse {
 		s.flushSparse()

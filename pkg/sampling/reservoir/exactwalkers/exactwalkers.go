@@ -8,13 +8,25 @@
 package exactwalkers
 
 import (
+	"sync"
+	"unsafe"
+
 	"github.com/mortzdk/go-synopsis/pkg/sampling/solitaire/walkers"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
-	"unsafe"
 )
 
 // ExactWalkers implementation for sampling exactly k items without replacement
 // using Walker's Alias method and rejection sampling.
+//
+// Concurrency: Draw may now be called concurrently with itself on one
+// instance as far as this structure's own state is concerned - it no longer
+// reuses an unsynchronized scratch field (see bvPool below). That alone does
+// not make concurrent Draw calls safe overall, though: Draw also calls
+// w.Draw() and e.rng, and rng is the urand.Source supplied to New, which is
+// itself not safe for concurrent use (see pkg/urand.Source's doc comment).
+// Give each goroutine its own ExactWalkers (constructed with its own
+// urand.Source) rather than share one instance across goroutines, unless the
+// Source passed to New is externally synchronized.
 type ExactWalkers struct {
 	k                  int
 	n                  int
@@ -22,7 +34,7 @@ type ExactWalkers struct {
 	initialTotalWeight uint64
 	w                  *walkers.Walkers
 	rng                urand.Source
-	bv                 []uint64
+	bvPool             sync.Pool // Pools []uint64 uniqueness-bitvector scratch for Draw(), cleared on every use, so no drain-to-empty invariant is needed
 }
 
 // New creates a new ExactWalkers sampler.
@@ -45,22 +57,29 @@ func New(k int, weights []uint64, rng urand.Source) *ExactWalkers {
 
 	words := (len(weights) + 63) / 64
 
-	return &ExactWalkers{
+	e := &ExactWalkers{
 		k:                  k,
 		n:                  len(weights),
 		weights:            wCopy,
 		initialTotalWeight: initialTotalWeight,
 		w:                  w,
 		rng:                rng,
-		bv:                 make([]uint64, words),
 	}
+	e.bvPool.New = func() any {
+		bv := make([]uint64, words)
+		return &bv
+	}
+
+	return e
 }
 
 // Draw returns a sample of exactly k unique indices.
 func (e *ExactWalkers) Draw() []uint64 {
 	sampled := make([]uint64, 0, e.k)
-	clear(e.bv)
-	bv := e.bv
+	bvPtr := e.bvPool.Get().(*[]uint64)
+	defer e.bvPool.Put(bvPtr)
+	bv := *bvPtr
+	clear(bv)
 
 	totalWeight := e.initialTotalWeight
 
@@ -150,6 +169,10 @@ func (e *ExactWalkers) Draw() []uint64 {
 }
 
 // Space returns the memory usage in bytes of the data structure.
+//
+// bvPool holds pooled, GC-reclaimable scratch state shared across concurrent
+// Draw() calls via sync.Pool rather than a field with a fixed, always-resident
+// size, so there is nothing deterministic to add here for it.
 func (e *ExactWalkers) Space() uint64 {
-	return uint64(unsafe.Sizeof(*e)) + uint64(len(e.weights))*8 + uint64(len(e.bv))*8 + e.w.Space()
+	return uint64(unsafe.Sizeof(*e)) + uint64(len(e.weights))*8 + e.w.Space()
 }

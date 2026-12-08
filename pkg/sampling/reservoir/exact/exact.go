@@ -17,6 +17,26 @@ import (
 
 // Exact implementation for sampling exactly k items without replacement
 // using a binary tree of sums.
+// Exact is NOT safe for concurrent Draw calls on one instance, and this is
+// deferred future work rather than fixed in this release (see
+// tasks/lessons.md). Unlike the incidental, purely call-scoped scratch
+// fields fixed elsewhere this release (pooled via sync.Pool - see
+// pkg/heavyhitter/hierarchical and siblings), scratch/touchedLeaves/
+// touchedAncestors here are not incidental: scratch IS the sampler's working
+// tree, destructively mutated and then undone in place within a single
+// Draw() call (see Draw's doc comment), so two concurrent Draw calls racing
+// on scratch mid-mutation can do worse than return a wrong sample - they can
+// leave scratch permanently diverged from tree (a corrupted running-sum
+// invariant every future Draw call on this instance silently relies on),
+// since the undo logic assumes it alone touched exactly the nodes it
+// recorded. Pooling scratch per-call (this release's fix pattern) would
+// defeat the whole point of this structure (an O(k log n) in-place
+// destructive draw with undo, instead of an O(n) copy every call - see
+// Draw's doc comment); a real fix needs either a per-instance mutex (cost on
+// every Draw, this structure's only operation) or a redesign of the
+// destructive-draw-then-undo strategy itself. The same pattern, and the same
+// caveat, applies to RSTree (pkg/sampling/reservoir/rstree), which this
+// package's undo-log mirrors.
 type Exact struct {
 	k       int
 	n       int

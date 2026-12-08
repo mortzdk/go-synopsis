@@ -11,6 +11,21 @@ package urand
 import "math/bits"
 
 // Source is the interface that all random number generators in this package must implement.
+//
+// No implementation in this package (mwc, xorshift, gorand, rdrand) is safe
+// for concurrent use: Uint64/Float64 advance mutable internal state (e.g. an
+// xorshift/multiply-with-carry register) with plain, unsynchronized reads
+// and writes, and Seed reinitializes that same state. Calling any of these
+// concurrently from multiple goroutines on one Source - directly, or
+// indirectly through a sampler/sketch that holds one and is itself called
+// concurrently - is a data race. This is a deliberate scope boundary rather
+// than an oversight: synchronizing a Source internally (a mutex, or
+// CAS-based atomics on its state words) would add cost to the single
+// highest-frequency call in the whole library, paid by every caller
+// including the overwhelming majority that only ever use a Source from one
+// goroutine. Callers that do need concurrent draws should give each
+// goroutine its own Source (sharing only read-only state such as
+// precomputed tables, if any), rather than share one.
 type Source interface {
 	// Uint64 returns a random 64-bit unsigned integer.
 	Uint64() uint64

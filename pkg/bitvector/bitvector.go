@@ -89,6 +89,25 @@ type Bitvector interface {
 }
 
 // Rank defines a data structure that answers rank queries on a bitvector.
+//
+// Every implementation in pkg/bitvector/rank is built once, at construction
+// time, from a backing Bitvector: some (e.g. rank9) precompute auxiliary
+// block/superblock counts from the bitvector's bits at that moment and
+// combine them with live reads from the same bitvector on each Rank() call;
+// others snapshot it more fully. In both cases the backing bitvector must
+// not be mutated after the Rank index is built over it. A later write
+// leaves any precomputed counts stale relative to the new bits, silently
+// producing wrong Rank() results rather than an error - there is no
+// detection mechanism, since the index holds no version/generation counter
+// on the bitvector to check against. This is sharper than it sounds: several
+// Bitvector methods (SetRange, SetUint8/16/32/64) return a Bitvector because
+// a growable implementation may need to reallocate and hand back a new
+// value; if the caller reassigns that return value to its own variable
+// instead of mutating in place, the Rank index's captured reference is left
+// querying the old, now permanently detached instance, not merely stale
+// data. Build the Rank index only after the bitvector reaches its final
+// content, and never hand the same backing bitvector to a Rank index and
+// then go on mutating it through another reference.
 type Rank interface {
 	// Rank returns the number of 1s in the bitvector up to (but not including) index i.
 	Rank(i uint64) uint64
@@ -98,6 +117,12 @@ type Rank interface {
 
 // Select defines an interface for data structures that support efficient
 // selection of the i-th set bit in a bitvector.
+//
+// The same backing-bitvector caveat documented on Rank applies here: build a
+// Select index only once its backing Bitvector has reached its final
+// content, and never mutate that bitvector (directly, or through a
+// SetRange/SetUint* call whose returned, possibly-reallocated Bitvector is
+// assigned elsewhere) afterward.
 type Select interface {
 	// Select returns the position of the i-th set bit (1-based index).
 	// Returns 0 if the i-th bit does not exist.

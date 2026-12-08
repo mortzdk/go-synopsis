@@ -737,6 +737,40 @@ func TestCountSketchInitErrorsAdditional(t *testing.T) {
 	}
 }
 
+// TestCountSketchConcurrentPointSafe is a regression test: Point() used to
+// reuse an unsynchronized scratch field (median) directly to stage each row's
+// signed value before taking the median, so even concurrent *read-only*
+// calls (no concurrent Update at all) raced and could corrupt each other's
+// median computation. Fixed by pooling that scratch state via sync.Pool,
+// which is itself safe for concurrent Get/Put. Run with -race to catch a
+// regression.
+func TestCountSketchConcurrentPointSafe(t *testing.T) {
+	cms := New()
+	err := cms.Init(carterwegman.New2UniP2(xorshift.New(42)), 4, 0.1, 0.1)
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+
+	for i := int64(0); i < 200; i++ {
+		cms.Update(i, i+1)
+	}
+
+	const goroutines = 8
+	done := make(chan struct{}, goroutines)
+	for g := 0; g < goroutines; g++ {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			for i := int64(0); i < 200; i++ {
+				_ = cms.Point(i)
+			}
+		}()
+	}
+
+	for g := 0; g < goroutines; g++ {
+		<-done
+	}
+}
+
 type MockUhash struct {
 	U float64
 }

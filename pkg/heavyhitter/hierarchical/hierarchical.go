@@ -3,6 +3,7 @@ package hierarchical
 import (
 	"errors"
 	"math"
+	"sync"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection"
@@ -32,12 +33,23 @@ import (
 // requirement); delta is explicitly split across levels via a union bound,
 // a stricter allocation than Proposition 7's single shared delta, to
 // account for the many per-node sketch queries the search issues.
+//
+// Concurrency: Query and QueryHierarchical may now be called concurrently
+// with each other and with themselves on one instance - they no longer share
+// unsynchronized scratch state (see resultPool/queuePool/arenaPool below).
+// Update is NOT safe for concurrent calls, with itself or with a concurrent
+// Query/QueryHierarchical: it writes directly into top and the tree
+// sketches with no synchronization, and nothing here detects or prevents
+// that. Making Update itself concurrency-safe is deferred future work (see
+// tasks/lessons.md), not done in this release, since a lock around it would
+// cost every single stream update - this structure's hot path - not just the
+// comparatively rare Query call.
 type Hierarchical struct {
 	branching   uint64
 	top         []int64
 	tree        []frequency.Sketch
-	result      collection.FIFO[int64]
-	queue       collection.FIFO[*Query]
+	resultPool  sync.Pool // pools collection.FIFO[int64] scratch queues, used only by Query
+	queuePool   sync.Pool // pools collection.FIFO[*Query] scratch queues, used by Query and QueryHierarchical
 	levels      uint8
 	granularity uint8
 	l1          uint64
@@ -48,9 +60,37 @@ type Hierarchical struct {
 	m           int64
 	logm        uint8
 	threshold   float64
-	QueryPool   []*Query
+	arenaPool   sync.Pool // pools *queryArena: one Get/Put per Query()/QueryHierarchical() call (not per BFS node - that scaled sync.Pool traffic with traversal size and measurably regressed Query() latency; see tasks/lessons.md)
 	offsets     []int64
 	cutoffs     []uint8
+}
+
+// queryArena is a per-call bump allocator for *Query nodes. A single arena is
+// pooled per Query()/QueryHierarchical() call (via arenaPool), and get hands
+// out *Query values from its backing slice by index instead of each BFS node
+// individually round-tripping through sync.Pool - the backing slice grows at
+// most a handful of times across a sampler's lifetime before its capacity
+// settles at the traversal's steady-state node count, since reset() (called
+// once per call, right after Get) only rewinds the index and never shrinks
+// the slice.
+type queryArena struct {
+	buf []Query
+	n   int
+}
+
+func (a *queryArena) get(key int64, level uint8) *Query {
+	if a.n == len(a.buf) {
+		a.buf = append(a.buf, Query{})
+	}
+	q := &a.buf[a.n]
+	q.key = key
+	q.level = level
+	a.n++
+	return q
+}
+
+func (a *queryArena) reset() {
+	a.n = 0
 }
 
 // New creates a new Hierarchical instance according to error guaranteeing parameters.
@@ -151,9 +191,9 @@ func New(
 	queries := uint64(math.Ceil(float64(branching) / phi))
 
 	h.top = make([]int64, size)
-	h.result = fifoFactoryInt64(res)
-	h.queue = fifoFactoryQuery(queries)
-	h.QueryPool = make([]*Query, 0)
+	h.resultPool.New = func() any { return fifoFactoryInt64(res) }
+	h.queuePool.New = func() any { return fifoFactoryQuery(queries) }
+	h.arenaPool.New = func() any { return new(queryArena) }
 
 	offsets := make([]int64, levels)
 	for i := uint8(0); i < levels; i++ {
@@ -203,10 +243,20 @@ func (h *Hierarchical) Query() []int64 {
 		threshold float64 = h.threshold * float64(h.l1)
 	)
 
-	h.queue.PushBack(h.getQuery(0, 0))
+	queue := h.queuePool.Get().(collection.FIFO[*Query])
+	defer h.queuePool.Put(queue)
 
-	for h.queue.Len() > 0 {
-		q = h.queue.Pop()
+	result := h.resultPool.Get().(collection.FIFO[int64])
+	defer h.resultPool.Put(result)
+
+	arena := h.arenaPool.Get().(*queryArena)
+	arena.reset()
+	defer h.arenaPool.Put(arena)
+
+	queue.PushBack(arena.get(0, 0))
+
+	for queue.Len() > 0 {
+		q = queue.Pop()
 
 		childLevel := q.level + 1
 
@@ -216,28 +266,26 @@ func (h *Hierarchical) Query() []int64 {
 			if childLevel < h.levels {
 				if h.top[x+h.offsets[childLevel]] >= int64(threshold) {
 					if childLevel == h.logm {
-						h.result.PushBack(x)
+						result.PushBack(x)
 					} else {
-						h.queue.PushBack(h.getQuery(x, childLevel))
+						queue.PushBack(arena.get(x, childLevel))
 					}
 				}
 			} else {
 				if h.tree[childLevel-h.levels].Point(x) >= int64(threshold) {
 					if childLevel == h.logm {
-						h.result.PushBack(x)
+						result.PushBack(x)
 					} else {
-						h.queue.PushBack(h.getQuery(x, childLevel))
+						queue.PushBack(arena.get(x, childLevel))
 					}
 				}
 			}
 		}
-
-		h.putQuery(q)
 	}
 
-	res := make([]int64, h.result.Len())
-	for i := 0; h.result.Len() > 0; i++ {
-		res[i] = h.result.Pop()
+	res := make([]int64, result.Len())
+	for i := 0; result.Len() > 0; i++ {
+		res[i] = result.Pop()
 	}
 
 	return res
@@ -275,10 +323,17 @@ func (h *Hierarchical) QueryHierarchical() []PrefixResult {
 
 	candidates := make(map[nodeKey]*candNode)
 
-	h.queue.PushBack(h.getQuery(0, 0))
+	queue := h.queuePool.Get().(collection.FIFO[*Query])
+	defer h.queuePool.Put(queue)
 
-	for h.queue.Len() > 0 {
-		q = h.queue.Pop()
+	arena := h.arenaPool.Get().(*queryArena)
+	arena.reset()
+	defer h.arenaPool.Put(arena)
+
+	queue.PushBack(arena.get(0, 0))
+
+	for queue.Len() > 0 {
+		q = queue.Pop()
 		childLevel := q.level + 1
 
 		for i := uint64(0); i < h.branching; i++ {
@@ -299,11 +354,10 @@ func (h *Hierarchical) QueryHierarchical() []PrefixResult {
 					conditioned: estimate,
 				}
 				if childLevel < h.logm {
-					h.queue.PushBack(h.getQuery(x, childLevel))
+					queue.PushBack(arena.get(x, childLevel))
 				}
 			}
 		}
-		h.putQuery(q)
 	}
 
 	// Bottom-up sweep to compute conditioned frequencies
@@ -341,14 +395,9 @@ func (h *Hierarchical) Reset() {
 		s.Reset()
 	}
 
-	for h.result.Len() > 0 {
-		h.result.Pop()
-	}
-
-	for h.queue.Len() > 0 {
-		h.putQuery(h.queue.Pop())
-	}
-
+	// queue/result are now pooled, call-scoped scratch state (never held
+	// as persistent fields between calls) rather than persistent fields,
+	// so there is nothing left in them for Reset to drain.
 	h.l1 = 0
 }
 
@@ -387,15 +436,10 @@ func (h *Hierarchical) Space() uint64 {
 		space += s.Space()
 	}
 
-	// Size of result queue
-	space += h.result.Space()
-
-	// Size of Query queue
-	space += h.queue.Space()
-
-	// Size of Query pool
-	space += uint64(cap(h.QueryPool) * 8)
-	space += uint64(len(h.QueryPool)) * uint64(unsafe.Sizeof(Query{}))
+	// resultPool/queuePool/arenaPool hold pooled, GC-reclaimable scratch
+	// state shared across calls (and, now, safe for concurrent calls) via
+	// sync.Pool rather than fields with a fixed, always-resident size, so
+	// there is nothing deterministic to add here for them.
 
 	// Size of offsets slice
 	space += uint64(cap(h.offsets)) * 8
@@ -416,20 +460,4 @@ func (h *Hierarchical) BranchingFactor() uint64 {
 // Base returns the base of the logarithm in use
 func (h *Hierarchical) Base() float64 {
 	return h.base
-}
-
-func (h *Hierarchical) getQuery(key int64, level uint8) *Query {
-	if len(h.QueryPool) > 0 {
-		idx := len(h.QueryPool) - 1
-		q := h.QueryPool[idx]
-		h.QueryPool = h.QueryPool[:idx]
-		q.key = key
-		q.level = level
-		return q
-	}
-	return &Query{key: key, level: level}
-}
-
-func (h *Hierarchical) putQuery(q *Query) {
-	h.QueryPool = append(h.QueryPool, q)
 }

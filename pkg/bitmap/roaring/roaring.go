@@ -19,6 +19,24 @@ import (
 // faster and smaller compressed bitmaps with Roaring" by Daniel Lemire,
 // Gregory Ssi-Yan-Kai, and Owen Kaser (arXiv:1603.06549, Software: Practice
 // and Experience 46(11), 2016).
+//
+// Union/Intersection fall back to the underlying library's Clone() when the
+// other operand is not itself a *RoaringBitmap (see Union/Intersection
+// below). This wrapper never calls the underlying library's
+// SetCopyOnWrite(true), so that Clone() - per the library's own
+// roaringArray.clone() - always performs a full, independent per-container
+// copy rather than its optional copy-on-write mode (which would instead
+// share containers lazily between the original and the clone, each marked
+// to be copied on its *next* write; safe for sequential use but not for
+// concurrent writers on both sides of the clone, since the
+// check-then-copy-then-clear-flag sequence a write performs is not atomic).
+// Because of that, a RoaringBitmap returned by Union/Intersection today is
+// always fully independent of its source and safe to mutate concurrently
+// with it. This is a property of this wrapper's own usage, not of the
+// underlying library in general: if a future change here ever exposes or
+// enables the library's copy-on-write mode directly, that guarantee no
+// longer holds and callers sharing containers across goroutines would need
+// their own synchronization.
 type RoaringBitmap struct {
 	rb *roaring.Bitmap
 }
