@@ -36,10 +36,24 @@ func New[T any](k int, rng urand.Source) *AlgorithmL[T] {
 	}
 }
 
+// initW draws the initial W once the reservoir has been filled, per Li
+// (1994): W = exp(log(U) / k).
 func (r *AlgorithmL[T]) initW() {
-	// W = exp(log(U) / k)
 	r.w = math.Exp(math.Log(r.rng.Float64()) / float64(r.k))
-	// next = floor(log(U) / log(1-W))
+	r.computeNext()
+}
+
+// updateW advances W multiplicatively after each replacement, per Li
+// (1994): W := W * exp(log(U) / k). W must never be redrawn from scratch
+// after the initial fill, since the algorithm's O(k(1 + log(n/k))) expected
+// cost relies on W shrinking monotonically over the stream.
+func (r *AlgorithmL[T]) updateW() {
+	r.w *= math.Exp(math.Log(r.rng.Float64()) / float64(r.k))
+	r.computeNext()
+}
+
+// computeNext draws the index of the next replacement: next = n + floor(log(U) / log(1-W)) + 1.
+func (r *AlgorithmL[T]) computeNext() {
 	r.next = r.n + uint64(math.Log(r.rng.Float64())/math.Log(1.0-r.w)) + 1
 }
 
@@ -56,8 +70,8 @@ func (r *AlgorithmL[T]) Update(item T) {
 		// Replace a random element
 		j := urand.Intn(r.rng, r.k)
 		r.reservoir[j] = item
-		// Update W and next
-		r.initW()
+		// Advance W multiplicatively and draw the next jump
+		r.updateW()
 	}
 }
 

@@ -511,6 +511,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/sampling/reservoir/vitterz/vitterz.go`
 - **Note**: `vitterz.go` ports Algorithm Z / Algorithm X from PostgreSQL's `src/backend/utils/misc/sampling.c`, itself based on this paper. Re-verified directly against the paper's own optimized Pascal-like pseudocode (Section 8), not just against the Postgres port: the Algorithm X skip-count recurrence (`quot *= (t-k)/t` after each `t++`, derived from the `num = t-n` invariant), the threshold switch at `t <= T*k` (paper recommends `T` in 10-40, `T=22` used in their own measurements - a performance choice, not a correctness constraint), and every formula in Algorithm Z's rejection loop (`X = t*(W-1)`, the `h(S)/cg(X)` squeeze test's `lhs`/`rhs`, the `f(S)/cg(X)` fallback test's `y` and its `denom`/`numerLim` product loop, and the `W` regeneration) all match the paper's pseudocode term-for-term. The one difference - `term := t-k+1` is recomputed fresh each call here instead of maintained incrementally via `term := term+S+1` - is an algebraically equivalent reformulation (given the `term = t-n+1` invariant, `t_new - n + 1 = term_old + S + 1`), not a bug. No discrepancies found.
 
+### Reservoir-Sampling Algorithms of Time Complexity O(n(1+log(N/n)))
+- **Paper**: [Reservoir-sampling algorithms of time complexity O(n(1+log(N/n)))](https://dl.acm.org/doi/10.1145/198429.198435)
+- **Authors**: Kim-Hung Li
+- **Year**: 1994
+- **Venue**: ACM Transactions on Mathematical Software, Vol. 20, No. 4, pp. 481-493
+- **Local Copy**: None - paywalled on the ACM Digital Library; no freely-hosted author copy found.
+- **Implementation**: `pkg/sampling/reservoir/algl/algl.go`
+- **Note**: Implements the paper's Algorithm L. **Found and fixed a correctness bug**: `W` (the paper's running skip-distance parameter) was being redrawn from scratch, `W = exp(log(U)/k)`, on every reservoir replacement, instead of updated multiplicatively as the paper specifies, `W := W * exp(log(U)/k)`. Since `W` must shrink monotonically across the stream for the algorithm's skip distances to grow with `n` (the entire mechanism by which Algorithm L beats Algorithm R's per-item cost), resetting it biased which stream positions were considered for replacement. Fixed by splitting `initW()` (first draw, after the reservoir fills) from a new `updateW()` (multiplicative update, called only on replacement); both call a shared `computeNext()` to draw the next skip distance from the current `W`. Verified via `TestWNeverResets` (white-box: `W` strictly decreases on every replacement) and `TestAlgorithmLInclusionProbability` (black-box: 40,000-trial Monte-Carlo check that every stream position has marginal inclusion probability `k/n`, uniformly across the whole stream, not just early positions).
+
 ### Background Reading (Sampling)
 - **Paper**: Sequential Reservoir Sampling with a Non-Uniform Distribution
 - **Authors**: M. Kolonko and D. Wäsch
