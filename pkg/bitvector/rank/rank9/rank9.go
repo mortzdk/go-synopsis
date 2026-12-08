@@ -28,6 +28,7 @@ import (
 // basis.
 type Rank9 struct {
 	bv    bitvector.Bitvector
+	n     uint64 // Bit length of bv, cached since it is fixed for the structure's lifetime
 	count []uint64
 }
 
@@ -35,7 +36,7 @@ type Rank9 struct {
 func New(bv bitvector.Bitvector) *Rank9 {
 	N := bv.Bits()
 	if N == 0 {
-		return &Rank9{bv: bv}
+		return &Rank9{bv: bv, n: N}
 	}
 
 	numWords := (N + 63) / 64
@@ -63,6 +64,7 @@ func New(bv bitvector.Bitvector) *Rank9 {
 
 	return &Rank9{
 		bv:    bv,
+		n:     N,
 		count: count,
 	}
 }
@@ -73,7 +75,7 @@ func (r *Rank9) Rank(i uint64) uint64 {
 		return 0
 	}
 
-	b := r.bv.Bits()
+	b := r.n
 	if i > b {
 		i = b
 	}

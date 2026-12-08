@@ -36,6 +36,7 @@ const (
 // (itself from Vigna), which this paper explicitly credits and reuses.
 type Poppy struct {
 	bv   bitvector.Bitvector
+	n    uint64 // Bit length of bv, cached since it is fixed for the structure's lifetime
 	l0   []uint64
 	l1l2 []uint64
 }
@@ -91,6 +92,7 @@ func New(bv bitvector.Bitvector) *Poppy {
 
 	return &Poppy{
 		bv:   bv,
+		n:    n,
 		l0:   l0,
 		l1l2: l1l2,
 	}
@@ -101,7 +103,7 @@ func (p *Poppy) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	n := p.bv.Bits()
+	n := p.n
 	if n == 0 {
 		return 0
 	}

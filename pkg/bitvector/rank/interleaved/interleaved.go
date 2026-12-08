@@ -31,6 +31,7 @@ const (
 // recommendation, applied at a four-block granularity rather than per block.
 type Interleaved struct {
 	bv   bitvector.Bitvector
+	n    uint64   // Bit length of bv, cached since it is fixed for the structure's lifetime
 	data []uint64 // Interleaved Rs (absolute) and 4xRb (relative)
 }
 
@@ -73,6 +74,7 @@ func New(bv bitvector.Bitvector) *Interleaved {
 
 	return &Interleaved{
 		bv:   bv,
+		n:    N,
 		data: data,
 	}
 }
@@ -82,7 +84,7 @@ func (il *Interleaved) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	N := il.bv.Bits()
+	N := il.n
 	if i > N {
 		i = N
 	}

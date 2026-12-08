@@ -23,6 +23,7 @@ import (
 // b = log(N)/2, s = b*log(N) two-level directory sizing matches the thesis's construction.
 type Classic struct {
 	bv bitvector.Bitvector
+	n  uint64   // Bit length of bv, cached since it is fixed for the structure's lifetime
 	rs []uint64 // Superblock directory
 	rb []uint16 // Block directory (relative to superblock)
 	rp []uint8  // Lookup table for permutations [bitstring][position]
@@ -104,6 +105,7 @@ func New(bv bitvector.Bitvector) *Classic {
 
 	return &Classic{
 		bv: bv,
+		n:  N,
 		rs: rs,
 		rb: rb,
 		rp: rp,
@@ -117,7 +119,7 @@ func (c *Classic) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	N := c.bv.Bits()
+	N := c.n
 	if i > N {
 		i = N
 	}

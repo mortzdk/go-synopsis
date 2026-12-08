@@ -19,6 +19,7 @@ import (
 // It uses a two-level directory structure as described by Gonzalez et al. (2005).
 type Popcount struct {
 	bv bitvector.Bitvector
+	n  uint64   // Bit length of bv, cached since it is fixed for the structure's lifetime
 	rs []uint64 // Superblock directory
 	rb []uint16 // Block directory (relative to superblock)
 	s  uint64   // Superblock size in bits
@@ -71,6 +72,7 @@ func New(bv bitvector.Bitvector) *Popcount {
 
 	return &Popcount{
 		bv: bv,
+		n:  N,
 		rs: rs,
 		rb: rb,
 		s:  s,
@@ -83,7 +85,7 @@ func (p *Popcount) Rank(i uint64) uint64 {
 	if i == 0 {
 		return 0
 	}
-	N := p.bv.Bits()
+	N := p.n
 	if N == 0 {
 		return 0
 	}
