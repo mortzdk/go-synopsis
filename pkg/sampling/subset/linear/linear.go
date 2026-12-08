@@ -53,10 +53,18 @@ func New(weights []float64, rng urand.Source) *Linear {
 
 // Draw returns a sample from the distribution.
 func (l *Linear) Draw() []uint64 {
-	expectedSize := int(l.sum + 0.5)
-	sampled := make([]uint64, 0, expectedSize)
-	for i := 0; i < l.n; i++ {
-		wUint := l.weightsUint[i]
+	// The realized output size is a Poisson-binomial random variable centered
+	// on the mean (sum), so pre-allocating only the rounded mean causes a
+	// hidden second heap allocation (growslice) on roughly half of all calls.
+	// Add a statistical safety margin of k standard deviations (variance of a
+	// Bernoulli sum is <= mean, so sqrt(mean) upper-bounds the true stddev)
+	// plus a small constant, capped at n, to make overflow astronomically rare.
+	bufCap := int(l.sum + 6*math.Sqrt(l.sum) + 8)
+	if bufCap > l.n {
+		bufCap = l.n
+	}
+	sampled := make([]uint64, 0, bufCap)
+	for i, wUint := range l.weightsUint {
 		if wUint > 0 && l.rng.Uint64() <= wUint {
 			sampled = append(sampled, uint64(i))
 		}

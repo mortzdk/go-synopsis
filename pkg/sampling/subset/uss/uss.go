@@ -62,6 +62,7 @@ var powLookup = []float64{
 type USS struct {
 	n          int
 	ratios     []float64
+	ratiosU    []uint64 // Fixed-point (scaled by 2^64) encoding of ratios for Uint64-based thinning
 	rng        urand.Source
 	index      []int
 	sssSampler *sss.SSS
@@ -133,11 +134,29 @@ func New(weights []float64, rng urand.Source) *USS {
 		}
 	}
 
+	// Precompute the acceptance-ratio thinning test as a fixed-point uint64
+	// comparison (scaled by 2^64), mirroring the established pattern in
+	// linear.weightsUint and walkers.cutoff, to avoid a Float64 comparison
+	// on this hot path.
+	ratiosU := make([]uint64, n)
+	for i, r := range ratios {
+		if r >= 1.0 {
+			// Clamp explicitly: a naive cast of a ratio that rounds to exactly
+			// 1.0 can produce the wrong boundary value.
+			ratiosU[i] = math.MaxUint64
+		} else if r <= 0.0 {
+			ratiosU[i] = 0
+		} else {
+			ratiosU[i] = uint64(r * 18446744073709551615.0)
+		}
+	}
+
 	sssRep := sss.New(pHat, rng)
 
 	return &USS{
 		n:          n,
 		ratios:     ratios,
+		ratiosU:    ratiosU,
 		rng:        rng,
 		index:      index,
 		sssSampler: sssRep,
@@ -150,7 +169,7 @@ func (u *USS) Draw() []uint64 {
 	sampled := make([]uint64, 0, len(pHatSampled))
 
 	for _, idx := range pHatSampled {
-		if u.rng.Float64() <= u.ratios[idx] {
+		if u.rng.Uint64() <= u.ratiosU[idx] {
 			sampled = append(sampled, uint64(u.index[idx]))
 		}
 	}
@@ -160,5 +179,5 @@ func (u *USS) Draw() []uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (u *USS) Space() uint64 {
-	return uint64(unsafe.Sizeof(*u)) + uint64(len(u.ratios))*8 + uint64(len(u.index))*8 + u.sssSampler.Space()
+	return uint64(unsafe.Sizeof(*u)) + uint64(len(u.ratios))*8 + uint64(len(u.ratiosU))*8 + uint64(len(u.index))*8 + u.sssSampler.Space()
 }

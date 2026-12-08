@@ -19,13 +19,16 @@ import (
 // If the expected count lambda is small, it avoids scanning all elements in O(N)
 // by drawing S ~ Poisson(lambda) and performing S exact draws via Walker's Alias method.
 type Poisson struct {
-	n        int
-	weights  []float64
-	weightsU []uint64
-	lambda   float64
-	w        *walkers.Walkers
-	rng      urand.Source
-	bv       []uint64 // Reusable bitvector scratchpad
+	n            int
+	weights      []float64
+	weightsU     []uint64
+	lambda       float64
+	expNegLambda float64 // math.Exp(-lambda), precomputed for the Knuth (lambda < 30.0) branch
+	sqrtLambda   float64 // math.Sqrt(lambda), precomputed for the Gaussian approximation branch
+	smallLambda  bool    // lambda < 30.0, decided once at construction
+	w            *walkers.Walkers
+	rng          urand.Source
+	bv           []uint64 // Reusable bitvector scratchpad
 }
 
 // New creates a new Poisson skipping sampler.
@@ -50,13 +53,23 @@ func New(weights []float64, rng urand.Source) *Poisson {
 
 	w := walkers.New(weightsU, rng)
 
+	smallLambda := lambda < 30.0
+	var expNegLambda float64
+	if smallLambda {
+		expNegLambda = math.Exp(-lambda)
+	}
+	sqrtLambda := math.Sqrt(lambda)
+
 	return &Poisson{
-		n:        n,
-		weights:  weights,
-		weightsU: weightsU,
-		lambda:   lambda,
-		w:        w,
-		rng:      rng,
+		n:            n,
+		weights:      weights,
+		weightsU:     weightsU,
+		lambda:       lambda,
+		expNegLambda: expNegLambda,
+		sqrtLambda:   sqrtLambda,
+		smallLambda:  smallLambda,
+		w:            w,
+		rng:          rng,
 	}
 }
 
@@ -119,9 +132,9 @@ func (p *Poisson) Draw() []uint64 {
 }
 
 func (p *Poisson) drawPoisson(lambda float64) int {
-	if lambda < 30.0 {
+	if p.smallLambda {
 		// Knuth's method for small lambda
-		L := math.Exp(-lambda)
+		L := p.expNegLambda
 		k := 0
 		prod := 1.0
 		for prod > L {
@@ -139,7 +152,7 @@ func (p *Poisson) drawPoisson(lambda float64) int {
 	}
 
 	z := math.Sqrt(-2.0*math.Log(u1)) * math.Cos(2.0*math.Pi*u2)
-	val := lambda + math.Sqrt(lambda)*z
+	val := lambda + p.sqrtLambda*z
 	res := int(math.Round(val))
 	if res < 0 {
 		return 0

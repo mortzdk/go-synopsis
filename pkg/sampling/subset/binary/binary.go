@@ -8,9 +8,11 @@
 package binary
 
 import (
-	"github.com/mortzdk/go-synopsis/pkg/urand"
+	"math"
 	"math/bits"
 	"unsafe"
+
+	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
 // Binary implementation for independent subset sampling using a binary tree.
@@ -52,8 +54,18 @@ func New(weights []float64, rng urand.Source) *Binary {
 
 // Draw returns a sample of indices from the distribution.
 func (b *Binary) Draw() []uint64 {
-	expectedSize := int(b.tree[1] + 0.5)
-	sampled := make([]uint64, 0, expectedSize)
+	// The realized output size is a Poisson-binomial random variable centered
+	// on the mean (tree[1]), so pre-allocating only the rounded mean causes a
+	// hidden second heap allocation (growslice) on roughly half of all calls.
+	// Add a statistical safety margin of k standard deviations (variance of a
+	// Bernoulli sum is <= mean, so sqrt(mean) upper-bounds the true stddev)
+	// plus a small constant, capped at n, to make overflow astronomically rare.
+	mean := b.tree[1]
+	bufCap := int(mean + 6*math.Sqrt(mean) + 8)
+	if bufCap > b.n {
+		bufCap = b.n
+	}
+	sampled := make([]uint64, 0, bufCap)
 	b.recursiveSample(1, 1.0, &sampled)
 	return sampled
 }
