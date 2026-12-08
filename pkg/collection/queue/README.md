@@ -6,7 +6,7 @@
 
 ### Power-of-Two Wrap-Around
 Standard circular queues use the modulo operator (`(index + 1) % capacity`) to wrap indices around the underlying array. Modulo operations are computationally expensive on modern CPUs. To optimize the hot paths (`PushBack`, `PushFront`, `Pop`), this implementation restricts the queue capacity to a power of two. This enables index wrap-around to be computed using a bitwise AND operation:
-$$\text{next\_index} = (\text{index} + 1) \ \& \ (\text{capacity} - 1)$$
+$$\text{next\_index} = (\text{index} + 1) \wedge (\text{capacity} - 1)$$
 
 ### Amortized $O(1)$ Dynamic Resizing
 The queue dynamically resizes its capacity based on the volume of stored elements to prevent memory bloat and overflow:

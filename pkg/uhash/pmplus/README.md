@@ -16,7 +16,7 @@ In a field modulo a Mersenne Prime $2^q-1$ (with $q=61$):
 $$2^{64} = 2^3 \cdot 2^{61} \equiv 8 \pmod{2^{61}-1}$$
 
 Therefore, we can perform the 128-bit reduction efficiently without division using shifts and bitwise AND:
-$$\text{Reduction}(H, L) = (8H + (L \gg 61)) + (L \ \& \ (2^{61}-1))$$
+$$\text{Reduction}(H, L) = (8H + (L \gg 61)) + (L \wedge (2^{61}-1))$$
 
 In Go code, this is calculated as:
 ```go
