@@ -17,13 +17,15 @@ import (
 )
 
 // cell is one slot in a bucket's Heavy Part: a tracked candidate item and
-// its accumulated frequency. Confirmed distinguishes an item inserted while
-// the Heavy Part still had room ("flag" true in the paper) from one that
-// arrived later by replacing the smallest-frequency cell ("flag" false).
+// its accumulated frequency. Two plain int64 fields keep this at 16 bytes
+// (no trailing padding); the per-slot "flag" from the paper - whether a
+// cell was inserted while the Heavy Part still had room ("confirmed", true)
+// or arrived later by replacing the smallest-frequency cell (false) - is
+// tracked separately in Sketch.confirmed so it doesn't force Item/Freq onto
+// a padded 24-byte boundary.
 type cell struct {
-	Item      int64
-	Freq      int64
-	Confirmed bool
+	Item int64
+	Freq int64
 }
 
 // Sketch represents a WavingSketch for frequency estimation.
@@ -41,14 +43,15 @@ type cell struct {
 // replacement reset) is what gives the sketch its unbiased point-query
 // guarantee even for items no longer tracked in any Heavy Part.
 type Sketch struct {
-	l        int64       // number of buckets
-	d        int64       // cells per bucket's Heavy Part
-	cells    []cell      // flat array of l*d cells; bucket i owns cells[i*d:(i+1)*d]
-	used     []int64     // number of cells[i*d:(i+1)*d] currently occupied, per bucket
-	counters []int64     // the persistent Waving Counter, per bucket
-	hash     uhash.Uhash // the universal hash engine
-	hashData []byte      // pre-serialized seed data: [0:hSize) for Hash, [hSize:2*hSize) for Sign
-	hSize    int64       // size of one half of hashData
+	l         int64       // number of buckets
+	d         int64       // cells per bucket's Heavy Part
+	cells     []cell      // flat array of l*d cells; bucket i owns cells[i*d:(i+1)*d]
+	confirmed []bool      // flat array of l*d flags, parallel to cells; confirmed[i*d+j] is cells[i*d+j].Confirmed
+	used      []int64     // number of cells[i*d:(i+1)*d] currently occupied, per bucket
+	counters  []int64     // the persistent Waving Counter, per bucket
+	hash      uhash.Uhash // the universal hash engine
+	hashData  []byte      // pre-serialized seed data: [0:hSize) for Hash, [hSize:2*hSize) for Sign
+	hSize     int64       // size of one half of hashData
 }
 
 // New creates a new WavingSketch with l buckets and d cells per bucket's
@@ -74,14 +77,15 @@ func New(h uhash.Uhash, l int64, d int64) (*Sketch, error) {
 	o := int64(len(data))
 
 	s := &Sketch{
-		l:        l,
-		d:        d,
-		cells:    make([]cell, l*d),
-		used:     make([]int64, l),
-		counters: make([]int64, l),
-		hash:     h,
-		hSize:    o,
-		hashData: make([]byte, o*2),
+		l:         l,
+		d:         d,
+		cells:     make([]cell, l*d),
+		confirmed: make([]bool, l*d),
+		used:      make([]int64, l),
+		counters:  make([]int64, l),
+		hash:      h,
+		hSize:     o,
+		hashData:  make([]byte, o*2),
 	}
 
 	copy(s.hashData[:o], data)
@@ -107,13 +111,14 @@ func (s *Sketch) Update(item int64, count int64) {
 
 	base := idx * d
 	cells := s.cells[base : base+d]
+	conf := s.confirmed[base : base+d]
 	n := s.used[idx]
 
 	// Case 1 (lines 2-5): item already tracked in the Heavy Part.
 	for i := int64(0); i < n; i++ {
 		if cells[i].Item == item {
 			cells[i].Freq += count
-			if !cells[i].Confirmed {
+			if !conf[i] {
 				s.counters[idx] += sign * count
 			}
 			return
@@ -122,7 +127,8 @@ func (s *Sketch) Update(item int64, count int64) {
 
 	// Case 2 (lines 6-7): not tracked, but the Heavy Part still has room.
 	if n < d {
-		cells[n] = cell{Item: item, Freq: count, Confirmed: true}
+		cells[n] = cell{Item: item, Freq: count}
+		conf[n] = true
 		s.used[idx] = n + 1
 		return
 	}
@@ -140,14 +146,15 @@ func (s *Sketch) Update(item int64, count int64) {
 	minFreq := cells[minIdx].Freq
 
 	if fhatOld >= minFreq { // line 12
-		if cells[minIdx].Confirmed {
+		if conf[minIdx] {
 			// lines 13-14: fold the evicted item's own mass back in, signed
 			// by its own sign, not this arrival's.
 			evictedSign := int64(hash.Sign(hData[hSize:], cells[minIdx].Item))
 			s.counters[idx] += minFreq * evictedSign
 		}
 		// line 15
-		cells[minIdx] = cell{Item: item, Freq: fhatOld + count, Confirmed: false}
+		cells[minIdx] = cell{Item: item, Freq: fhatOld + count}
+		conf[minIdx] = false
 	}
 }
 
@@ -195,6 +202,9 @@ func (s *Sketch) Reset() {
 	for i := range s.cells {
 		s.cells[i] = cell{}
 	}
+	for i := range s.confirmed {
+		s.confirmed[i] = false
+	}
 	for i := range s.used {
 		s.used[i] = 0
 	}
@@ -208,6 +218,7 @@ func (s *Sketch) Reset() {
 func (s *Sketch) Space() uint64 {
 	space := uint64(unsafe.Sizeof(*s))
 	space += uint64(cap(s.cells)) * uint64(unsafe.Sizeof(cell{}))
+	space += uint64(cap(s.confirmed)) // bool is 1 byte
 	space += uint64(cap(s.used)) * 8
 	space += uint64(cap(s.counters)) * 8
 	space += uint64(cap(s.hashData))

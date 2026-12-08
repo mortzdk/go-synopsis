@@ -178,17 +178,18 @@ func (cms *Sketch) Update(i int64, c int64) {
 	indices := cms.indices
 
 	// First pass: hash every row, remembering each row's column index, and
-	// find the current minimum estimate across all rows.
-	var minVal uint64
+	// find the current minimum estimate across all rows. minVal starts at
+	// the all-ones sentinel (^uint64(0)) so that the very first row's value
+	// always becomes the running minimum, letting the loop body use a
+	// branchless min() on every iteration instead of special-casing di==0.
+	minVal := ^uint64(0)
 	hStart := int64(0)
 	mStart := int64(0)
 	for di := int64(0); di < depth; di++ {
 		wi := hash.Hash(hData[hStart:hStart+hSize], i)
 		indices[di] = wi
 		v := matrix[mStart+wi]
-		if di == 0 || v < minVal {
-			minVal = v
-		}
+		minVal = min(minVal, v)
 		hStart += hSize
 		mStart += width
 	}
@@ -196,14 +197,16 @@ func (cms *Sketch) Update(i int64, c int64) {
 	// Second pass: raise only the counters still below the new minimum up to
 	// it; a counter already at or above newMin (because some other item
 	// pushed it higher) is left untouched - this is the entire difference
-	// from plain Count-Min's unconditional per-row increment.
+	// from plain Count-Min's unconditional per-row increment. Written with
+	// the builtin max() (instead of a branching if) so the compiler can emit
+	// a branchless CMOV - the row counters are essentially random relative to
+	// newMin, so the data-dependent branch here mispredicts heavily.
 	newMin := minVal + uint64(c)
 	mStart = 0
 	for di := int64(0); di < depth; di++ {
 		wi := indices[di]
-		if matrix[mStart+wi] < newMin {
-			matrix[mStart+wi] = newMin
-		}
+		idx := mStart + wi
+		matrix[idx] = max(matrix[idx], newMin)
 		mStart += width
 	}
 }

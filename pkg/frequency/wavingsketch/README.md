@@ -94,4 +94,4 @@ freq := s.Point(42) // unbiased estimate ≈ 2
 - **Allocation-Free Hot Paths**: `Update` and `Point` are fully allocation-free. The median buffer (`medianBuf`) is pre-allocated per sketch instance.
 - **Pre-allocated Hash Seeds**: Two independent seeds per row are pre-generated during construction into a single flat byte slice (`hashData`), avoiding per-call allocations in the hot path.
 - **Sign Hash**: The second seed per row drives the `Sign` function, which returns a deterministic `{0, 1}` bit interpreted as `{-1, +1}` for the noise accounting.
-- **Space**: $O(d \times w)$ Buckets (24 bytes each) + 2 hash seeds per row.
+- **Space**: $O(d \times w)$ Buckets (16 bytes each, plus a 1-byte `confirmed` flag in a parallel array) + 2 hash seeds per row.
