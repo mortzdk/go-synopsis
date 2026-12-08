@@ -93,11 +93,11 @@ type Integer interface {
 
 - **[Hierarchical Heavy Hitters (HHH)](hierarchical/README.md)**: Organizes the universe hierarchically in a trie structure, using sketches (Count-Min, Count-Median, or Count-Sketch) to track frequencies at different prefix granularities. Each level below a space-efficiency crossover stores a full sketch instance. This is ideal for finding frequent prefixes in network traffic analysis (e.g., subnets like `/24`, `/16`).
 - **[Hierarchical Constant Heavy Hitters](hierarchical-constant/README.md)**: A variant adapted from Larsen et al. and Hovmand & Nygaard (2016) that replaces per-level full sketches with constant-sized sketch instances, reducing the $\log M$ space factor while maintaining rigorous error guarantees via subcritical branching analysis.
-- **[Space Saving](spacesaving/README.md)**: Deterministic Top-$K$ heavy hitter tracking using the StreamSummary structure to maintain exact counts with $O(1)$ worst-case update time.
-- **[Misra-Gries](misragries/README.md)**: Deterministic Top-$K$ tracker running Frequent algorithm with $O(1)$ average-case update time.
-- **[Lossy Counting](lossycounting/README.md)**: Approximate Top-$K$ tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
-- **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-$K$ tracking combining a min-heap with a Count-Min, Count-Median, or Count-Sketch backend.
-- **[HeavyKeeper](heavykeeper/README.md)**: Approximate Top-$K$ tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-$K$ candidates are tracked via the same min-heap technique as Sketch Heap.
+- **[Space Saving](spacesaving/README.md)**: Deterministic Top-`K` heavy hitter tracking using the StreamSummary structure to maintain exact counts with $O(1)$ worst-case update time.
+- **[Misra-Gries](misragries/README.md)**: Deterministic Top-`K` tracker running Frequent algorithm with $O(1)$ average-case update time.
+- **[Lossy Counting](lossycounting/README.md)**: Approximate Top-`K` tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
+- **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-`K` tracking combining a min-heap with a Count-Min, Count-Median, or Count-Sketch backend.
+- **[HeavyKeeper](heavykeeper/README.md)**: Approximate Top-`K` tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-`K` candidates are tracked via the same min-heap technique as Sketch Heap.
 
 ---
 

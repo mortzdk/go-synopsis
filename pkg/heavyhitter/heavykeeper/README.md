@@ -1,6 +1,6 @@
 # HeavyKeeper
 
-`heavykeeper` implements **HeavyKeeper**, a probabilistic Top-$K$ heavy hitter tracker based on **count-with-exponential-decay** eviction. Proposed by Junzhi Gong, Tong Yang, Haowei Zhang, Hao Li, Steve Uhlig, Shigang Chen, Lorna Uden & Xiaoming Li in *"HeavyKeeper: An Accurate Algorithm for Finding Top-k Elephant Flows"* (USENIX ATC 2018), it is production-adopted in RedisBloom's `TOPK` module. HeavyKeeper tracks candidate items in a Top-$K$ min-heap backed by a `d x w` matrix of `(fingerprint, count)` buckets, biasing its probabilistic eviction rule against small ("mouse") flows and in favor of large ("elephant") ones.
+`heavykeeper` implements **HeavyKeeper**, a probabilistic Top-`K` heavy hitter tracker based on **count-with-exponential-decay** eviction. Proposed by Junzhi Gong, Tong Yang, Haowei Zhang, Hao Li, Steve Uhlig, Shigang Chen, Lorna Uden & Xiaoming Li in *"HeavyKeeper: An Accurate Algorithm for Finding Top-k Elephant Flows"* (USENIX ATC 2018), it is production-adopted in RedisBloom's `TOPK` module. HeavyKeeper tracks candidate items in a Top-`K` min-heap backed by a `d x w` matrix of `(fingerprint, count)` buckets, biasing its probabilistic eviction rule against small ("mouse") flows and in favor of large ("elephant") ones.
 
 ## Mathematical & Algorithmic Background
 
@@ -16,7 +16,7 @@ For an incoming item $x$ (hashed once to a 64-bit key via inline FNV-1a, with a 
 
 This decay rule means a bucket held by a high-count ("elephant") flow is exponentially unlikely to be evicted by a colliding low-count ("mouse") flow, while two colliding mouse flows readily displace each other - the paper's core accuracy argument.
 
-The item's estimate after an update is the **maximum** `count` across the `d` rows whose bucket fingerprint still matches it (a bucket whose fingerprint doesn't match belongs to a different flow and is excluded), per the paper's own reporting convention ("if a flow is held at multiple buckets, HeavyKeeper reports the maximum counter field"). This estimate then drives the same Top-$K$ min-heap maintenance (`touch`/`siftUp`/`siftDown`) used by `pkg/heavyhitter/sketchtopk`:
+The item's estimate after an update is the **maximum** `count` across the `d` rows whose bucket fingerprint still matches it (a bucket whose fingerprint doesn't match belongs to a different flow and is excluded), per the paper's own reporting convention ("if a flow is held at multiple buckets, HeavyKeeper reports the maximum counter field"). This estimate then drives the same Top-`K` min-heap maintenance (`touch`/`siftUp`/`siftDown`) used by `pkg/heavyhitter/sketchtopk`:
 - **Hit**: If the item is already tracked in the heap, its estimate is updated and the heap property is restored.
 - **Free Capacity**: If the heap has fewer than $k$ items, the item is inserted and sifted up.
 - **Eviction**: If the heap is full and the new estimate exceeds the current minimum (root), the root is evicted and replaced.

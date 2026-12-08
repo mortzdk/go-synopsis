@@ -88,7 +88,7 @@ Cardinality estimators approximate the number of distinct items seen in a stream
 
 ## 4. Heavy Hitters ([pkg/heavyhitter](../pkg/heavyhitter))
 
-Heavy hitters identify the top-$k$ most frequent items in a stream.
+Heavy hitters identify the top-`k` most frequent items in a stream.
 
 | Algorithm | Stream Model | Key Tracking | Update Latency (k=100) | Query Latency (k=100) | Space (k=100) | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

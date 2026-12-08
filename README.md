@@ -26,10 +26,10 @@ A wide array of universal hash functions providing different trade-offs between 
 - **WavingSketch** (`wavingsketch.New`): Unbiased frequency estimation using bucket-level swapping, tuned for skewed (Zipfian) streams.
 
 ### Heavy Hitters ([pkg/heavyhitter](pkg/heavyhitter))
-Flat and hierarchical top-$k$ trackers spanning both the Cash-Register (insert-only) and Turnstile (insert/delete) stream models:
+Flat and hierarchical top-`k` trackers spanning both the Cash-Register (insert-only) and Turnstile (insert/delete) stream models:
 - **Misra-Gries** / **Space Saving** / **Lossy Counting**: Deterministic, exact-key flat trackers for cash-register streams.
 - **Sketch-TopK**: Approximate heap-based flat tracker backed by Count-Min or Count-Median sketches.
-- **HeavyKeeper**: Approximate top-$k$ tracker using fingerprint/counter buckets with probabilistic exponential-decay eviction, biasing retention toward large flows.
+- **HeavyKeeper**: Approximate top-`k` tracker using fingerprint/counter buckets with probabilistic exponential-decay eviction, biasing retention toward large flows.
 - **Randomized Group Testing** / **Sparse Recovery**: Randomized and peeling-based (IBLT) trackers for turnstile streams, including deletions.
 - **Hierarchical Heavy Hitters (HHH)** and **Constant-Space HHH**: Approximate range/prefix trackers (e.g. IP subnets) over turnstile streams, with generalized branching factor $k \ge 2$.
 
