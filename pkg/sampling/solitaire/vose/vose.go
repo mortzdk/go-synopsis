@@ -13,16 +13,24 @@ import (
 	"unsafe"
 )
 
+// entry packs the cutoff and alias fields for a single table slot. Draw()
+// always reads both fields for the same index together, so interleaving them
+// (array-of-structs) keeps them on the same cache line, instead of landing in
+// two independent heap allocations that typically straddle different lines.
+type entry struct {
+	Cutoff uint64
+	Alias  uint64
+}
+
 // Vose implementation of Vose's alias method for sampling from a discrete distribution.
 //
 // Grounded in: "A Linear Algorithm for Generating Random Numbers with a Given Distribution"
 // (Vose, 1991). The small/large-stack construction matches the standard rendition of this
 // algorithm exactly.
 type Vose struct {
-	n      int
-	alias  []uint64
-	cutoff []uint64
-	rng    urand.Source
+	n     int
+	table []entry
+	rng   urand.Source
 }
 
 // New creates a new Vose sampler.
@@ -97,21 +105,21 @@ func New(weights []uint64, rng urand.Source) *Vose {
 		probs[l] = 1.0
 	}
 
-	cutoff := make([]uint64, n)
+	table := make([]entry, n)
 	for i := 0; i < n; i++ {
 		// Store probability cutoff as fixed-point uint64 [0, 2^64)
+		table[i].Alias = alias[i]
 		if probs[i] >= 1.0 {
-			cutoff[i] = ^uint64(0)
+			table[i].Cutoff = ^uint64(0)
 		} else {
-			cutoff[i] = uint64(probs[i] * 18446744073709551616.0)
+			table[i].Cutoff = uint64(probs[i] * 18446744073709551616.0)
 		}
 	}
 
 	return &Vose{
-		n:      n,
-		alias:  alias,
-		cutoff: cutoff,
-		rng:    rng,
+		n:     n,
+		table: table,
+		rng:   rng,
 	}
 }
 
@@ -119,13 +127,14 @@ func New(weights []uint64, rng urand.Source) *Vose {
 func (v *Vose) Draw() uint64 {
 	hi, lo := bits.Mul64(v.rng.Uint64(), uint64(v.n))
 	i := int(hi)
-	if lo < v.cutoff[i] {
+	e := &v.table[i]
+	if lo < e.Cutoff {
 		return uint64(i)
 	}
-	return v.alias[i]
+	return e.Alias
 }
 
 // Space returns the memory usage in bytes of the data structure.
 func (v *Vose) Space() uint64 {
-	return uint64(unsafe.Sizeof(*v)) + uint64(cap(v.alias))*8 + uint64(cap(v.cutoff))*8
+	return uint64(unsafe.Sizeof(*v)) + uint64(cap(v.table))*uint64(unsafe.Sizeof(entry{}))
 }

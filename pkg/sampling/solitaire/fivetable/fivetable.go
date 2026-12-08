@@ -19,11 +19,11 @@ import (
 // 2004). Draw() is a verbatim match of the paper's own C code listing, including the
 // 30-bit-probability/base-64-digit/five-table construction.
 type FiveTable struct {
-	aa  []uint64
-	bb  []uint64
-	cc  []uint64
-	dd  []uint64
-	ee  []uint64
+	aa  []uint32
+	bb  []uint32
+	cc  []uint32
+	dd  []uint32
+	ee  []uint32
 	t1  uint32
 	t2  uint32
 	t3  uint32
@@ -75,32 +75,32 @@ func New(weights []uint64, rng urand.Source) *FiveTable {
 		ne += int(dg(m, 5))
 	}
 
-	aa := make([]uint64, na)
-	bb := make([]uint64, nb)
-	cc := make([]uint64, nc)
-	dd := make([]uint64, nd)
-	ee := make([]uint64, ne)
+	aa := make([]uint32, na)
+	bb := make([]uint32, nb)
+	cc := make([]uint32, nc)
+	dd := make([]uint32, nd)
+	ee := make([]uint32, ne)
 
 	currA, currB, currC, currD, currE := 0, 0, 0, 0, 0
 	for i, m := range p {
 		for j := 0; j < int(dg(m, 1)); j++ {
-			aa[currA+j] = uint64(i)
+			aa[currA+j] = uint32(i)
 		}
 		currA += int(dg(m, 1))
 		for j := 0; j < int(dg(m, 2)); j++ {
-			bb[currB+j] = uint64(i)
+			bb[currB+j] = uint32(i)
 		}
 		currB += int(dg(m, 2))
 		for j := 0; j < int(dg(m, 3)); j++ {
-			cc[currC+j] = uint64(i)
+			cc[currC+j] = uint32(i)
 		}
 		currC += int(dg(m, 3))
 		for j := 0; j < int(dg(m, 4)); j++ {
-			dd[currD+j] = uint64(i)
+			dd[currD+j] = uint32(i)
 		}
 		currD += int(dg(m, 4))
 		for j := 0; j < int(dg(m, 5)); j++ {
-			ee[currE+j] = uint64(i)
+			ee[currE+j] = uint32(i)
 		}
 		currE += int(dg(m, 5))
 	}
@@ -128,21 +128,21 @@ func New(weights []uint64, rng urand.Source) *FiveTable {
 func (ft *FiveTable) Draw() uint64 {
 	j := uint32(ft.rng.Uint64() >> 34) // Get 30-bit random number
 	if j < ft.t1 {
-		return ft.aa[j>>24]
+		return uint64(ft.aa[j>>24])
 	}
 	if j < ft.t2 {
-		return ft.bb[(j-ft.t1)>>18]
+		return uint64(ft.bb[(j-ft.t1)>>18])
 	}
 	if j < ft.t3 {
-		return ft.cc[(j-ft.t2)>>12]
+		return uint64(ft.cc[(j-ft.t2)>>12])
 	}
 	if j < ft.t4 {
-		return ft.dd[(j-ft.t3)>>6]
+		return uint64(ft.dd[(j-ft.t3)>>6])
 	}
-	return ft.ee[j-ft.t4]
+	return uint64(ft.ee[j-ft.t4])
 }
 
 // Space returns the memory usage in bytes of the data structure.
 func (ft *FiveTable) Space() uint64 {
-	return uint64(unsafe.Sizeof(*ft)) + uint64(cap(ft.aa)+cap(ft.bb)+cap(ft.cc)+cap(ft.dd)+cap(ft.ee))*8
+	return uint64(unsafe.Sizeof(*ft)) + uint64(cap(ft.aa)+cap(ft.bb)+cap(ft.cc)+cap(ft.dd)+cap(ft.ee))*4
 }
