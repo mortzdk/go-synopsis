@@ -35,16 +35,19 @@ const certaintyThreshold = 1.0 - 1e-9
 // Items with w_i == 1 are certainties (odds diverge) and are always
 // included rather than drawn.
 type Poisson struct {
-	n           int
-	weights     []float64
-	weightsU    []uint64 // odds-based weights for non-certain items (0 for certain/zero-weight items)
-	certain     []uint64 // indices with weight >= certaintyThreshold: always included
-	nonCertainN int      // number of items eligible for the alias draw (n - len(certain))
-	lambda      float64  // expected total sample size, sum of all weights
-	randLambda  float64  // expected sample size among non-certain items only
-	w           *walkers.Walkers
-	rng         urand.Source
-	bv          []uint64 // Reusable bitvector scratchpad
+	n            int
+	weights      []float64
+	weightsU     []uint64 // odds-based weights for non-certain items (0 for certain/zero-weight items)
+	certain      []uint64 // indices with weight >= certaintyThreshold: always included
+	nonCertainN  int      // number of items eligible for the alias draw (n - len(certain))
+	lambda       float64  // expected total sample size, sum of all weights
+	randLambda   float64  // expected sample size among non-certain items only
+	expNegLambda float64  // math.Exp(-randLambda), precomputed for the Knuth (randLambda < 30.0) branch
+	sqrtLambda   float64  // math.Sqrt(randLambda), precomputed for the Gaussian approximation branch
+	smallLambda  bool     // randLambda < 30.0, decided once at construction
+	w            *walkers.Walkers
+	rng          urand.Source
+	bv           []uint64 // Reusable bitvector scratchpad
 }
 
 // New creates a new Poisson skipping sampler.
@@ -78,16 +81,26 @@ func New(weights []float64, rng urand.Source) *Poisson {
 
 	w := walkers.New(weightsU, rng)
 
+	smallLambda := randLambda < 30.0
+	var expNegLambda float64
+	if smallLambda {
+		expNegLambda = math.Exp(-randLambda)
+	}
+	sqrtLambda := math.Sqrt(randLambda)
+
 	return &Poisson{
-		n:           n,
-		weights:     weights,
-		weightsU:    weightsU,
-		certain:     certain,
-		nonCertainN: n - len(certain),
-		lambda:      lambda,
-		randLambda:  randLambda,
-		w:           w,
-		rng:         rng,
+		n:            n,
+		weights:      weights,
+		weightsU:     weightsU,
+		certain:      certain,
+		nonCertainN:  n - len(certain),
+		lambda:       lambda,
+		randLambda:   randLambda,
+		expNegLambda: expNegLambda,
+		sqrtLambda:   sqrtLambda,
+		smallLambda:  smallLambda,
+		w:            w,
+		rng:          rng,
 	}
 }
 
@@ -156,9 +169,9 @@ func (p *Poisson) Draw() []uint64 {
 }
 
 func (p *Poisson) drawPoisson(lambda float64) int {
-	if lambda < 30.0 {
+	if p.smallLambda {
 		// Knuth's method for small lambda
-		L := math.Exp(-lambda)
+		L := p.expNegLambda
 		k := 0
 		prod := 1.0
 		for prod > L {
@@ -176,7 +189,7 @@ func (p *Poisson) drawPoisson(lambda float64) int {
 	}
 
 	z := math.Sqrt(-2.0*math.Log(u1)) * math.Cos(2.0*math.Pi*u2)
-	val := lambda + math.Sqrt(lambda)*z
+	val := lambda + p.sqrtLambda*z
 	res := int(math.Round(val))
 	if res < 0 {
 		return 0

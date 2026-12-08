@@ -41,6 +41,7 @@ var powLookup = []uint64{
 type SSS struct {
 	n             int
 	ratios        []float64 // Sorted weights divided by P[inner]
+	ratiosU       []uint64  // Fixed-point (scaled by 2^64) encoding of ratios for Uint64-based thinning
 	reverseMap    []int     // Maps sorted index back to original index
 	rng           urand.Source
 	Q             []float64
@@ -123,9 +124,27 @@ func New(weights []float64, rng urand.Source) *SSS {
 		sum += w
 	}
 
+	// Precompute the acceptance-ratio thinning test as a fixed-point uint64
+	// comparison (scaled by 2^64), mirroring the established pattern in
+	// linear.weightsUint and walkers.cutoff, to avoid a Float64 comparison
+	// on this hot path.
+	ratiosU := make([]uint64, n)
+	for i, r := range ratios {
+		if r >= 1.0 {
+			// Clamp explicitly: a naive cast of a ratio that rounds to exactly
+			// 1.0 can produce the wrong boundary value.
+			ratiosU[i] = math.MaxUint64
+		} else if r <= 0.0 {
+			ratiosU[i] = 0
+		} else {
+			ratiosU[i] = uint64(r * 18446744073709551615.0)
+		}
+	}
+
 	return &SSS{
 		n:             n,
 		ratios:        ratios,
+		ratiosU:       ratiosU,
 		reverseMap:    reverseMap,
 		rng:           rng,
 		Q:             Q,
@@ -192,7 +211,7 @@ func (s *SSS) Draw() []uint64 {
 	i := 0
 	for j := 0; j < len(sampled); j++ {
 		val := sampled[j]
-		if s.rng.Float64() <= s.ratios[val] {
+		if s.rng.Uint64() <= s.ratiosU[val] {
 			sampled[i] = uint64(s.reverseMap[val])
 			i++
 		}
@@ -208,6 +227,7 @@ func (s *SSS) Space() uint64 {
 	}
 	return uint64(unsafe.Sizeof(*s)) +
 		uint64(len(s.ratios))*8 +
+		uint64(len(s.ratiosU))*8 +
 		uint64(len(s.reverseMap))*8 +
 		uint64(len(s.Q))*8 +
 		uint64(len(s.P))*8 +
