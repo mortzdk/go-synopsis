@@ -124,6 +124,57 @@ func decodeOffset(offset uint16, class uint8) uint16 {
 	return val
 }
 
+// selectBit returns the 0-based bit position, within a single BlockSize-wide
+// block, of the target-th set bit counted from the LSB (bit 0), 1-based.
+// class is the block's popcount and offset its combinatorial rank among
+// blocks of that class (as produced by computeOffset). Callers must ensure
+// 1 <= target <= class, which Select's super-block and in-super-block scans
+// already guarantee before reaching here.
+//
+// This performs the exact same combinatorial-number-system reconstruction as
+// decodeOffset, but fuses it with the position search instead of
+// materializing the full block value and re-scanning it afterwards:
+// decodeOffset walks bit positions MSB -> LSB (i = BlockSize-1 down to 0),
+// placing a one whenever offset >= binom[n-1][k]. The m-th one placed by
+// that walk (m = 1 for the first / highest-position one placed) is therefore
+// the (class-m+1)-th one in LSB order. To find the target-th one in LSB
+// order we just stop the walk as soon as we have placed the
+// (class-target+1)-th one, and return its bit position directly - no
+// separate re-scan of a decoded value is needed.
+func selectBit(offset uint16, class uint8, target uint64) uint16 {
+	if class == 0 || target == 0 || target > uint64(class) {
+		// Invariant violated by caller; mirror decodeOffset+scan's
+		// fallback of "ran off the end of the block".
+		return BlockSize
+	}
+	if class == uint8(BlockSize) {
+		// Every position is set; the target-th one in LSB order is simply
+		// target-1.
+		return uint16(target - 1)
+	}
+
+	wantPlacement := uint64(class) - target + 1
+
+	var placed uint64
+	n := int8(BlockSize)
+	k := int8(class)
+	for i := int8(BlockSize - 1); i >= 0 && k > 0; i-- {
+		b := binom[n-1][k]
+		if offset >= b {
+			placed++
+			if placed == wantPlacement {
+				return uint16(i)
+			}
+			offset -= b
+			k--
+		}
+		n--
+	}
+
+	// Unreachable given 1 <= target <= class, as guaranteed by callers.
+	return BlockSize
+}
+
 // Rank returns the number of set bits in the range [0, i).
 func (r *RRR) Rank(i uint64) uint64 {
 	if i == 0 {
@@ -204,19 +255,10 @@ func (r *RRR) Select(i uint64) uint64 {
 		return 0
 	}
 
-	// 3. Scan bits in block
-	val := decodeOffset(r.offsets[blockIdx], r.classes[blockIdx])
+	// 3. Decode the block and locate the target-th set bit in one fused
+	// pass, instead of decoding the full block value and re-scanning it.
 	target := i - count
-	var pos uint64
-	for pos < uint64(BlockSize) {
-		if (val>>uint(pos))&1 == 1 {
-			target--
-			if target == 0 {
-				break
-			}
-		}
-		pos++
-	}
+	pos := uint64(selectBit(r.offsets[blockIdx], r.classes[blockIdx], target))
 
 	res := blockIdx*BlockSize + pos + 1
 	if res > r.n {

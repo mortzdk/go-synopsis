@@ -317,10 +317,18 @@ func (b *Bytevector) OnesInRange(offset uint64, width uint64) (uint64, error) {
 	endByte := end / ByteSize
 	endBit := end % ByteSize
 
-	// Fast path: bulk count whole bytes
+	// Fast path: bulk count at word (8-byte) granularity, with any <8-byte
+	// remainder handled per-byte. Popcount is permutation-invariant, so
+	// grouping bytes into words for counting changes nothing about the
+	// result.
 	middleSlice := b.data[startByte:endByte]
-	for _, val := range middleSlice {
-		count += uint64(bits.OnesCount8(val))
+	mi := 0
+	for ; mi+8 <= len(middleSlice); mi += 8 {
+		word := binary.LittleEndian.Uint64(middleSlice[mi : mi+8])
+		count += uint64(bits.OnesCount64(word))
+	}
+	for ; mi < len(middleSlice); mi++ {
+		count += uint64(bits.OnesCount8(middleSlice[mi]))
 	}
 
 	if endBit != 7 || startByte > endByte {
@@ -352,10 +360,13 @@ func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 
 	var leading uint64
 	remainingWidth := width
-	slice := b.data[startIndex:]
 
-	for i := 0; i < len(slice) && remainingWidth > 0; i++ {
-		val := slice[i]
+	// Handle a leading skewed byte so the rest of the scan is byte-aligned.
+	// Bit 0 of each byte is the LSB (same convention as Uint8/OnesInRange),
+	// so shifting right by startBit brings the first bit of the range to
+	// position 0, and TrailingZeros8 counts zeros from there upward.
+	if startBit != 0 {
+		val := b.data[startIndex]
 		currentWidth := ByteSize - startBit
 		if currentWidth > remainingWidth {
 			currentWidth = remainingWidth
@@ -375,7 +386,49 @@ func (b *Bytevector) LeadingZerosInRange(offset uint64, width uint64) (uint64, e
 		}
 
 		remainingWidth -= currentWidth
-		startBit = 0
+		startIndex++
+	}
+
+	// Bulk word-granularity skip of all-zero 8-byte words (scalar analog of
+	// wordvector/simdvector's skip-zero step): binary.LittleEndian.Uint64
+	// composes 8 consecutive bytes into a word with the same bit ordering
+	// (byte i's bit 0 at word bit i*8), so TrailingZeros64 on the composed
+	// word reports the same position TrailingZeros8 would have reported one
+	// byte at a time.
+	for remainingWidth >= 64 && startIndex+8 <= uint64(len(b.data)) {
+		word := binary.LittleEndian.Uint64(b.data[startIndex : startIndex+8])
+		if word != 0 {
+			leading += uint64(bits.TrailingZeros64(word))
+			return leading, nil
+		}
+		leading += 64
+		startIndex += 8
+		remainingWidth -= 64
+	}
+
+	// Remainder: per-byte scan (tail shorter than a word, or the final
+	// partial-width byte).
+	slice := b.data[startIndex:]
+	for i := 0; i < len(slice) && remainingWidth > 0; i++ {
+		val := slice[i]
+		currentWidth := uint64(ByteSize)
+		if currentWidth > remainingWidth {
+			currentWidth = remainingWidth
+		}
+
+		mask := uint8((1 << currentWidth) - 1)
+
+		zeros := uint64(bits.TrailingZeros8(val & mask))
+		if zeros > currentWidth {
+			zeros = currentWidth
+		}
+
+		leading += zeros
+		if zeros < currentWidth {
+			return leading, nil
+		}
+
+		remainingWidth -= currentWidth
 	}
 	return leading, nil
 }
@@ -394,13 +447,14 @@ func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 
 	var trailing uint64
 	remainingWidth := width
-	slice := b.data[:endIndex+1]
 
-	for i := int64(len(slice)) - 1; i >= 0 && remainingWidth > 0; i-- {
-		val := slice[i]
-
-		currentEndBit := endBit
-		currentWidth := currentEndBit + 1
+	// Handle a trailing skewed byte so the rest of the (backward) scan is
+	// byte-aligned. Shifting left by (7-endBit) brings the last bit of the
+	// range to bit 7 (the byte's MSB), and LeadingZeros8 then counts zeros
+	// scanning from there downward, i.e. backward from the end of the range.
+	if endBit != ByteSize-1 {
+		val := b.data[endIndex]
+		currentWidth := endBit + 1
 		if currentWidth > remainingWidth {
 			currentWidth = remainingWidth
 		}
@@ -419,7 +473,56 @@ func (b *Bytevector) TrailingZerosInRange(offset uint64, width uint64) (uint64, 
 		}
 
 		remainingWidth -= currentWidth
-		endBit = ByteSize - 1
+		if endIndex == 0 {
+			return trailing, nil
+		}
+		endIndex--
+	}
+
+	// Bulk word-granularity skip of all-zero 8-byte words, scanning
+	// backward from the high end of the range. binary.LittleEndian.Uint64
+	// composes 8 consecutive bytes so that the last byte's bit 7 lands on
+	// the word's bit 63, matching the per-byte convention above, so
+	// LeadingZeros64 on the composed (fully in-range) word reports the same
+	// position LeadingZeros8 would have, one byte at a time.
+	for remainingWidth >= 64 && endIndex+1 >= 8 {
+		wordStart := endIndex - 7
+		word := binary.LittleEndian.Uint64(b.data[wordStart : wordStart+8])
+		if word != 0 {
+			trailing += uint64(bits.LeadingZeros64(word))
+			return trailing, nil
+		}
+		trailing += 64
+		remainingWidth -= 64
+		if wordStart == 0 {
+			return trailing, nil
+		}
+		endIndex = wordStart - 1
+	}
+
+	// Remainder: per-byte scan (tail shorter than a word).
+	slice := b.data[:endIndex+1]
+	for i := int64(len(slice)) - 1; i >= 0 && remainingWidth > 0; i-- {
+		val := slice[i]
+
+		currentWidth := uint64(ByteSize)
+		if currentWidth > remainingWidth {
+			currentWidth = remainingWidth
+		}
+
+		mask := ^((uint8(1) << (ByteSize - currentWidth)) - 1)
+
+		zeros := uint64(bits.LeadingZeros8(val & mask))
+		if zeros > currentWidth {
+			zeros = currentWidth
+		}
+
+		trailing += zeros
+		if zeros < currentWidth {
+			return trailing, nil
+		}
+
+		remainingWidth -= currentWidth
 	}
 
 	return trailing, nil
@@ -442,6 +545,29 @@ func (b *Bytevector) SetRange(offset uint64, width uint64, data []byte) (bitvect
 		copy(newVector, b.data)
 		b.data = newVector
 		b.bits = newBits
+	}
+
+	// Fast path: byte-aligned offset, direct copy of the full bytes.
+	if offset%ByteSize == 0 {
+		startByte := offset / ByteSize
+		fullBytes := width / ByteSize
+		copy(b.data[startByte:startByte+fullBytes], data[:fullBytes])
+
+		if width%ByteSize != 0 {
+			// Final partial-width byte: identical read-modify-write/masking
+			// as the general path below.
+			i := fullBytes
+			bitsToSet := width - i*ByteSize
+
+			val := data[i]
+			if bitvector.NativeEndian == binary.BigEndian {
+				val >>= (ByteSize - bitsToSet)
+			}
+
+			b.SetUint8(offset+i*ByteSize, bitsToSet, val)
+		}
+
+		return b, nil
 	}
 
 	for i := uint64(0); i < uint64(len(data)); i++ {
