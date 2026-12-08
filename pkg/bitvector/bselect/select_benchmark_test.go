@@ -111,3 +111,60 @@ func BenchmarkSelect9DensitySweep(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkSelect9TierComparisonDensitySweep is the side-by-side proof for
+// comparing Select9's already-merged, simplified two-tier secondary index
+// against Select9Six's full six-tier adaptation of the paper's actual
+// select9 construction (pkg/bitvector/bselect/select9/select9six.go).
+//
+// It reuses BenchmarkSelect9DensitySweep's exact structure (same 20M-bit
+// universe, same density sweep, same per-call timing and Space()/
+// SpaceOverBitmapBytes metrics) but builds both variants from the *same*
+// underlying bitmap at each density and benchmarks them as sibling
+// sub-benchmarks (.../TwoTier and .../SixTier), so the two numbers at each
+// density are directly comparable, not separately-run approximations.
+//
+// Run with:
+//
+//	go test ./pkg/bitvector/bselect/... -bench BenchmarkSelect9TierComparisonDensitySweep -benchtime 20000x -run ^$
+func BenchmarkSelect9TierComparisonDensitySweep(b *testing.B) {
+	const size = uint64(20_000_000)
+	densities := []float64{0.10, 0.01, 0.001, 0.0001}
+
+	for _, density := range densities {
+		r := rand.New(rand.NewSource(42))
+		bv := wordvector.New(size)
+		var ones []uint64
+		for i := uint64(0); i < size; i++ {
+			if r.Float64() < density {
+				bv.SetUint8(i, 1, 1)
+				ones = append(ones, i+1)
+			}
+		}
+		if len(ones) == 0 {
+			continue
+		}
+
+		variants := []struct {
+			name string
+			sel  bselect.Select
+		}{
+			{"TwoTier", bselect9.New(bv)},
+			{"SixTier", bselect9.NewSix(bv)},
+		}
+
+		for _, variant := range variants {
+			b.Run(fmt.Sprintf("density=%g/%s", density, variant.name), func(b *testing.B) {
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					target := uint64(i%len(ones)) + 1
+					b.StartTimer()
+					_ = variant.sel.Select(target)
+				}
+				b.ReportMetric(float64(variant.sel.Space()), "Space")
+				b.ReportMetric(float64(variant.sel.Space())/float64(bv.Bytes()), "SpaceOverBitmapBytes")
+			})
+		}
+	}
+}
