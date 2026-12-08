@@ -8,6 +8,7 @@
 package zobrist
 
 import (
+	"encoding/binary"
 	"math"
 	"math/rand"
 	"testing"
@@ -15,6 +16,50 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/uhash"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
+
+// referenceHash is the original, data-dependent-branchy Zobrist
+// accumulation loop that Hash's branchless mask-and-XOR rewrite replaced,
+// kept here only as an independent reference implementation for
+// TestZobristBranchlessMatchesReference below - not production code.
+func referenceHash(data []byte, i int64, bins int64) int64 {
+	val := uint64(i)
+	var h uint64
+	for j := uint(0); j < 64; j++ {
+		if (val>>j)&1 == 1 {
+			offset := j * 8
+			h ^= binary.LittleEndian.Uint64(data[offset : offset+8])
+		}
+	}
+	return int64(h % uint64(bins))
+}
+
+// TestZobristBranchlessMatchesReference is a differential regression test
+// for Hash's branchless mask-and-XOR accumulation loop: confirms it produces
+// bit-for-bit identical output to the original branchy "if bit set, XOR in
+// word" loop (referenceHash above) across many random keys and several bin
+// counts, including a power-of-two bins (so the loop's own mask-and-XOR
+// math, not the final reduction, is what's actually exercised and checked).
+func TestZobristBranchlessMatchesReference(t *testing.T) {
+	h := New(mwc.New(42))
+	data := h.Gen()
+
+	src := rand.New(rand.NewSource(7))
+	const trials = 500000
+
+	for _, bins := range []int64{1, 2, 100, 128, 1 << 20} {
+		h.SetBins(bins)
+		h.SetM(uhash.Uint64ToM(bins))
+
+		for n := 0; n < trials; n++ {
+			i := src.Int63()
+			got := h.Hash(data, i)
+			want := referenceHash(data, i, bins)
+			if got != want {
+				t.Fatalf("bins=%d i=%d: Hash = %d, want %d (reference)", bins, i, got, want)
+			}
+		}
+	}
+}
 
 const (
 	EPSILON float64 = 0.05

@@ -23,12 +23,13 @@ import (
 )
 
 type tab struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 const (
@@ -38,8 +39,9 @@ const (
 // New creates a Tabulation Hashing implementation.
 func New(rng urand.Source) uhash.Uhash {
 	v := &tab{
-		u:    1.0,
-		bins: 1,
+		u:     1.0,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -81,7 +83,7 @@ func (v *tab) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(h & uint64(v.bins-1))
 	}
-	return int64(h % uint64(v.bins))
+	return int64(v.magic.Rem(h))
 }
 
 func (v *tab) Sign(data []byte, i int64) int8 {
@@ -114,6 +116,7 @@ func (v *tab) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 

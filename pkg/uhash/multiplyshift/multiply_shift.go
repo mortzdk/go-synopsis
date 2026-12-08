@@ -18,21 +18,23 @@ import (
 )
 
 type ms1uni struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 type ms2uni struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 const (
@@ -42,8 +44,9 @@ const (
 // New1Uni creates a Multiply-Shift hash.
 func New1Uni(rng urand.Source) uhash.Uhash {
 	var v *ms1uni = &ms1uni{
-		u:    1,
-		bins: 1,
+		u:     1,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -53,8 +56,9 @@ func New1Uni(rng urand.Source) uhash.Uhash {
 // New2Uni creates a Multiply-Shift hash.
 func New2Uni(rng urand.Source) uhash.Uhash {
 	var v *ms2uni = &ms2uni{
-		u:    2,
-		bins: 1,
+		u:     2,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -101,7 +105,7 @@ func (v *ms1uni) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(res >> (64 - v.m))
 	}
-	return int64(res % uint64(v.bins))
+	return int64(v.magic.Rem(res))
 }
 
 // Hash generates a hash.
@@ -113,7 +117,7 @@ func (v *ms2uni) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(res >> (64 - v.m))
 	}
-	return int64(res % uint64(v.bins))
+	return int64(v.magic.Rem(res))
 }
 
 // Sign generates a sign.
@@ -180,6 +184,7 @@ func (v *ms1uni) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 
@@ -189,6 +194,7 @@ func (v *ms2uni) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 

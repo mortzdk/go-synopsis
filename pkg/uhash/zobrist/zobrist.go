@@ -33,6 +33,7 @@ type zob struct {
 	m    uint8
 	u    float64
 	rng  urand.Source
+	isP2 bool
 }
 
 const (
@@ -65,10 +66,23 @@ func (v *zob) Hash(data []byte, i int64) int64 {
 	val := uint64(i)
 	var h uint64
 	for j := uint(0); j < 64; j++ {
-		if (val>>j)&1 == 1 {
-			offset := j * 8
-			h ^= binary.LittleEndian.Uint64(data[offset : offset+8])
-		}
+		offset := j * 8
+		word := binary.LittleEndian.Uint64(data[offset : offset+8])
+		// mask is all-ones when bit j of val is set, all-zeros otherwise -
+		// branchless equivalent of "if bit set, XOR in word". Unary minus on
+		// an unsigned value wraps modulo 2^64 (Go spec), so -(uint64(1))
+		// yields 0xFFFF...FFFF and -(uint64(0)) yields 0. This computes
+		// exactly the same final h as the original branchy loop for every
+		// input - Zobrist is an exact XOR of the random words selected by
+		// set bits of val, and this only changes how that selection is
+		// computed, avoiding the ~50% data-dependent branch misprediction
+		// the original "if (val>>j)&1 == 1" loop paid on every call.
+		mask := -((val >> j) & 1)
+		h ^= word & mask
+	}
+
+	if v.isP2 {
+		return int64(h & uint64(v.bins-1))
 	}
 	return int64(h % uint64(v.bins))
 }
@@ -98,15 +112,21 @@ func (v *zob) Universal() float64 {
 	return v.u
 }
 
+func (v *zob) updateIsP2() {
+	v.isP2 = v.m > 0 && (uint64(1)<<v.m) == uint64(v.bins)
+}
+
 func (v *zob) SetBins(w int64) {
 	if w <= 0 {
 		w = 1
 	}
 	v.bins = w
+	v.updateIsP2()
 }
 
 func (v *zob) SetM(m uint8) {
 	v.m = m
+	v.updateIsP2()
 }
 
 func (v *zob) Space() uint64 {
