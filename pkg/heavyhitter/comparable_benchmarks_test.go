@@ -362,6 +362,24 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 			}
 
 			// Sparse Recovery (Integer)
+			//
+			// k is sized identically to every sibling tracker above (setup.k),
+			// matching their "find the heaviest out of an unbounded universe"
+			// semantics. But Sparse Recovery's own correctness guarantee needs
+			// something different: its IBLT has b=2k buckets and needs roughly
+			// k *total distinct nonzero items in the whole stream* to decode
+			// cleanly - not just k heavy ones (see
+			// TestSparseRecoveryPhiTargetGuarantee in turnstile_correctness_test.go,
+			// which deliberately uses a stream with exactly k distinct items).
+			// The Uniform/Skewed/Sparse streams here have many thousands of
+			// distinct items, far beyond k, so the Recall_%/ActualErr/FalsePos
+			// numbers below are not a fair recall comparison against its
+			// neighbors - they reflect this benchmark's stream shape exceeding
+			// what Sparse Recovery is designed for, not a defect in the
+			// algorithm. turnstile_benchmarks_test.go's
+			// HierarchicalSparseRecoveryUpdate/Query size k = ceil(1/phi)
+			// against a stream Sparse Recovery is actually built for, and is
+			// the fair comparison point for its accuracy.
 			srIntHash := carterwegman.New2UniP2(mwc.New(42))
 			srIntFinger := carterwegman.New2UniP2(mwc.New(1337))
 			srInt, err := sparserecovery.New(srIntHash, srIntFinger, setup.k)
@@ -829,6 +847,11 @@ func BenchmarkComparableHH_Query(b *testing.B) {
 			}
 
 			// Sparse Recovery Integer
+			//
+			// This Query benchmark only times Space/throughput, not accuracy, so
+			// it is unaffected by the k-vs-universe-size mismatch explained in
+			// the Update benchmark above - but the same caveat applies if you
+			// try to read recall out of it indirectly.
 			srIntHash := carterwegman.New2UniP2(mwc.New(42))
 			srIntFinger := carterwegman.New2UniP2(mwc.New(1337))
 			srInt, err := sparserecovery.New(srIntHash, srIntFinger, setup.k)

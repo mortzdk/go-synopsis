@@ -78,6 +78,8 @@ func (sr *SparseRecovery) Space() uint64
 - **finger** (`uhash.Uhash`): a separate hash engine used only to compute each item's fingerprint, configured internally to a very low collision-probability range (a Mersenne-prime bin range). This is what lets the peeling decoder verify a candidate item is genuine before accepting it, rather than trusting an arithmetic coincidence in `S1`/`S0`.
 - **k** (`int`, must be `> 0`): the target sparsity - the expected maximum number of distinct non-zero items at query time. It directly sizes each table to `b = 2k` buckets (minimum 4); a larger `k` supports denser streams and improves the probability of full recovery, at a proportional memory cost (`d * b` buckets, `O(k)` total).
 
+> **`k` is not "top-K"**: unlike `SpaceSaving`/`MisraGries`/`sketchtopk`'s `k` (how many of the *heaviest* items to track out of an effectively unlimited universe), this `k` bounds the **total number of distinct non-zero items anywhere in the stream**, heavy or not - every item, however light, occupies a bucket and can break peeling for everyone if the stream has far more distinct items than `k`. Size `k` to your expected *total* item cardinality (e.g. `k = ceil(1/phi)` only works when the stream is itself genuinely that sparse in total - see `TestSparseRecoveryPhiTargetGuarantee`), not to how many heavy hitters you expect to find; a stream with many more than `k` distinct items (heavy or not) will see recovery degrade or fail outright, even for its true heavy items.
+
 ---
 
 ## Usage

@@ -116,6 +116,7 @@ Heavy hitters identify the top-`k` most frequent items in a stream.
    - **For Turnstile streams (with insertions and deletions)**:
      - Choose **[Group Testing](../pkg/heavyhitter/grouptesting)** to locate heavy hitter keys when keeping a candidate dictionary is not possible.
      - Choose **[Sparse Recovery](../pkg/heavyhitter/sparserecovery)** (IBLT peeling) if the final dataset is sparse and you need exact keys.
+   - **Important caveat for Sparse Recovery's `k`**: unlike every other tracker in the table above, `k` here is not a "top-`k`" slot count - it bounds the *total* number of distinct non-zero items anywhere in the stream, heavy or not (see that package's README's Parameters section). The `(k=100)` column assumes a stream that is itself genuinely that sparse in total item count; on a stream with many more distinct items than `k` - even if only a handful are heavy - recovery degrades or fails outright for every item, including the true heavy ones. It is not a drop-in alternative to Group Testing on an unbounded-cardinality stream: choose it only when you can bound how many distinct items the stream will ever contain, not merely how many you expect to be heavy.
 
 ---
 
