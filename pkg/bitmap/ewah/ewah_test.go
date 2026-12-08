@@ -13,6 +13,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/mortzdk/go-synopsis/pkg/bitmap/dense"
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/ewah"
 )
 
@@ -89,6 +90,108 @@ func TestEWAHBitmap_CompressionDecompression(t *testing.T) {
 	data2 := bv2.Data()
 	if !bytes.Equal(data, data2) {
 		t.Error("Decompressed representations differ after compression-decompression cycle")
+	}
+}
+
+// TestEWAHBitmap_CompressDecompressRoundTripFuzz exercises Compress/
+// Decompress's batched block I/O (readBlock's single 4-byte load, and
+// Decompress's writeClean/writeLiteral bulk writers) against many randomized
+// inputs, including numBits values that are NOT multiples of wordBits (32),
+// so the final-block bit-by-bit fallback path is also hit. For every trial,
+// the decompressed byte slice must be bit-for-bit identical to the original
+// input (restricted to [0, numBits)), and every bit must also agree with
+// Contains/Rank/Select on the compressed structure itself.
+func TestEWAHBitmap_CompressDecompressRoundTripFuzz(t *testing.T) {
+	rng := rand.New(rand.NewSource(20261208))
+
+	bitAt := func(data []byte, x uint64) bool {
+		byteIdx := x / 8
+		bitIdx := x % 8
+		if byteIdx >= uint64(len(data)) {
+			return false
+		}
+		return (data[byteIdx]>>bitIdx)&1 != 0
+	}
+
+	for trial := 0; trial < 300; trial++ {
+		// A mix of tiny, mid-sized (a few blocks), and larger (many marker
+		// groups) bit-lengths, deliberately including non-multiples of 32.
+		var numBits uint64
+		switch trial % 4 {
+		case 0:
+			numBits = uint64(rng.Intn(40)) // sub-block and single-block sizes
+		case 1:
+			numBits = uint64(32*rng.Intn(20) + rng.Intn(32)) // several blocks, misaligned tail
+		case 2:
+			numBits = uint64(32 * (rng.Intn(50) + 1)) // block-aligned
+		default:
+			numBits = uint64(rng.Intn(5000))
+		}
+
+		data := make([]byte, (numBits+7)/8)
+		rng.Read(data)
+
+		// Bias the data toward long runs of all-0/all-1 bytes so clean-run
+		// bulk fills are actually exercised, not just literal words.
+		if trial%3 == 0 {
+			for i := range data {
+				if rng.Intn(3) == 0 {
+					data[i] = 0x00
+				} else if rng.Intn(3) == 0 {
+					data[i] = 0xFF
+				}
+			}
+		}
+
+		b := ewah.New()
+		b.Compress(data, numBits)
+
+		decompressed := b.Decompress().Data()
+
+		var wantCard uint64
+		for x := uint64(0); x < numBits; x++ {
+			want := bitAt(data, x)
+			if want {
+				wantCard++
+			}
+			if got := bitAt(decompressed, x); got != want {
+				t.Fatalf("trial %d (numBits=%d): decompressed bit %d = %v, want %v", trial, numBits, x, got, want)
+			}
+			if got := b.Contains(x); got != want {
+				t.Fatalf("trial %d (numBits=%d): Contains(%d) = %v, want %v", trial, numBits, x, got, want)
+			}
+		}
+
+		if b.Cardinality() != wantCard {
+			t.Fatalf("trial %d (numBits=%d): Cardinality() = %d, want %d", trial, numBits, b.Cardinality(), wantCard)
+		}
+
+		if wantCard > 0 {
+			var rank uint64
+			for x := uint64(0); x < numBits; x++ {
+				if bitAt(data, x) {
+					rank++
+				}
+				if got := b.Rank(x); got != rank {
+					t.Fatalf("trial %d (numBits=%d): Rank(%d) = %d, want %d", trial, numBits, x, got, rank)
+				}
+			}
+
+			k := uint64(1)
+			for x := uint64(0); x < numBits; x++ {
+				if !bitAt(data, x) {
+					continue
+				}
+				sel, err := b.Select(k)
+				if err != nil {
+					t.Fatalf("trial %d (numBits=%d): Select(%d) error: %v", trial, numBits, k, err)
+				}
+				if sel != x {
+					t.Fatalf("trial %d (numBits=%d): Select(%d) = %d, want %d", trial, numBits, k, sel, x)
+				}
+				k++
+			}
+		}
 	}
 }
 
@@ -304,4 +407,159 @@ func TestEWAHBitmap_RankMaskAtTopBit(t *testing.T) {
 	if got, want := b.Rank(31), uint64(32); got != want {
 		t.Errorf("Rank(31) = %d, want %d (all 32 bits of the word)", got, want)
 	}
+}
+
+// checkEWAHAgainstReference cross-checks an EWAHBitmap against a
+// DenseBitmap ground truth of the same contents: Cardinality must match,
+// ForEach's ascending enumeration must be identical element-for-element
+// (which, since both structures start empty and ForEach visits every set
+// bit in order, implies every bit - set or clear - agrees across the whole
+// domain, not merely the sampled Contains/Rank/Select checks that follow),
+// a random sample of positions must agree via Contains, and Rank/Select
+// must agree at a random sample of indices/ranks.
+func checkEWAHAgainstReference(t *testing.T, label string, b *ewah.EWAHBitmap, ref *dense.DenseBitmap, universe uint64, rng *rand.Rand) {
+	t.Helper()
+
+	if b.Cardinality() != ref.Cardinality() {
+		t.Fatalf("%s: Cardinality() = %d, want %d", label, b.Cardinality(), ref.Cardinality())
+	}
+
+	var got, want []uint64
+	b.ForEach(func(x uint64) { got = append(got, x) })
+	ref.ForEach(func(x uint64) { want = append(want, x) })
+	if len(got) != len(want) {
+		t.Fatalf("%s: ForEach produced %d elements, want %d", label, len(got), len(want))
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			t.Fatalf("%s: ForEach element %d = %d, want %d", label, i, got[i], want[i])
+		}
+	}
+
+	// Sampled Contains checks across the whole domain (including positions
+	// never touched by either structure).
+	samples := 20000
+	if uint64(samples) > universe {
+		samples = int(universe)
+	}
+	for i := 0; i < samples; i++ {
+		x := uint64(rng.Int63n(int64(universe)))
+		if got, want := b.Contains(x), ref.Contains(x); got != want {
+			t.Fatalf("%s: Contains(%d) = %v, want %v", label, x, got, want)
+		}
+	}
+
+	// Sampled Rank checks.
+	for i := 0; i < 2000; i++ {
+		x := uint64(rng.Int63n(int64(universe)))
+		if got, want := b.Rank(x), ref.Rank(x); got != want {
+			t.Fatalf("%s: Rank(%d) = %d, want %d", label, x, got, want)
+		}
+	}
+
+	// Sampled Select checks.
+	card := ref.Cardinality()
+	if card > 0 {
+		for i := 0; i < 2000; i++ {
+			k := uint64(rng.Int63n(int64(card))) + 1
+			gotX, gotErr := b.Select(k)
+			wantX, wantErr := ref.Select(k)
+			if (gotErr == nil) != (wantErr == nil) {
+				t.Fatalf("%s: Select(%d) error = %v, want error = %v", label, k, gotErr, wantErr)
+			}
+			if gotErr == nil && gotX != wantX {
+				t.Fatalf("%s: Select(%d) = %d, want %d", label, k, gotX, wantX)
+			}
+		}
+	}
+}
+
+// TestEWAHBitmap_LargeAddFastPathStress specifically targets Add/Remove's
+// activeRLW-span fast path (see locateInActiveSpan): it builds large EWAH
+// bitmaps - large enough (universe well past maxDirtyCount*wordBits =
+// 32767*32 = 1,048,544 bits) to span multiple marker groups, so most Add
+// calls land strictly behind the tail-most marker and must correctly fall
+// back to the O(stream length) locateBlock walk, while Add calls that fill
+// in the remaining bits of the block(s) still under construction at the
+// very tail must correctly take the O(1) fast path - across monotonic runs,
+// scattered bits, and a mix of out-of-order Add/Remove, verifying every bit
+// against a DenseBitmap reference via Contains/Rank/Select/ForEach, per the
+// performance review's explicit ask for thorough regression coverage of
+// this specific optimization.
+func TestEWAHBitmap_LargeAddFastPathStress(t *testing.T) {
+	const universe = uint64(1_600_000) // ~50,000 blocks, ~1.5 marker groups (crosses the 32767-dirty-word marker boundary)
+
+	t.Run("MonotonicRun", func(t *testing.T) {
+		rng := rand.New(rand.NewSource(1))
+		b := ewah.New()
+		ref := dense.New()
+		for x := uint64(0); x < universe; x++ {
+			if got, want := b.Add(x), ref.Add(x); got != want {
+				t.Fatalf("Add(%d) = %v, want %v", x, got, want)
+			}
+		}
+		checkEWAHAgainstReference(t, "MonotonicRun", b, ref, universe, rng)
+	})
+
+	t.Run("ScatteredBits", func(t *testing.T) {
+		rng := rand.New(rand.NewSource(2))
+		b := ewah.New()
+		ref := dense.New()
+
+		// Insert in a shuffled (non-monotonic) order so many Adds land
+		// strictly behind the tail, forcing locateBlock fallbacks
+		// interleaved with activeRLW-span hits, across a sparse ~1-in-400
+		// density spread over the whole universe.
+		var xs []uint64
+		for x := uint64(0); x < universe; x += 400 {
+			xs = append(xs, x+uint64(rng.Int63n(400)))
+		}
+		rng.Shuffle(len(xs), func(i, j int) { xs[i], xs[j] = xs[j], xs[i] })
+
+		for _, x := range xs {
+			if got, want := b.Add(x), ref.Add(x); got != want {
+				t.Fatalf("Add(%d) = %v, want %v", x, got, want)
+			}
+		}
+		checkEWAHAgainstReference(t, "ScatteredBits", b, ref, universe, rng)
+	})
+
+	t.Run("MixedAddRemove", func(t *testing.T) {
+		rng := rand.New(rand.NewSource(3))
+		b := ewah.New()
+		ref := dense.New()
+
+		// Phase 1: monotonic fill of the whole universe (builds up many
+		// marker groups with long runs attached to the tail).
+		for x := uint64(0); x < universe; x++ {
+			b.Add(x)
+			ref.Add(x)
+		}
+
+		// Phase 2: a large number of random Add/Remove operations across
+		// the whole universe, exercising both the activeRLW fast path
+		// (operations on/near the tail-most marker's own span) and the
+		// locateBlock/splitCleanRunAt fallback (operations deep inside
+		// older, already-sealed marker groups), including re-adding
+		// previously removed bits and removing recently re-added ones.
+		for op := 0; op < 150000; op++ {
+			x := uint64(rng.Int63n(int64(universe)))
+			if rng.Float64() < 0.5 {
+				got, want := b.Add(x), ref.Add(x)
+				if got != want {
+					t.Fatalf("op %d: Add(%d) = %v, want %v", op, x, got, want)
+				}
+			} else {
+				got, want := b.Remove(x), ref.Remove(x)
+				if got != want {
+					t.Fatalf("op %d: Remove(%d) = %v, want %v", op, x, got, want)
+				}
+			}
+			if b.Cardinality() != ref.Cardinality() {
+				t.Fatalf("op %d: Cardinality() = %d, want %d", op, b.Cardinality(), ref.Cardinality())
+			}
+		}
+
+		checkEWAHAgainstReference(t, "MixedAddRemove", b, ref, universe, rng)
+	})
 }

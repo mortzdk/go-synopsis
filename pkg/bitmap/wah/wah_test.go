@@ -9,6 +9,7 @@ package wah_test
 
 import (
 	"bytes"
+	"math/rand"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitmap/wah"
@@ -90,6 +91,110 @@ func TestWAHBitmap_CompressionDecompression(t *testing.T) {
 	data2 := bv2.Data()
 	if !bytes.Equal(data, data2) {
 		t.Error("Decompressed representations differ after compression-decompression cycle")
+	}
+}
+
+// TestWAHBitmap_CompressDecompressRoundTripFuzz exercises Compress/
+// Decompress's batched block I/O (the Bytevector-backed Uint32 block reads
+// in Compress, and Decompress's writeLiteral/fillBits bulk writers) against
+// many randomized inputs, including numBits values that are NOT multiples of
+// the 31-bit block width, so the final-block bit-by-bit fallback path is
+// also hit. For every trial, the decompressed byte slice must be
+// bit-for-bit identical to the original input (restricted to [0, numBits)),
+// and every bit must also agree with Contains/Rank/Select on the compressed
+// structure itself.
+func TestWAHBitmap_CompressDecompressRoundTripFuzz(t *testing.T) {
+	rng := rand.New(rand.NewSource(20261208))
+
+	bitAt := func(data []byte, x uint64) bool {
+		byteIdx := x / 8
+		bitIdx := x % 8
+		if byteIdx >= uint64(len(data)) {
+			return false
+		}
+		return (data[byteIdx]>>bitIdx)&1 != 0
+	}
+
+	for trial := 0; trial < 300; trial++ {
+		// A mix of tiny, mid-sized (a few blocks), and larger (many fill/
+		// literal words) bit-lengths, deliberately including non-multiples
+		// of 31.
+		var numBits uint64
+		switch trial % 4 {
+		case 0:
+			numBits = uint64(rng.Intn(40)) // sub-block and single-block sizes
+		case 1:
+			numBits = uint64(31*rng.Intn(20) + rng.Intn(31)) // several blocks, misaligned tail
+		case 2:
+			numBits = uint64(31 * (rng.Intn(50) + 1)) // block-aligned
+		default:
+			numBits = uint64(rng.Intn(5000))
+		}
+
+		data := make([]byte, (numBits+7)/8)
+		rng.Read(data)
+
+		// Bias the data toward long runs of all-0/all-1 bytes so fill-run
+		// bulk fills are actually exercised, not just literal words.
+		if trial%3 == 0 {
+			for i := range data {
+				if rng.Intn(3) == 0 {
+					data[i] = 0x00
+				} else if rng.Intn(3) == 0 {
+					data[i] = 0xFF
+				}
+			}
+		}
+
+		b := wah.New()
+		b.Compress(data, numBits)
+
+		decompressed := b.Decompress().Data()
+
+		var wantCard uint64
+		for x := uint64(0); x < numBits; x++ {
+			want := bitAt(data, x)
+			if want {
+				wantCard++
+			}
+			if got := bitAt(decompressed, x); got != want {
+				t.Fatalf("trial %d (numBits=%d): decompressed bit %d = %v, want %v", trial, numBits, x, got, want)
+			}
+			if got := b.Contains(x); got != want {
+				t.Fatalf("trial %d (numBits=%d): Contains(%d) = %v, want %v", trial, numBits, x, got, want)
+			}
+		}
+
+		if b.Cardinality() != wantCard {
+			t.Fatalf("trial %d (numBits=%d): Cardinality() = %d, want %d", trial, numBits, b.Cardinality(), wantCard)
+		}
+
+		if wantCard > 0 {
+			var rank uint64
+			for x := uint64(0); x < numBits; x++ {
+				if bitAt(data, x) {
+					rank++
+				}
+				if got := b.Rank(x); got != rank {
+					t.Fatalf("trial %d (numBits=%d): Rank(%d) = %d, want %d", trial, numBits, x, got, rank)
+				}
+			}
+
+			k := uint64(1)
+			for x := uint64(0); x < numBits; x++ {
+				if !bitAt(data, x) {
+					continue
+				}
+				sel, err := b.Select(k)
+				if err != nil {
+					t.Fatalf("trial %d (numBits=%d): Select(%d) error: %v", trial, numBits, k, err)
+				}
+				if sel != x {
+					t.Fatalf("trial %d (numBits=%d): Select(%d) = %d, want %d", trial, numBits, k, sel, x)
+				}
+				k++
+			}
+		}
 	}
 }
 

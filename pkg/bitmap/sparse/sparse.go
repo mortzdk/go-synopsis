@@ -192,7 +192,7 @@ func (sb *SparseBitmap) recomputeCardinality() {
 	}
 }
 
-// ForEach calls f for each set bit in the bitmap.
+// ForEach calls f for each set bit in the bitmap, in ascending order.
 func (sb *SparseBitmap) ForEach(f func(uint64)) {
 	keys := make([]uint64, 0, len(sb.segments))
 	for k := range sb.segments {
@@ -200,21 +200,31 @@ func (sb *SparseBitmap) ForEach(f func(uint64)) {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 
+	isBE := bitvector.NativeEndian == binary.BigEndian
+
 	for _, k := range keys {
 		v := sb.segments[k]
 		base := k * SegmentSize
-		offset := uint64(0)
-		for offset < SegmentSize {
-			zeros, err := v.LeadingZerosInRange(offset, SegmentSize-offset)
-			if err != nil {
-				break
+		data := v.Data()
+		for i, w := range data {
+			if w == 0 {
+				continue
 			}
-			idx := offset + zeros
-			if idx >= SegmentSize {
-				break
+			wordBase := base + uint64(i)*64
+			temp := w
+			if !isBE {
+				for temp != 0 {
+					offset := uint64(bits.TrailingZeros64(temp))
+					f(wordBase + offset)
+					temp &= temp - 1
+				}
+			} else {
+				for temp != 0 {
+					lz := uint64(bits.LeadingZeros64(temp))
+					f(wordBase + lz)
+					temp &= ^(uint64(1) << (63 - lz))
+				}
 			}
-			f(base + idx)
-			offset = idx + 1
 		}
 	}
 }

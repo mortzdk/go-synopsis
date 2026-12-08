@@ -390,20 +390,31 @@ func (w *WAHBitmap) Compress(data []byte, numBits uint64) {
 		}
 	}
 
+	// src wraps the raw input bytes in a Bytevector so each full 31-bit block
+	// can be read with a single batched Uint32 call instead of 31 individual
+	// bit tests; only the stream's final, possibly-truncated block falls
+	// back to the bit-by-bit path below.
+	src := bytevector.New(numBits)
+	copy(src.Data(), data)
+
 	for blockIdx := uint64(0); blockIdx < totalBlocks; blockIdx++ {
 		// Read 31 bits from byte slice starting at bit offset blockIdx * 31
 		var blockVal uint32
 		startBit := blockIdx * 31
-		for i := uint64(0); i < 31; i++ {
-			bitPos := startBit + i
-			if bitPos >= numBits {
-				break
-			}
-			byteIdx := bitPos / 8
-			bitIdx := bitPos % 8
-			if byteIdx < uint64(len(data)) {
-				if (data[byteIdx] & (1 << bitIdx)) != 0 {
-					blockVal |= (1 << i)
+		if startBit+31 <= numBits {
+			blockVal, _ = src.Uint32(startBit, 31)
+		} else {
+			for i := uint64(0); i < 31; i++ {
+				bitPos := startBit + i
+				if bitPos >= numBits {
+					break
+				}
+				byteIdx := bitPos / 8
+				bitIdx := bitPos % 8
+				if byteIdx < uint64(len(data)) {
+					if (data[byteIdx] & (1 << bitIdx)) != 0 {
+						blockVal |= (1 << i)
+					}
 				}
 			}
 		}
@@ -442,7 +453,39 @@ func (w *WAHBitmap) Compress(data []byte, numBits uint64) {
 	flushFill()
 }
 
+// fillBits sets n consecutive bits starting at bitPos in bv to all-0 (ones
+// false) or all-1 (ones true), in up-to-64-bit chunks via SetUint64 instead
+// of one call per bit (or per 31-bit block). WAH's 31-bit blocks are not
+// byte-aligned, so unlike EWAH this cannot memset whole bytes directly, but
+// batching in 64-bit chunks still turns an O(n) bit-by-bit (or O(n/31)
+// block-by-block) fill into O(n/64) calls.
+func fillBits(bv *bytevector.Bytevector, bitPos uint64, n uint64, ones bool) {
+	var full uint64
+	if ones {
+		full = ^uint64(0)
+	}
+	for n > 0 {
+		chunk := uint64(64)
+		if chunk > n {
+			chunk = n
+		}
+		val := full
+		if chunk < 64 {
+			val &= (uint64(1) << chunk) - 1
+		}
+		bv.SetUint64(bitPos, chunk, val)
+		bitPos += chunk
+		n -= chunk
+	}
+}
+
 // Decompress decodes the WAH compressed words back into a Bytevector.
+//
+// Literal (non-fill) blocks are written with a single 31-bit batched
+// SetUint32 call instead of 31 individual bit stores; fill runs - which can
+// span many blocks - are bulk-filled via fillBits instead of being expanded
+// block-by-block. Only the stream's final, possibly-truncated block falls
+// back to the bit-by-bit path.
 func (w *WAHBitmap) Decompress() *bytevector.Bytevector {
 	if w.numBits == 0 {
 		return bytevector.New(0)
@@ -451,7 +494,15 @@ func (w *WAHBitmap) Decompress() *bytevector.Bytevector {
 	bv := bytevector.New(w.numBits)
 	var bitPos uint64
 
-	writeBlock := func(val uint32) {
+	writeLiteral := func(val uint32) {
+		if bitPos >= w.numBits {
+			return
+		}
+		if bitPos+31 <= w.numBits {
+			bv.SetUint32(bitPos, 31, val)
+			bitPos += 31
+			return
+		}
 		for i := uint64(0); i < 31; i++ {
 			if bitPos >= w.numBits {
 				return
@@ -463,21 +514,29 @@ func (w *WAHBitmap) Decompress() *bytevector.Bytevector {
 		}
 	}
 
+	writeFill := func(fillType bool, fillLen uint64) {
+		total := fillLen * 31
+		if !fillType || bitPos >= w.numBits {
+			bitPos += total
+			return
+		}
+		avail := total
+		if bitPos+avail > w.numBits {
+			avail = w.numBits - bitPos
+		}
+		fillBits(bv, bitPos, avail, true)
+		bitPos += total
+	}
+
 	for _, word := range w.words {
 		if (word & (1 << 31)) == 0 {
 			// Literal word
-			writeBlock(word & 0x7FFFFFFF)
+			writeLiteral(word & 0x7FFFFFFF)
 		} else {
 			// Fill word
 			fillType := (word & (1 << 30)) != 0
-			fillLen := word & 0x3FFFFFFF
-			var blockVal uint32
-			if fillType {
-				blockVal = 0x7FFFFFFF
-			}
-			for i := uint32(0); i < fillLen; i++ {
-				writeBlock(blockVal)
-			}
+			fillLen := uint64(word & 0x3FFFFFFF)
+			writeFill(fillType, fillLen)
 		}
 	}
 

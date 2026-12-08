@@ -169,21 +169,42 @@ func (db *DenseBitmap) grow(newSize uint64) {
 	db.bv = newBv
 }
 
-// ForEach calls f for each set bit in the bitmap.
+// ForEach calls f for each set bit in the bitmap, in ascending order.
 func (db *DenseBitmap) ForEach(f func(uint64)) {
-	bits := db.bv.Bits()
-	offset := uint64(0)
-	for offset < bits {
-		zeros, err := db.bv.LeadingZerosInRange(offset, bits-offset)
-		if err != nil {
+	isBE := bitvector.NativeEndian == binary.BigEndian
+	data := db.bv.Data()
+	totalBits := db.bv.Bits()
+
+	for i, w := range data {
+		if w == 0 {
+			continue
+		}
+		base := uint64(i) * 64
+		if base >= totalBits {
 			break
 		}
-		idx := offset + zeros
-		if idx >= bits {
-			break
+		temp := w
+		if !isBE {
+			for temp != 0 {
+				offset := uint64(bits.TrailingZeros64(temp))
+				idx := base + offset
+				if idx >= totalBits {
+					break
+				}
+				f(idx)
+				temp &= temp - 1
+			}
+		} else {
+			for temp != 0 {
+				lz := uint64(bits.LeadingZeros64(temp))
+				idx := base + lz
+				if idx >= totalBits {
+					break
+				}
+				f(idx)
+				temp &= ^(uint64(1) << (63 - lz))
+			}
 		}
-		f(idx)
-		offset = idx + 1
 	}
 }
 
