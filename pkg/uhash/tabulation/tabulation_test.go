@@ -139,6 +139,37 @@ func testUniversalityCollisionRate(t *testing.T, hash uhash.Uhash, w int64, name
 	}
 }
 
+// TestTabulationMagicDivRemMatchesHardwareModulo is a differential
+// regression test for the libdivide-style magic-number reduction
+// (pkg/uhash.MagicDiv) that Hash's non-power-of-two fallback now uses
+// instead of a runtime "h % bins": confirms it is bit-for-bit identical to
+// Go's own "%" (a hardware DIVQ) across many random dividends, for a range
+// of small/large/near-power-of-two divisors. See pkg/uhash/magicdiv_test.go
+// for the exhaustive version covering edge values across the full uint64
+// range.
+func TestTabulationMagicDivRemMatchesHardwareModulo(t *testing.T) {
+	divisors := []uint64{
+		3, 7, 100, 1000,
+		1<<16 - 1, 1<<16 + 1,
+		1<<32 - 1, 1<<32 + 1,
+		1<<62 - 1, 1<<62 + 1,
+	}
+
+	src := rand.New(rand.NewSource(2024))
+	const trials = 200000
+
+	for _, d := range divisors {
+		md := uhash.NewMagicDiv(d)
+		for n := 0; n < trials; n++ {
+			x := src.Uint64()
+			want := x % d
+			if got := md.Rem(x); got != want {
+				t.Fatalf("MagicDiv(%d).Rem(%d) = %d, want %d", d, x, got, want)
+			}
+		}
+	}
+}
+
 func TestTabulationUniversalityCollisionRate(t *testing.T) {
 	testUniversalityCollisionRate(t, New(mwc.New(42)), 1024, "Tabulation")
 }

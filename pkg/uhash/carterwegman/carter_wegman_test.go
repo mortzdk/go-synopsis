@@ -283,6 +283,39 @@ func TestReduceMersenne61AgreesWithNaiveMul64Path(t *testing.T) {
 	}
 }
 
+// TestCarterWegmanMagicDivRemMatchesHardwareModulo is a differential
+// regression test for the libdivide-style magic-number reduction
+// (pkg/uhash.MagicDiv) that Hash's non-power-of-two fallback now uses
+// instead of a runtime "val % bins": confirms it is bit-for-bit identical to
+// Go's own "%" (a hardware DIVQ) across many random dividends, for bins
+// values spanning this package's own moduli (prime, mersenne) and a range of
+// small/large/near-power-of-two divisors. See pkg/uhash/magicdiv_test.go for
+// the exhaustive version covering edge values across the full uint64 range.
+func TestCarterWegmanMagicDivRemMatchesHardwareModulo(t *testing.T) {
+	divisors := []uint64{
+		3, 7, 100, 1000,
+		uint64(prime),
+		uint64(mersenne),
+		1<<16 - 1, 1<<16 + 1,
+		1<<32 - 1, 1<<32 + 1,
+		1<<62 - 1, 1<<62 + 1,
+	}
+
+	src := rand.New(rand.NewSource(2024))
+	const trials = 200000
+
+	for _, d := range divisors {
+		md := uhash.NewMagicDiv(d)
+		for n := 0; n < trials; n++ {
+			x := src.Uint64()
+			want := x % d
+			if got := md.Rem(x); got != want {
+				t.Fatalf("MagicDiv(%d).Rem(%d) = %d, want %d", d, x, got, want)
+			}
+		}
+	}
+}
+
 func TestCarterWegmanUniversal(t *testing.T) {
 	h1 := New1Uni(mwc.New(42))
 	h2 := New1UniP2(mwc.New(42))

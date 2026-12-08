@@ -84,6 +84,21 @@ func (v *poly) Hash(data []byte, i int64) int64 {
 	hi3, _ := bits.Add64(hi2, 0, carry2)
 
 	// Now (hi3, lo3) < bins * 2^64, so Div64 is safe.
+	//
+	// This is intentionally still a hardware DIVQ (bits.Div64), not the
+	// libdivide-style magic-multiplier reduction used by the other
+	// non-power-of-two uhash families (pkg/uhash.MagicDiv, wired into
+	// carterwegman/multiplyshift/pmplus/tabulation/twistedtabulation). Those
+	// all reduce a single 64-bit value modulo bins; this reduces a genuine
+	// 128-bit dividend (hi3:lo3) modulo a 64-bit bins. Deriving a correct
+	// magic multiplier for a 128-bit-by-64-bit division requires a
+	// materially different (and considerably more error-prone) derivation -
+	// effectively a 128-bit mulhi against a >64-bit magic constant - and
+	// getting it subtly wrong at edge values would silently corrupt every
+	// Hash() result for non-power-of-two bins. Per this package's own
+	// optimization review, the risk of an unverified 128-bit magic-number
+	// derivation outweighs the win here, so this call site is left as-is;
+	// the other five families (64-bit-dividend case) were converted instead.
 	_, rem := bits.Div64(hi3, lo3, uint64(v.bins))
 	return int64(rem)
 }

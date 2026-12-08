@@ -22,39 +22,43 @@ import (
 )
 
 type cw1uni struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 type cw2uni struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 type cw1unip2 struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 type cw2unip2 struct {
-	bins int64
-	seed uint64
-	m    uint8
-	u    float64
-	rng  urand.Source
-	isP2 bool
+	bins  int64
+	seed  uint64
+	m     uint8
+	u     float64
+	rng   urand.Source
+	isP2  bool
+	magic uhash.MagicDiv
 }
 
 const (
@@ -66,8 +70,9 @@ const (
 // New1Uni creates a Carter Wegman hash.
 func New1Uni(rng urand.Source) uhash.Uhash {
 	var v *cw1uni = &cw1uni{
-		u:    1,
-		bins: 1,
+		u:     1,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -77,8 +82,9 @@ func New1Uni(rng urand.Source) uhash.Uhash {
 // New2Uni creates a Carter Wegman hash.
 func New2Uni(rng urand.Source) uhash.Uhash {
 	var v *cw2uni = &cw2uni{
-		u:    2,
-		bins: 1,
+		u:     2,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -88,8 +94,9 @@ func New2Uni(rng urand.Source) uhash.Uhash {
 // New1UniP2 creates a Carter Wegman hash.
 func New1UniP2(rng urand.Source) uhash.Uhash {
 	var v *cw1unip2 = &cw1unip2{
-		u:    1,
-		bins: 1,
+		u:     1,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -99,8 +106,9 @@ func New1UniP2(rng urand.Source) uhash.Uhash {
 // New2UniP2 creates a Carter Wegman hash.
 func New2UniP2(rng urand.Source) uhash.Uhash {
 	var v *cw2unip2 = &cw2unip2{
-		u:    2,
-		bins: 1,
+		u:     2,
+		bins:  1,
+		magic: uhash.NewMagicDiv(1),
 	}
 	v.SetSource(rng)
 	v.Seed(defaultSeed)
@@ -199,7 +207,7 @@ func (v *cw1uni) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(val >> (64 - v.m))
 	}
-	return int64(val % uint64(v.bins))
+	return int64(v.magic.Rem(val))
 }
 
 func (v *cw2uni) Hash(data []byte, i int64) int64 {
@@ -228,7 +236,7 @@ func (v *cw2uni) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(val >> (64 - v.m))
 	}
-	return int64(val % uint64(v.bins))
+	return int64(v.magic.Rem(val))
 }
 
 func (v *cw1unip2) Hash(data []byte, i int64) int64 {
@@ -244,7 +252,7 @@ func (v *cw1unip2) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
-	return int64(res % uint64(v.bins))
+	return int64(v.magic.Rem(res))
 }
 
 func (v *cw2unip2) Hash(data []byte, i int64) int64 {
@@ -257,7 +265,7 @@ func (v *cw2unip2) Hash(data []byte, i int64) int64 {
 	if v.isP2 {
 		return int64(res & uint64(v.bins-1))
 	}
-	return int64(res % uint64(v.bins))
+	return int64(v.magic.Rem(res))
 }
 
 // reduceMersenne61 reduces a 128-bit value hi:lo modulo the Mersenne prime
@@ -407,6 +415,7 @@ func (v *cw1uni) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 
@@ -415,6 +424,7 @@ func (v *cw2uni) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 
@@ -423,6 +433,7 @@ func (v *cw1unip2) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 
@@ -431,6 +442,7 @@ func (v *cw2unip2) SetBins(w int64) {
 		w = 1
 	}
 	v.bins = w
+	v.magic = uhash.NewMagicDiv(uint64(w))
 	v.updateIsP2()
 }
 
