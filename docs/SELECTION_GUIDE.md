@@ -18,6 +18,7 @@ Universal hash functions are the mathematical foundation of sketches, filters, a
 | **[Poly1305](../pkg/uhash)** | almost-universal | **~33.6 ns** | None | 48 B | Cryptographic-strength universal evaluation |
 | **[PM+](../pkg/uhash)** | almost-universal | **~16.7 - 17.9 ns** | Modulo division ($2^{61}-1$) | 48 B | Hashing large integer keys with high statistical uniformity |
 | **[Tabulation](../pkg/uhash)** | 3-independent | **~32.9 ns** | None | 16 KB | General-purpose sketches (Cuckoo hashing, Count-Sketch) |
+| **[Twisted Tabulation (P2)](../pkg/uhash)** | 2-universal (exact) + stronger Chernoff concentration | comparable to Tabulation | None (bitwise mask) | ~18 KB | Keys that may be adversarially correlated, where simple Tabulation's independence alone isn't a strong enough guarantee |
 | **[Zobrist](../pkg/uhash)** | $k$-independent | **~348.9 ns** | None | 48 B | Incremental/combinatorial board-game hashing |
 
 ### Selection Decision Tree
@@ -29,6 +30,8 @@ Universal hash functions are the mathematical foundation of sketches, filters, a
    - Choose **[CLHASH](../pkg/uhash)** for rapid vectorization of large blocks on x86-64.
 4. **Do you need incremental hashes for state changes?**
    - Choose **[Zobrist](../pkg/uhash)** (which evaluates state changes step-by-step).
+5. **Are your keys potentially adversarially correlated, not just arbitrary/random?**
+   - Choose **[Twisted Tabulation](../pkg/uhash)** over plain Tabulation. It keeps the exact same `1/m` pairwise collision bound (`Universal()=1.0`) and a near-identical cost profile, but a low-cost Feistel-style twist proves materially stronger Chernoff-style tail concentration over the whole key universe rather than just the bucket count - useful wherever simple Tabulation's 3-independence alone isn't a strong enough guarantee (e.g. small bucket counts like a coin-toss hash, or keys chosen by an adversary aware of the hash family).
 
 ---
 
@@ -38,18 +41,52 @@ Sketches estimate the frequency of items in a high-velocity stream using sub-lin
 
 | Algorithm | Stream Model | Error Bound | Update (P2) | Point (P2) | Space | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Count-Min (CM)](../pkg/frequency)** | Cash-Register | $L_1$ (overestimation) | **~32.2 ns** | **~26.7 ns** | $O(1/\epsilon \log(1/\delta))$ | Standard streaming frequencies where overestimation is acceptable |
-| **[Count-Median (CD)](../pkg/frequency)** | Cash-Register | $L_1$ (reduced bias) | **~55.3 ns** | **~66.6 ns** | $O(1/\epsilon \log(1/\delta))$ | Minimizing positive collision bias on cash-register streams |
-| **[Count-Sketch (CS)](../pkg/frequency)** | Turnstile | $L_2$ (unbiased) | **~818.1 ns** | **~1095 ns** | $O(1/\epsilon^2 \log(1/\delta))$ | Streams with insertions and deletions, or highly skewed distributions |
+| **[Count-Min (CM)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (overestimation) | **~32.2 ns** | **~26.7 ns** | $O(1/\epsilon \log(1/\delta))$ | Standard streaming frequencies where overestimation is acceptable |
+| **[Count-Min with Conservative Update (CMS-CU)](../pkg/frequency)** | Cash-Register | $L_1$ (overestimation, never worse than CM) | ~1.5-2x CM's Update (extra min-scan) | ~CM's Point | $O(1/\epsilon \log(1/\delta))$ | Cash-register-only streams where CM's overestimation should be minimized at no extra space cost |
+| **[Count-Median (CD)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (reduced bias) | **~55.3 ns** | **~66.6 ns** | $O(1/\epsilon \log(1/\delta))$ | Minimizing positive collision bias on cash-register streams |
+| **[Count-Sketch (CS)](../pkg/frequency)** | Turnstile (strict)* | $L_2$ (unbiased) | **~818.1 ns** | **~1095 ns** | $O(1/\epsilon^2 \log(1/\delta))$ | Streams with insertions and deletions, or highly skewed distributions |
 | **[WavingSketch](../pkg/frequency)** | Cash-Register | Unbiased (Swapping) | **~904.4 ns** | **~1189 ns** | $O(\text{buckets})$ | High-throughput, low-error tracking of Zipfian streams |
-| **[SBF (Spectral Bloom Filter)](../pkg/frequency)** | Cash-Register | Compact membership + count | **~96.4 ns** | **~96.8 ns** | Very low | Very small streams, set cardinality checks, or membership counts |
+| **[SBF (Spectral Bloom Filter)](../pkg/frequency)** | Turnstile (strict)* | Compact membership + count | **~96.4 ns** | **~96.8 ns** | Very low | Very small streams, set cardinality checks, or membership counts |
+
+\* "Turnstile (strict)": decrements are allowed as long as every item's true frequency stays non-negative at all times (per `AGENTS.md`'s stream-model convention); decrementing an item below its true zero point is a caller error none of these sketches can detect.
 
 > [!TIP]
 > Always prefer power-of-two (P2) constructors (e.g. `NewCountMinP2`) over standard ones. P2 variants run up to **2.5x faster** due to bitwise division optimizations.
 
 ---
 
-## 3. Heavy Hitters ([pkg/heavyhitter](../pkg/heavyhitter))
+## 3. Cardinality Estimation ([pkg/cardinality](../pkg/cardinality))
+
+Cardinality estimators approximate the number of distinct items seen in a stream using sub-linear memory - from a few dozen bytes up to a few KB, regardless of whether the stream has thousands or billions of distinct values.
+
+| Algorithm | Representation | Add (ns/op) | Estimate (ns/op) | Space (p=12) | Error (ARE) | Best For |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **[HyperLogLog (HLL)](../pkg/cardinality/hyperloglog)** | Dense registers, harmonic mean | **~8.6 ns** | ~8.2 µs | 4,136 B | ~2.8% | The standard default for high-cardinality streaming pipelines |
+| **[HyperLogLog++ (HLL++)](../pkg/cardinality/hyperloglogplusplus)** | Sparse list, converts to dense | **~11.1 ns** | ~11.1 µs | 4,192 B (dense) | ~2.8% | Workloads where low-to-moderate cardinalities dominate and the sparse representation's memory savings matter |
+| **[LinearCounting](../pkg/cardinality/linear)** | Bitset | ~29.2 ns | **~32.4 ns** | 8,248 B | **~0.5%** | Small-to-moderate, bounded-cardinality streams needing the best accuracy per byte |
+| **[AdaptiveCounting](../pkg/cardinality/adaptive)** | LinearCounting + LogLog hybrid | ~9.8 ns | ~6.6 µs | 4,144 B | ~4.3% | Streams whose cardinality isn't known in advance - transitions automatically between the two regimes |
+| **[LogLog](../pkg/cardinality/loglog)** | Dense registers, geometric mean | ~9.3 ns | ~6.5 µs | 4,136 B | ~4.3% | Baseline comparison; superseded by HyperLogLog's lower variance at equal space |
+| **[MinCount (k-Minimum Values)](../pkg/cardinality/mincount)** | Bounded min-heap of hashes | ~19.5 ns | **~7.1 ns** | 6,072 B | ~2.8% | Workloads that call `Estimate()` far more often than `Add` - its estimate needs no per-call register sweep |
+| **[HyperBitBit](../pkg/cardinality/hyperbitbit)** | Two 64-bit words | **~8.5 ns** | ~37.2 ns | **24 B** | ~25.8% | Ultra-constrained memory (a hard cap under 1 KB) where a rough approximation is acceptable |
+| **[FM_Sketch (Flajolet-Martin)](../pkg/cardinality/fm)** | Trailing-zero bit vectors | ~17.7 ns | ~52.7 µs | 32,816 B | ~1.0% | Historical/baseline comparison; superseded by every other algorithm here on both space and `Estimate()` latency |
+
+(Measured at precision $p=12$ (4,096 registers / buckets) on a Uniform distribution with ~43,300 true distinct values; see [pkg/cardinality/cardinality_benchmark_test.go](../pkg/cardinality/cardinality_benchmark_test.go). `Estimate()` latency varies by 3+ orders of magnitude across algorithms because several (`HyperLogLog`, `HyperLogLog++`, `LogLog`, `AdaptiveCounting`, `FM_Sketch`) recompute a fresh $O(m)$ pass over every register on each call, while `LinearCounting` and `MinCount` do not - this matters far more than `Add` latency for workloads that query cardinality frequently, e.g. a live dashboard.)
+
+### Selection Decision Tree
+1. **Is this a standard high-cardinality pipeline with no unusual constraints?**
+   - Choose **[HyperLogLog](../pkg/cardinality/hyperloglog)** at $p=12$ (4,096 registers). It's the industry-standard default for good reason: predictable $1.04/\sqrt{m}$ error, moderate space, and bias correction only matters more at the margins HLL++ targets.
+2. **Is memory hard-capped under 1 KB?**
+   - Choose **[HyperBitBit](../pkg/cardinality/hyperbitbit)**. Its ~25% error is the price of a 24-byte footprint - acceptable for rough cardinality triggers, not for billing-grade counts.
+3. **Is the stream's cardinality small, bounded, or unknown in advance?**
+   - Choose **[LinearCounting](../pkg/cardinality/linear)** for the best accuracy-per-byte at small/bounded scale, or **[AdaptiveCounting](../pkg/cardinality/adaptive)** if cardinality could swing between small and large and you don't want to pick in advance.
+4. **Do low-to-moderate cardinalities dominate your workload, with memory at a premium while counts stay small?**
+   - Choose **[HyperLogLog++](../pkg/cardinality/hyperloglogplusplus)**. Its sparse representation only pays HyperLogLog's full dense-register cost once the stream outgrows it.
+5. **Is `Estimate()` called far more often than `Add()` (e.g. a live-updating dashboard)?**
+   - Choose **[MinCount](../pkg/cardinality/mincount)**, whose `Estimate()` doesn't re-scan a full register array on every call, unlike the HLL/LogLog family.
+
+---
+
+## 4. Heavy Hitters ([pkg/heavyhitter](../pkg/heavyhitter))
 
 Heavy hitters identify the top-$k$ most frequent items in a stream.
 
@@ -58,6 +95,7 @@ Heavy hitters identify the top-$k$ most frequent items in a stream.
 | **[Misra-Gries](../pkg/heavyhitter/misragries)** | Cash-Register | Exact Key | **~131.6 ns** | **~3.6 µs** | **4.6 KB** | Minimal-overhead deterministic tracking |
 | **[Space Saving](../pkg/heavyhitter/spacesaving)** | Cash-Register | Exact Key | **~138.5 ns** | **~1.6 µs** | **9.7 KB** | Deterministic tracking with low frequency error bounds |
 | **[Lossy Counting](../pkg/heavyhitter/lossycounting)** | Cash-Register | Exact Key | **~150.5 ns** | **~1.7 µs** | **6.3 KB** | Simple epoch-based deterministic tracking |
+| **[HeavyKeeper](../pkg/heavyhitter/heavykeeper)** | Cash-Register | Approximate (fingerprint) | **~355.6 ns** | **~1.0 µs** | **~57.9 KB** | Skewed streams with many low-frequency "mouse" flows contending for buckets against a few "elephant" flows |
 | **[Count-Min Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~261.3 ns** | **~1.5 µs** | **26.1 KB** | Cash-register tracking under high collision risk |
 | **[Count-Median Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~333.2 ns** | **~1.6 µs** | **26.3 KB** | Collision mitigation with low query latency |
 | **[Group Testing](../pkg/heavyhitter/grouptesting)** | Turnstile | Randomized | **~342.7 ns** | **~38.1 µs** | **624 KB** | Recovering heavy keys under heavy deletions |
@@ -74,13 +112,14 @@ Heavy hitters identify the top-$k$ most frequent items in a stream.
      - Choose **[Misra-Gries](../pkg/heavyhitter/misragries)** for the lowest memory footprint and update latency.
      - Choose **[Space Saving](../pkg/heavyhitter/spacesaving)** for high accuracy on elements near the threshold.
      - Choose **[Lossy Counting](../pkg/heavyhitter/lossycounting)** for simple, stable frequency buckets.
+     - Choose **[HeavyKeeper](../pkg/heavyhitter/heavykeeper)** when the exact-key trackers above are prone to swapping out real heavy hitters under heavy collision pressure: its probabilistic exponential-decay eviction specifically biases retention toward high-frequency items instead of evicting deterministically, at the cost of using a fingerprint (not the exact key) to detect bucket matches.
    - **For Turnstile streams (with insertions and deletions)**:
      - Choose **[Group Testing](../pkg/heavyhitter/grouptesting)** to locate heavy hitter keys when keeping a candidate dictionary is not possible.
      - Choose **[Sparse Recovery](../pkg/heavyhitter/sparserecovery)** (IBLT peeling) if the final dataset is sparse and you need exact keys.
 
 ---
 
-## 4. Discrete Distribution Samplers ([pkg/sampling/solitaire](../pkg/sampling/solitaire))
+## 5. Discrete Distribution Samplers ([pkg/sampling/solitaire](../pkg/sampling/solitaire))
 
 Discrete samplers draw indices from a fixed probability distribution of size $N$.
 
@@ -100,7 +139,7 @@ Discrete samplers draw indices from a fixed probability distribution of size $N$
 
 ---
 
-## 5. Independent Subset Samplers ([pkg/sampling/subset](../pkg/sampling/subset))
+## 6. Independent Subset Samplers ([pkg/sampling/subset](../pkg/sampling/subset))
 
 Independent subset samplers select a random subset of elements where each element $i$ is included with probability $p_i$.
 
@@ -110,7 +149,7 @@ Independent subset samplers select a random subset of elements where each elemen
 
 ---
 
-## 6. Reservoir Samplers ([pkg/sampling/reservoir](../pkg/sampling/reservoir))
+## 7. Reservoir Samplers ([pkg/sampling/reservoir](../pkg/sampling/reservoir))
 
 Reservoir samplers draw a fixed-size $k$-sample of elements from a streaming source.
 
@@ -128,7 +167,7 @@ Reservoir samplers draw a fixed-size $k$-sample of elements from a streaming sou
 
 ---
 
-## 7. Bitvectors ([pkg/bitvector](../pkg/bitvector))
+## 8. Bitvectors ([pkg/bitvector](../pkg/bitvector))
 
 Bitvectors provide optimized, allocation-free bit manipulation and query operations.
 
@@ -143,7 +182,7 @@ A rank query returns the number of set bits (1s) in the range `[0, i)` of the bi
 
 * **[Rank9](../pkg/bitvector/rank/rank9)**: **Fastest overall (~32.5 ns/op)**. Interleaved directory with ~25% space overhead.
 * **[Interleaved](../pkg/bitvector/rank/interleaved)**: **Fast (~39.5 ns/op)** with ~12.5% space overhead.
-* **[Poppy](../pkg/bitvector/rank/poppy)**: **Most space-efficient (~56.1 ns/op)** with < 4% space overhead.
+* **[Poppy](../pkg/bitvector/rank/poppy)**: **Most space-efficient (~56.1 ns/op)** with ~3.2% space overhead (the paper's real 3-level interleaved L0/L1/L2 directory).
 * **[Classic Jacobson](../pkg/bitvector/rank/classic)**: Standard Jacobson lookup table (~48.9 ns/op).
 * **[EF (Elias-Fano)](../pkg/bitvector/rank/ef)**: Minimal space, average $O(1)$ rank.
 * **[RRR](../pkg/bitvector/rank/rrr)**: Entropy-compressed rank queries (~140.6 ns/op).
@@ -159,7 +198,41 @@ A select query returns the 0-indexed position of the `j`-th set bit (1) in the b
 
 ---
 
-## 8. Generic Collections ([pkg/collection](../pkg/collection))
+## 9. Bitmaps ([pkg/bitmap](../pkg/bitmap))
+
+Bitmaps layer set/membership/range operations (Add, Contains, Union, Intersection, Rank, Select) on top of a bitvector, trading representation for different space/speed profiles depending on how dense or clustered the set bits are.
+
+| Implementation | Add (Sequential) | Add (Random) | Contains | Union | Intersection | Best For |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **[Dense (Wordvector)](../pkg/bitmap/dense)** | 29.33 ns | **21.87 ns** | 19.53 ns | 7,419 ns | 5,674 ns | Universes where set bits are common enough that a flat bit array is cheap |
+| **[Sparse (Wordvector)](../pkg/bitmap/sparse)** | 38.50 ns | 39.39 ns | 22.75 ns | 6,698 ns | **4,867 ns** | Scattered bits over a huge universe, when WAH/EWAH/Roaring's extra structure isn't needed |
+| **[WAH](../pkg/bitmap/wah)** | **11.29 ns** | 141,718 ns | 408.90 ns | 26,183 ns | 26,879 ns | Long, contiguous runs - its 31-bit fill-word encoding wins hardest exactly there, and `Union`/`Intersection` merge directly in the compressed domain |
+| **[EWAH](../pkg/bitmap/ewah)** | 26.36 ns | 126,022 ns | **16.97 ns** | 22,085 ns | 22,984 ns | The same compressed-domain-merge profile as WAH with 32-bit (not 31-bit) literal words - usually a close space/speed tradeoff against WAH, occasionally better on one or the other depending on run structure |
+| **[Roaring (Wrapper)](../pkg/bitmap/roaring)** | 22.65 ns | 157.30 ns | 23.28 ns | **6,322 ns** | 10,748 ns | General-purpose mixed-density sets - by far the best `Add/Random` latency of the compressed formats, and typically the smallest footprint for scattered data (see space table below) |
+
+### Space Footprint (Bytes, via `Add`, not `Compress`)
+
+| Distribution | Dense | Sparse | WAH | EWAH | Roaring | Optimal choice |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Dense (Contiguous 10K)** | 2,080 | 8,296 | 1,292 | **1,256** | 8,202 | EWAH |
+| **Sparse Scattered (1K over 1M range)** | 158,088 | 132,016 | 7,744 | 11,676 | **2,038** | Roaring |
+| **Periodic/Structured (every 10th to 100K)** | 16,416 | 16,544 | 12,904 | **12,504** | 15,096 | EWAH |
+
+(See [pkg/bitmap/README.md](../pkg/bitmap/README.md) for the full benchmark methodology and a Rank/Select comparison across all 5 implementations, including the external static rank/select indexes - e.g. Rank9, Select9 - that `Dense`/`WAH`/`EWAH` can export their backing bitvector to for a large additional speedup over their own built-in uncached Rank/Select.)
+
+### Selection Decision Tree
+1. **Do you know your data is dense or contiguous?**
+   - Choose **[Dense](../pkg/bitmap/dense)** for raw bit-twiddling speed, or **[EWAH](../pkg/bitmap/ewah)**/**[WAH](../pkg/bitmap/wah)** if long runs dominate and space matters more than random-insert speed.
+2. **Is your set sparse and scattered over a huge universe, with unpredictable insert order?**
+   - Choose **[Roaring](../pkg/bitmap/roaring)** first - it has by far the best random-insert latency of the compressed formats and is usually smallest for scattered data. Fall back to **[Sparse](../pkg/bitmap/sparse)** if you specifically want to avoid Roaring's external dependency.
+3. **Do you need fast `Union`/`Intersection` over compressed, run-length-heavy bitmaps?**
+   - Choose **[WAH](../pkg/bitmap/wah)** or **[EWAH](../pkg/bitmap/ewah)** - both merge directly in the compressed domain (no decompress/recompress round-trip), making large-scale set algebra over long runs fast without materializing the full universe.
+4. **Is insert order known to be append-only/batch, not random single-bit updates?**
+   - Any of `WAH`/`EWAH`'s `Add(Sequential)` numbers above are competitive; avoid them for random-order inserts, where their per-insert cost is 3-4 orders of magnitude worse than Dense/Sparse/Roaring.
+
+---
+
+## 10. Generic Collections ([pkg/collection](../pkg/collection))
 
 Generic collections eliminate runtime interface boxing, optimizing throughput on hot data paths.
 
@@ -172,7 +245,7 @@ Generic collections eliminate runtime interface boxing, optimizing throughput on
 
 ---
 
-## 9. Selection & Median Finding ([pkg/median](../pkg/median))
+## 11. Selection & Median Finding ([pkg/median](../pkg/median))
 
 Selection algorithms find the $k$-th smallest element (or median) of an unsorted slice in-place.
 
@@ -182,10 +255,11 @@ Selection algorithms find the $k$-th smallest element (or median) of an unsorted
 * **[Wirth](../pkg/median)**: Simplest nested pivot, zero float/PRNG overhead. Fast on small arrays.
 * **[RandomizedQS](../pkg/median)**: Randomized pivot accepting local `urand.Source`. Guarantees $O(N)$ average time against adversarial inputs.
 * **[Sort (pdqsort)](../pkg/median)**: Pattern-defeating quicksort. Fastest for extremely small slices ($N < 100$).
+* **[MedianOfMedians](../pkg/median)** (BFPRT): The only algorithm here with a worst-case (not just expected) $O(N)$ guarantee, at a materially higher constant factor (the package's own benchmarks show it 3-7x slower in practice than the expected-$O(N)$ algorithms above). Use it only when a hard worst-case bound matters more than typical-case speed, e.g. real-time systems that cannot tolerate QuickSelect's rare $O(N^2)$ adversarial-input case.
 
 ---
 
-## 10. Random Number Generators ([pkg/urand](../pkg/urand))
+## 12. Random Number Generators ([pkg/urand](../pkg/urand))
 
 Synopsis decouples entropy via the `urand.Source` interface, allowing pluggable generators optimized for speed or security.
 
