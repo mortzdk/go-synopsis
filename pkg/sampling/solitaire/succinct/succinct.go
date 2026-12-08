@@ -104,7 +104,7 @@ func (s *Succinct) Draw() uint64 {
 		k := hi
 		res := s.rank.Rank(k + 1)
 
-		bit, _ := s.bv.Uint8(k+1, 1)
+		bit, _ := s.bv.Uint8(k, 1)
 		if k == 0 || bit == 1 {
 			if lo < s.acceptCutoff[res] {
 				continue
