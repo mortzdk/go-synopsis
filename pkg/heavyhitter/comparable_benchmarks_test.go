@@ -364,7 +364,7 @@ func BenchmarkComparableHH_Update(b *testing.B) {
 			// Sparse Recovery (Integer)
 			srIntHash := carterwegman.New2UniP2(mwc.New(42))
 			srIntFinger := carterwegman.New2UniP2(mwc.New(1337))
-			srInt, err := sparserecovery.New(srIntHash, srIntFinger, streamSize)
+			srInt, err := sparserecovery.New(srIntHash, srIntFinger, setup.k)
 			if err == nil {
 				b.Run(fmt.Sprintf("Update_SparseRecovery_Integer_k_%d_phi_%s_eps_%s_del_%s_distribution_%s", setup.k, setup.phiStr, setup.epsStr, setup.delStr, string(dtype)), func(b *testing.B) {
 					p := pmu.Start()
