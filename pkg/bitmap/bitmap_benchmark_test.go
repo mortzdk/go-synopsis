@@ -135,6 +135,122 @@ func BenchmarkUnion(b *testing.B) {
 	}
 }
 
+// fillLargeDist populates bm with either a sparse distribution (built via
+// Add, at the given stride - each operand uses a slightly different stride
+// so the two inputs are not bit-for-bit identical) or a dense, single-run
+// distribution (all n bits set). The dense case is built via Compress on a
+// solid all-ones byte buffer rather than n sequential Add calls: Add only
+// ever appends literal words (it never promotes a completed all-1 block
+// into a fill word - only the bulk Compress path does that detection), so
+// building a "long solid run" by looping Add would actually produce one
+// literal word per block, defeating the point of this benchmark. Compress
+// is the established bulk-encode path (same one Add/Decompress's own round
+// trip tests exercise), and its one-time cost here happens during setup,
+// outside the timed loop.
+func fillLargeDist(bm bitmap.Bitmap, n uint64, stride uint64) {
+	if stride == 0 {
+		data := make([]byte, (n+7)/8)
+		for i := range data {
+			data[i] = 0xFF
+		}
+		switch v := bm.(type) {
+		case *wah.WAHBitmap:
+			v.Compress(data, n)
+		case *ewah.EWAHBitmap:
+			v.Compress(data, n)
+		default:
+			for i := uint64(0); i < n; i++ {
+				bm.Add(i)
+			}
+		}
+		return
+	}
+	for i := uint64(0); i < n; i += stride {
+		bm.Add(i)
+	}
+}
+
+// BenchmarkUnionLarge demonstrates that WAH's and EWAH's compressed-domain
+// Union (mergeWAH/mergeEWAH, dispatched automatically when both operands
+// share the same concrete type) scales with the number of runs rather than
+// the universe size. Unlike BenchmarkUnion above (a modest, moderately
+// dense 20K-bit universe), this uses a 2M-bit universe with very sparse and
+// very dense (long clean/fill-run) distributions - exactly the shape of
+// input the old decompress-then-recompress Union scaled O(universe size)
+// on, and the new fast path instead completes in time proportional to the
+// handful of runs each operand actually has.
+func BenchmarkUnionLarge(b *testing.B) {
+	implementations := []string{"WAH", "EWAH"}
+	size := uint64(2000000)
+
+	distributions := []struct {
+		name   string
+		stride uint64 // 0 means "every bit" (one long solid run)
+	}{
+		{"Sparse", 10007},
+		{"Dense", 0},
+	}
+
+	for _, impl := range implementations {
+		for _, dist := range distributions {
+			bm1 := newBitmap(impl)
+			bm2 := newBitmap(impl)
+			fillLargeDist(bm1, size, dist.stride)
+			if dist.stride == 0 {
+				fillLargeDist(bm2, size, 0)
+			} else {
+				fillLargeDist(bm2, size, dist.stride+5003)
+			}
+
+			b.Run(fmt.Sprintf("%s/%s", impl, dist.name), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					_ = bm1.Union(bm2)
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkIntersectionLarge is BenchmarkUnionLarge's Intersection
+// counterpart; see its doc comment.
+func BenchmarkIntersectionLarge(b *testing.B) {
+	implementations := []string{"WAH", "EWAH"}
+	size := uint64(2000000)
+
+	distributions := []struct {
+		name   string
+		stride uint64 // 0 means "every bit" (one long solid run)
+	}{
+		{"Sparse", 10007},
+		{"Dense", 0},
+	}
+
+	for _, impl := range implementations {
+		for _, dist := range distributions {
+			bm1 := newBitmap(impl)
+			bm2 := newBitmap(impl)
+			fillLargeDist(bm1, size, dist.stride)
+			if dist.stride == 0 {
+				fillLargeDist(bm2, size, 0)
+			} else {
+				fillLargeDist(bm2, size, dist.stride+5003)
+			}
+
+			b.Run(fmt.Sprintf("%s/%s", impl, dist.name), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					_ = bm1.Intersection(bm2)
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkIntersection benchmarks the bitwise Intersection operation.
 func BenchmarkIntersection(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}

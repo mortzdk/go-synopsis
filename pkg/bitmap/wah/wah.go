@@ -234,7 +234,16 @@ func (w *WAHBitmap) Remove(x uint64) bool {
 }
 
 // Union computes the union of this bitmap and another, returning a new Bitmap.
+//
+// When other is also a *WAHBitmap, this walks both compressed run-length
+// streams simultaneously (see mergeWAH) - the core algorithmic contribution
+// of Wu, Otoo & Shoshani 2004 - in O(number of runs) instead of
+// decompressing either operand. Mixed-type operands fall back to the
+// decompress/bitwise-OR/recompress path below.
 func (w *WAHBitmap) Union(other bitmap.Bitmap) bitmap.Bitmap {
+	if ow, ok := other.(*WAHBitmap); ok {
+		return w.unionWAH(ow)
+	}
 	res := New()
 	maxBits := w.numBits
 	if other.Cardinality() > 0 {
@@ -296,7 +305,15 @@ func (w *WAHBitmap) Union(other bitmap.Bitmap) bitmap.Bitmap {
 }
 
 // Intersection computes the intersection of this bitmap and another, returning a new Bitmap.
+//
+// When other is also a *WAHBitmap, this walks both compressed run-length
+// streams simultaneously (see mergeWAH) in O(number of runs) instead of
+// decompressing either operand. Mixed-type operands fall back to the
+// decompress/bitwise-AND/recompress path below.
 func (w *WAHBitmap) Intersection(other bitmap.Bitmap) bitmap.Bitmap {
+	if ow, ok := other.(*WAHBitmap); ok {
+		return w.intersectionWAH(ow)
+	}
 	res := New()
 	if w.numBits == 0 || other.Cardinality() == 0 {
 		return res
@@ -677,4 +694,262 @@ func (w *WAHBitmap) Space() uint64 {
 // Bitvector returns the decompressed Bitvector representation.
 func (w *WAHBitmap) Bitvector() bitvector.Bitvector {
 	return w.Decompress()
+}
+
+// --- Compressed-domain merge (Union/Intersection between two *WAHBitmap) ---
+//
+// The methods and helpers below implement the "zipper merge" technique that
+// is WAH's (Wu, Otoo & Shoshani 2004) central performance claim over a plain
+// bitmap: two compressed run-length streams are walked simultaneously, one
+// block (31-bit literal-group) at a time, and a homogeneous fill run on
+// both sides merges in O(1) regardless of its length - only genuine literal
+// data ever needs a per-block combine. Neither operand's full decompressed
+// bitmap is ever materialized, making Union/Intersection O(number of runs)
+// instead of O(universe size).
+
+// wahCursor walks a WAHBitmap's compressed word stream one "chunk" at a
+// time, where a chunk is either the remainder of the current fill run (some
+// type, some block-length) or a single literal block. done is true once the
+// stream is exhausted; a done cursor conceptually contributes an all-0
+// block forever (there is no more data), which the merge loop below encodes
+// directly rather than by querying chunkLen/fillType on it.
+type wahCursor struct {
+	words    []uint32
+	idx      int
+	done     bool
+	isFill   bool
+	fillType bool
+	fillLeft uint64
+	literal  uint32
+}
+
+func newWahCursor(words []uint32) *wahCursor {
+	c := &wahCursor{words: words}
+	c.load()
+	return c
+}
+
+func (c *wahCursor) load() {
+	if c.idx >= len(c.words) {
+		c.done = true
+		return
+	}
+	word := c.words[c.idx]
+	c.idx++
+	if word&(1<<31) == 0 {
+		c.isFill = false
+		c.literal = word & 0x7FFFFFFF
+		return
+	}
+	fl := uint64(word & 0x3FFFFFFF)
+	if fl == 0 {
+		// Defensive: Compress/Add never emit a zero-length fill word, but
+		// skip rather than mis-chunk on one if it ever occurred.
+		c.load()
+		return
+	}
+	c.isFill = true
+	c.fillType = word&(1<<30) != 0
+	c.fillLeft = fl
+}
+
+// chunkLen returns the number of blocks available in the current chunk
+// before the next word must be loaded (always 1 for a literal).
+func (c *wahCursor) chunkLen() uint64 {
+	if c.done {
+		return 0
+	}
+	if c.isFill {
+		return c.fillLeft
+	}
+	return 1
+}
+
+// advance consumes n blocks (n <= chunkLen()) from the current chunk,
+// loading the next word once it is fully consumed.
+func (c *wahCursor) advance(n uint64) {
+	if c.done {
+		return
+	}
+	if c.isFill {
+		c.fillLeft -= n
+		if c.fillLeft == 0 {
+			c.load()
+		}
+		return
+	}
+	c.load()
+}
+
+// wahBuilder assembles a WAHBitmap's compressed word stream incrementally,
+// coalescing consecutive same-type fill runs exactly like Compress's own
+// flushFill, so merge output stays maximally compressed, and splitting any
+// run longer than the 30-bit fill-length field across multiple fill words.
+type wahBuilder struct {
+	words       []uint32
+	cardinality uint64
+	haveFill    bool
+	fillType    bool
+	fillLen     uint64
+}
+
+func (b *wahBuilder) flushFill() {
+	if !b.haveFill {
+		return
+	}
+	remaining := b.fillLen
+	for remaining > 0 {
+		chunk := remaining
+		if chunk > 0x3FFFFFFF {
+			chunk = 0x3FFFFFFF
+		}
+		word := uint32(1 << 31)
+		if b.fillType {
+			word |= 1 << 30
+		}
+		word |= uint32(chunk)
+		b.words = append(b.words, word)
+		remaining -= chunk
+	}
+	b.haveFill = false
+	b.fillLen = 0
+}
+
+func (b *wahBuilder) appendRun(fillType bool, count uint64) {
+	if count == 0 {
+		return
+	}
+	if b.haveFill && b.fillType == fillType {
+		b.fillLen += count
+	} else {
+		b.flushFill()
+		b.haveFill = true
+		b.fillType = fillType
+		b.fillLen = count
+	}
+	if fillType {
+		b.cardinality += count * 31
+	}
+}
+
+func (b *wahBuilder) appendLiteral(val uint32) {
+	b.flushFill()
+	v := val & 0x7FFFFFFF
+	b.words = append(b.words, v)
+	b.cardinality += uint64(bits.OnesCount32(v))
+}
+
+// mergeWAH performs the compressed-domain zipper merge described above,
+// producing totalBlocks worth of 31-bit blocks combined with OR (isUnion)
+// or AND (!isUnion). At each step it takes whichever side has the shorter
+// remaining homogeneous run (or exactly one block, when either side is a
+// literal word) and processes a chunk of exactly that length.
+func mergeWAH(aWords, bWords []uint32, totalBlocks uint64, isUnion bool) ([]uint32, uint64) {
+	a := newWahCursor(aWords)
+	b := newWahCursor(bWords)
+	bld := &wahBuilder{words: []uint32{}}
+
+	var processed uint64
+	for processed < totalBlocks {
+		remaining := totalBlocks - processed
+
+		aLen := remaining
+		if !a.done {
+			aLen = a.chunkLen()
+		}
+		bLen := remaining
+		if !b.done {
+			bLen = b.chunkLen()
+		}
+
+		aLiteral := !a.done && !a.isFill
+		bLiteral := !b.done && !b.isFill
+
+		chunk := remaining
+		if aLen < chunk {
+			chunk = aLen
+		}
+		if bLen < chunk {
+			chunk = bLen
+		}
+
+		if aLiteral || bLiteral {
+			// At least one side is a literal word for this block: it does
+			// not participate in a multi-block run, so always materialize
+			// exactly one combined literal word.
+			chunk = 1
+			var aVal, bVal uint32
+			switch {
+			case aLiteral:
+				aVal = a.literal
+			case !a.done && a.fillType:
+				aVal = 0x7FFFFFFF
+			}
+			switch {
+			case bLiteral:
+				bVal = b.literal
+			case !b.done && b.fillType:
+				bVal = 0x7FFFFFFF
+			}
+			if isUnion {
+				bld.appendLiteral(aVal | bVal)
+			} else {
+				bld.appendLiteral(aVal & bVal)
+			}
+		} else {
+			// Both sides are homogeneous (a fill run, or exhausted/absent,
+			// which behaves as an all-0 fill): the combined run's type is
+			// known without touching a single literal word.
+			aType := !a.done && a.fillType
+			bType := !b.done && b.fillType
+			var resType bool
+			if isUnion {
+				resType = aType || bType
+			} else {
+				resType = aType && bType
+			}
+			bld.appendRun(resType, chunk)
+		}
+
+		if !a.done {
+			a.advance(chunk)
+		}
+		if !b.done {
+			b.advance(chunk)
+		}
+		processed += chunk
+	}
+
+	bld.flushFill()
+	return bld.words, bld.cardinality
+}
+
+// unionWAH computes the union of w and other by walking both compressed
+// streams simultaneously (see mergeWAH), in O(number of runs) rather than
+// O(universe size).
+func (w *WAHBitmap) unionWAH(other *WAHBitmap) *WAHBitmap {
+	maxBits := w.numBits
+	if other.numBits > maxBits {
+		maxBits = other.numBits
+	}
+	totalBlocks := (maxBits + 30) / 31
+	words, card := mergeWAH(w.words, other.words, totalBlocks, true)
+	return &WAHBitmap{words: words, numBits: maxBits, cardinality: card}
+}
+
+// intersectionWAH computes the intersection of w and other by walking both
+// compressed streams simultaneously (see mergeWAH), in O(number of runs)
+// rather than O(universe size). Per the existing decompress-based
+// convention, the result is truncated to min(w.numBits, other.numBits).
+func (w *WAHBitmap) intersectionWAH(other *WAHBitmap) *WAHBitmap {
+	minBits := w.numBits
+	if other.numBits < minBits {
+		minBits = other.numBits
+	}
+	if minBits == 0 {
+		return New()
+	}
+	totalBlocks := (minBits + 30) / 31
+	words, card := mergeWAH(w.words, other.words, totalBlocks, false)
+	return &WAHBitmap{words: words, numBits: minBits, cardinality: card}
 }

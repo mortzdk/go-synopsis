@@ -18,7 +18,7 @@ The package defines two core interfaces:
 * **`DenseBitmap`**: Backed by high-performance 64-bit aligned `wordvector`. Best for dense or tightly clustered ranges of integers.
 * **`SparseBitmap`**: Segmented dynamic map of `wordvector` blocks (each segment covers 65,536 bits). Prevents memory blowup on scattered keys while maintaining rapid, word-aligned updates.
 * **`WAHBitmap`**: Compressed Word-Aligned Hybrid bitmap. Achieves near-optimal compression for contiguous blocks of bits but is slow for active mutations due to full compression cycles.
-* **`EWAHBitmap`**: Compressed Enhanced Word-Aligned Hybrid bitmap. Like `WAHBitmap` but with full 32-bit (rather than 31-bit) dirty/literal words and wider run-length counters, which the source paper shows never inflates past the uncompressed size (within 0.1%) and lets a decoder skip whole runs of dirty words instead of touching every one.
+* **`EWAHBitmap`**: Compressed Enhanced Word-Aligned Hybrid bitmap. Like `WAHBitmap` but with full 32-bit (rather than 31-bit) dirty/literal words and wider run-length counters, which the source paper shows never inflates past the uncompressed size (within 0.1%) and lets a decoder skip whole runs of dirty words instead of touching every one. Both `WAHBitmap` and `EWAHBitmap` merge same-type operands in `Union`/`Intersection` by walking their compressed run-length streams directly (O(number of runs)) rather than decompressing either side.
 * **`RoaringBitmap`**: A wrapper around `github.com/RoaringBitmap/roaring` that dynamically changes sub-container representations (Array, Bitmap, or Run) to balance speed and compression.
 
 ---
@@ -42,10 +42,27 @@ All benchmarks are measured in nanoseconds per operation (`ns/op`). Lower is fas
 | **Add/Sequential** | **25.25 ns** | 29.53 ns | 49,640.00 ns | 30.07 ns |
 | **Add/Random** | **20.31 ns** | 32.41 ns | 29,965,622.00 ns | 120.80 ns |
 | **Contains** | **16.84 ns** | 20.03 ns | 256,357.00 ns | 17.48 ns |
-| **Union ($\cup$)** | 4,294 ns | **4,164 ns** | 234,111 ns | 4,284 ns |
-| **Intersection ($\cap$)** | 10,603 ns | **3,877 ns** | 214,315 ns | 9,650 ns |
+| **Union ($\cup$)** | 8,345 ns | **6,635 ns** | 24,146 ns | 8,549 ns |
+| **Intersection ($\cap$)** | 12,289 ns | **7,297 ns** | 23,355 ns | 11,832 ns |
 | **Rank** (Default/Uncached) | 368.00 ns | 791.70 ns | 270,056.00 ns | **288.80 ns** |
 | **Select** (Default/Uncached) | 5,807 ns | 8,354 ns | 247,912.00 ns | **456.90 ns** |
+
+`WAH`'s Union/Intersection numbers above (and `EWAH`'s, not separately
+tabulated here) reflect a compressed-domain merge, not the decompress-based
+one the original figures (234,111 ns / 214,315 ns) were measured against:
+`Union`/`Intersection` used to always decompress both operands into raw
+bitvectors, combine them byte-wise, and recompress - O(universe size)
+regardless of how compressible the inputs were. Both now walk the two
+operands' compressed run-length streams directly, in O(number of runs),
+whenever both operands share the same concrete type (`WAHBitmap`-`WAHBitmap`
+or `EWAHBitmap`-`EWAHBitmap`); a mixed-type operand still falls back to the
+decompress-based path. The ~10x improvement above is on this benchmark's
+moderately-dense, poorly-compressible 20K-bit input (mostly literal words,
+close to the worst case for a run-based merge); a sparse or long-run-heavy
+input of 1,000,000+ bits sees two-to-three-orders-of-magnitude gains instead
+(a single long clean/fill run merges in O(1) rather than O(universe size) -
+see `BenchmarkUnionLarge`/`BenchmarkIntersectionLarge` in
+`pkg/bitmap/bitmap_benchmark_test.go`).
 
 ---
 
