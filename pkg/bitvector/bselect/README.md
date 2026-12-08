@@ -16,6 +16,8 @@
 
 *\*Space for BinarySearch depends on the provided Rank structure.*
 
+**Experimental comparison**: `select9` also exports `Select9Six` (`select9six.go`), a faithful six-tier reproduction of the paper's actual secondary-inventory construction (vs. `Select9`'s own simplified two-tier adaptation above). It is not wired into the `bselect` factory or `Select9`'s own type -- it exists purely for side-by-side benchmarking (`BenchmarkSelect9TierComparisonDensitySweep` in `select_benchmark_test.go`). Measured at a 10% one-density on a 20M-bit universe, `Select9Six` uses ~24x less secondary-index space than `Select9` (0.27x vs. 6.64x the raw bitmap's own bytes) at a ~2.2x higher per-`Select` time cost (461ns vs. 210ns); the two converge in both space and time as density drops, since both then fall back to the same explicit-position encoding. See `papers/REFERENCES.md`'s Vigna entry and `tasks/todo.md` for the full numbers and recommendation.
+
 ## Usage
 
 ```go
