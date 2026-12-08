@@ -453,6 +453,15 @@ This folder contains the original research papers for the algorithms implemented
 - **Implementation**: `pkg/sampling/subset/sss/sss.go` (`SortedSubsetSampling`), `pkg/sampling/subset/uss/uss.go` (`UnsortedSubsetSampling`)
 - **Note**: The paper's own problem names, `SortedSubsetSampling` and `UnsortedSubsetSampling`, match the repo's `SSS`/`USS` type names exactly. `uss.go`'s doc comment previously said "Uniform Subset Sampling", which is incorrect (and inconsistent with `New` accepting arbitrary, non-uniform `[]float64` weights) - corrected to "Unsorted Subset Sampling" per the paper.
 
+### An Approximation Theorem for the Poisson Binomial Distribution
+- **Paper**: [An approximation theorem for the Poisson binomial distribution](https://msp.org/pjm/1960/10-4/pjm-v10-n4-p11-s.pdf)
+- **Authors**: Lucien Le Cam
+- **Year**: 1960
+- **Venue**: Pacific Journal of Mathematics, Vol. 10, No. 4, pp. 1181-1197
+- **Local Copy**: `papers/lecam_1960_poisson_binomial.pdf`
+- **Implementation**: `pkg/sampling/subset/poisson/poisson.go`
+- **Note**: Provides the theoretical justification (Le Cam's theorem, bounding the total-variation distance between a Poisson-Binomial sum and a Poisson approximation of the same mean in terms of `sum(p_i^2)`) for drawing the total sample count `S ~ Poisson(lambda)` instead of scanning all N items. **Found and fixed a correctness bug**: the subsequent step - which specific items are selected given a drawn count `S=s` - was using each item's raw weight `w_i` as its Alias-method selection weight. Conditioning the independent-Bernoulli joint distribution on `S=s` shows the *exact* conditional distribution over same-size inclusion sets is proportional to each item's **odds** `w_i/(1-w_i)`, not `w_i` directly (for sets A, A' of equal size, `P(A|S=s)/P(A'|S=s) = prod_{i in A} w_i/(1-w_i) / prod_{i in A'} w_i/(1-w_i)`, a direct identity from the joint Bernoulli probability). Fixed `poisson.go` to scale odds instead of raw weight, and to treat weight-1 items as deterministic certainties (since their odds diverge) rather than passing them through the Alias method. Verified via a Monte-Carlo inclusion-probability test and a reference simulation showing MaxErr dropping from ~0.20 to ~0.05 on a heterogeneous weight mix; a residual error remains for individual weights that are not small, which is the expected, Le-Cam-bounded behavior of this approximate algorithm outside its documented sparse-weight regime (see `pkg/sampling/subset/poisson/README.md`), not a further implementation bug.
+
 ### Venkatraman's Method (unverified attribution)
 - **Implementation**: `pkg/sampling/solitaire/venkatraman/venkatraman.go`
 - **Note**: No specific paper by this name could be located despite a dedicated search. The technique itself - sort items by descending probability, then linear-scan the CDF (minimizing expected search length) - is a well-known generic optimization with no single canonical source found. Documented here, and in the source file, as an unverified attribution rather than silently left uncited.

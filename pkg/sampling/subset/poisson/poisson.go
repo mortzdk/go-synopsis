@@ -15,17 +15,36 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
+// certaintyThreshold marks weights close enough to 1 that they are treated
+// as certainty items (always included) rather than passed through the odds
+// transform below, where w/(1-w) would otherwise blow up and risk
+// overflowing the uint64 scaling.
+const certaintyThreshold = 1.0 - 1e-9
+
 // Poisson implementation of independent Bernoulli trials subset sampling.
 // If the expected count lambda is small, it avoids scanning all elements in O(N)
 // by drawing S ~ Poisson(lambda) and performing S exact draws via Walker's Alias method.
+//
+// Conditioning the independent-Bernoulli joint distribution on a fixed total
+// count S=s gives, for any two equal-size inclusion sets A, A':
+//
+//	P(A | S=s) / P(A' | S=s) = prod_{i in A} w_i/(1-w_i)  /  prod_{i in A'} w_i/(1-w_i)
+//
+// i.e. the conditional distribution over same-size subsets is exactly
+// proportional to each item's odds w_i/(1-w_i), not to its raw weight w_i.
+// Items with w_i == 1 are certainties (odds diverge) and are always
+// included rather than drawn.
 type Poisson struct {
-	n        int
-	weights  []float64
-	weightsU []uint64
-	lambda   float64
-	w        *walkers.Walkers
-	rng      urand.Source
-	bv       []uint64 // Reusable bitvector scratchpad
+	n           int
+	weights     []float64
+	weightsU    []uint64 // odds-based weights for non-certain items (0 for certain/zero-weight items)
+	certain     []uint64 // indices with weight >= certaintyThreshold: always included
+	nonCertainN int      // number of items eligible for the alias draw (n - len(certain))
+	lambda      float64  // expected total sample size, sum of all weights
+	randLambda  float64  // expected sample size among non-certain items only
+	w           *walkers.Walkers
+	rng         urand.Source
+	bv          []uint64 // Reusable bitvector scratchpad
 }
 
 // New creates a new Poisson skipping sampler.
@@ -35,8 +54,9 @@ func New(weights []float64, rng urand.Source) *Poisson {
 		return nil
 	}
 
-	var lambda float64
+	var lambda, randLambda float64
 	weightsU := make([]uint64, n)
+	certain := make([]uint64, 0)
 	for i, w := range weights {
 		if w < 0.0 {
 			w = 0.0
@@ -45,34 +65,50 @@ func New(weights []float64, rng urand.Source) *Poisson {
 			w = 1.0
 		}
 		lambda += w
-		weightsU[i] = uint64(w * 1e9) // Scale float to uint64 for Alias method
+
+		if w >= certaintyThreshold {
+			certain = append(certain, uint64(i))
+			continue
+		}
+
+		randLambda += w
+		odds := w / (1.0 - w)
+		weightsU[i] = uint64(odds * 1e9) // Scale odds to uint64 for Alias method
 	}
 
 	w := walkers.New(weightsU, rng)
 
 	return &Poisson{
-		n:        n,
-		weights:  weights,
-		weightsU: weightsU,
-		lambda:   lambda,
-		w:        w,
-		rng:      rng,
+		n:           n,
+		weights:     weights,
+		weightsU:    weightsU,
+		certain:     certain,
+		nonCertainN: n - len(certain),
+		lambda:      lambda,
+		randLambda:  randLambda,
+		w:           w,
+		rng:         rng,
 	}
 }
 
 // Draw returns a sample of indices from the distribution.
 func (p *Poisson) Draw() []uint64 {
-	// Draw the total count S from the Poisson distribution
-	sVal := p.drawPoisson(p.lambda)
-	if sVal <= 0 {
-		return []uint64{}
+	// Draw the random count S among non-certain items from the Poisson
+	// distribution; certainty items (weight >= certaintyThreshold) are
+	// always included below, outside this random draw.
+	sVal := p.drawPoisson(p.randLambda)
+	if sVal < 0 {
+		sVal = 0
 	}
-	if p.w == nil || sVal >= p.n {
+
+	if p.w == nil || sVal >= p.nonCertainN {
 		// Fallback to standard linear Bernoulli trials if count is too large,
-		// or if every weight underflowed to 0 when scaled to uint64 for the
-		// alias method (walkers.New returns nil in that case) - this path
-		// uses the original float64 weights directly, so it has no such
-		// precision loss and handles arbitrarily small positive weights.
+		// or if every non-certain weight underflowed to 0 when scaled to
+		// uint64 for the alias method (walkers.New returns nil in that
+		// case) - this path uses the original float64 weights directly, so
+		// it has no such precision loss, handles arbitrarily small positive
+		// weights, and already includes certainty items correctly since
+		// rng.Float64() < 1.0 is always true.
 		expectedSize := int(p.lambda + 0.5)
 		if expectedSize > p.n {
 			expectedSize = p.n
@@ -86,8 +122,8 @@ func (p *Poisson) Draw() []uint64 {
 		return sampled
 	}
 
-	// Sample exactly sVal unique elements without replacement
-	sampled := make([]uint64, 0, sVal)
+	// Sample exactly sVal unique non-certain elements without replacement
+	sampled := make([]uint64, 0, sVal+len(p.certain))
 	words := (p.n + 63) / 64
 	if len(p.bv) < words {
 		p.bv = make([]uint64, words)
@@ -115,6 +151,7 @@ func (p *Poisson) Draw() []uint64 {
 		}
 	}
 
+	sampled = append(sampled, p.certain...)
 	return sampled
 }
 
@@ -149,7 +186,7 @@ func (p *Poisson) drawPoisson(lambda float64) int {
 
 // Space returns the memory usage in bytes of the data structure.
 func (p *Poisson) Space() uint64 {
-	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8 + uint64(cap(p.bv))*8
+	total := uint64(unsafe.Sizeof(*p)) + uint64(len(p.weights))*8 + uint64(len(p.weightsU))*8 + uint64(cap(p.certain))*8 + uint64(cap(p.bv))*8
 	if p.w != nil {
 		total += p.w.Space()
 	}
