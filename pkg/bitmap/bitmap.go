@@ -46,5 +46,3 @@ type RankSelectBitmap interface {
 	Rank(x uint64) uint64            // Number of elements <= x
 	Select(k uint64) (uint64, error) // The k-th smallest element (1-based)
 }
-
-

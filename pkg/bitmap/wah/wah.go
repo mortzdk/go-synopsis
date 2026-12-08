@@ -63,7 +63,7 @@ func (w *WAHBitmap) Add(x uint64) bool {
 				// Try to top up the last word first if it's a compatible 0-fill.
 				if len(w.words) > 0 {
 					lastWord := w.words[len(w.words)-1]
-					if (lastWord & (1 << 31)) != 0 && (lastWord & (1 << 30)) == 0 {
+					if (lastWord&(1<<31)) != 0 && (lastWord&(1<<30)) == 0 {
 						lastLen := uint64(lastWord & 0x3FFFFFFF)
 						room := uint64(0x3FFFFFFF) - lastLen
 						topUp := remaining
@@ -134,13 +134,13 @@ func (w *WAHBitmap) Add(x uint64) bool {
 				var replacement []uint32
 				beforeLen := blockIdx - currentBlock
 				if beforeLen > 0 {
-					replacement = append(replacement, (1 << 31)|uint32(beforeLen))
+					replacement = append(replacement, (1<<31)|uint32(beforeLen))
 				}
 				replacement = append(replacement, uint32(1<<bitIdx))
 
 				afterLen := currentBlock + fillLen - 1 - blockIdx
 				if afterLen > 0 {
-					replacement = append(replacement, (1 << 31)|uint32(afterLen))
+					replacement = append(replacement, (1<<31)|uint32(afterLen))
 				}
 
 				// Replace w.words[i] with replacement
@@ -212,14 +212,14 @@ func (w *WAHBitmap) Remove(x uint64) bool {
 				var replacement []uint32
 				beforeLen := blockIdx - currentBlock
 				if beforeLen > 0 {
-					replacement = append(replacement, (1 << 31)|(1 << 30)|uint32(beforeLen))
+					replacement = append(replacement, (1<<31)|(1<<30)|uint32(beforeLen))
 				}
 				// Literal word with bitIdx cleared
-				replacement = append(replacement, 0x7FFFFFFF &^ (uint32(1) << bitIdx))
+				replacement = append(replacement, 0x7FFFFFFF&^(uint32(1)<<bitIdx))
 
 				afterLen := currentBlock + fillLen - 1 - blockIdx
 				if afterLen > 0 {
-					replacement = append(replacement, (1 << 31)|(1 << 30)|uint32(afterLen))
+					replacement = append(replacement, (1<<31)|(1<<30)|uint32(afterLen))
 				}
 
 				// Replace w.words[i] with replacement
@@ -356,7 +356,7 @@ func (w *WAHBitmap) Intersection(other bitmap.Bitmap) bitmap.Bitmap {
 		var b1, b2 byte
 		if i < uint64(len(d1)) {
 			b1 = d1[i]
-			}
+		}
 		if i < uint64(len(d2)) {
 			b2 = d2[i]
 		}
@@ -676,7 +676,7 @@ func (w *WAHBitmap) Select(k uint64) (uint64, error) {
 					targetK := k - accumulated
 					blockOffset := (targetK - 1) / 31
 					bitOffset := (targetK - 1) % 31
-					return (currentBlock + blockOffset)*31 + bitOffset, nil
+					return (currentBlock+blockOffset)*31 + bitOffset, nil
 				}
 				accumulated += ones
 			}

@@ -464,4 +464,3 @@ func BenchmarkForEach(b *testing.B) {
 		})
 	}
 }
-

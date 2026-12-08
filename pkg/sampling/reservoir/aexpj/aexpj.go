@@ -24,7 +24,6 @@ func heapPush[T any](h *aexpjHeap[T], x itemWithKey[T]) {
 	up(h, len(*h)-1)
 }
 
-
 func up[T any](h *aexpjHeap[T], j int) {
 	for {
 		i := (j - 1) / 2

@@ -51,7 +51,6 @@ var powLookup = []float64{
 	2.16840434497100886803e-19, 1.08420217248550443401e-19,
 }
 
-
 // USS implements Unsorted Subset Sampling.
 //
 // Grounded in: "Efficient Sampling Methods for Discrete Distributions" (Bringmann &

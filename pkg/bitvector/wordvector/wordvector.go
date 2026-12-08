@@ -585,4 +585,3 @@ func (w *Wordvector) Reset() {
 		w.data[i] = 0
 	}
 }
-

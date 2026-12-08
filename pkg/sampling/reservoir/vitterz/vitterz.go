@@ -116,7 +116,7 @@ func (r *AlgorithmZ[T]) getSkip() uint64 {
 
 		// Test if U <= h(S)/cg(X)
 		tmp := (t + 1.0) / term
-		lhs := math.Exp(math.Log(((U * tmp * tmp) * (term + S)) / (t + X)) / k)
+		lhs := math.Exp(math.Log(((U*tmp*tmp)*(term+S))/(t+X)) / k)
 		rhs := (((t + X) / (term + S)) * term) / t
 		if lhs <= rhs {
 			r.W = rhs / lhs
@@ -142,7 +142,7 @@ func (r *AlgorithmZ[T]) getSkip() uint64 {
 			u = r.rng.Float64()
 		}
 		r.W = math.Exp(-math.Log(u) / k)
-		if math.Exp(math.Log(y) / k) <= (t + X) / t {
+		if math.Exp(math.Log(y)/k) <= (t+X)/t {
 			break
 		}
 	}

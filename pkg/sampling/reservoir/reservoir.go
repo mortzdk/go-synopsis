@@ -35,5 +35,3 @@ type OfflineSampler interface {
 	// Space returns the memory usage in bytes of the data structure.
 	Space() uint64
 }
-
-

@@ -18,10 +18,10 @@ import (
 // non-uniform inclusion-probability profile across stream position.
 func TestAlgorithmLInclusionProbability(t *testing.T) {
 	const (
-		n       = 60
-		k       = 6
-		trials  = 40000
-		wantP   = float64(k) / float64(n)
+		n      = 60
+		k      = 6
+		trials = 40000
+		wantP  = float64(k) / float64(n)
 		// Generous tolerance: trials*wantP*(1-wantP) gives a binomial
 		// variance of ~3600, so stddev ~60, i.e. ~600/40000 = 0.015 in
 		// probability space per item; allow a wide multiple of that to

@@ -33,7 +33,7 @@ const wordBits = 32
 // RUNNING_LENGTH_BITS=16 constant in Lemire's own reference implementation.
 const (
 	cleanCountBits = 16
-	maxCleanCount  = (uint32(1) << cleanCountBits) - 1 // 65535
+	maxCleanCount  = (uint32(1) << cleanCountBits) - 1        // 65535
 	maxDirtyCount  = (uint32(1) << (31 - cleanCountBits)) - 1 // 32767
 )
 

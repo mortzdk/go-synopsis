@@ -235,4 +235,3 @@ func TestBitmap_RankSelect(t *testing.T) {
 		})
 	}
 }
-
