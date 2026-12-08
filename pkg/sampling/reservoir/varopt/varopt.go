@@ -5,6 +5,37 @@
 // Distributed under terms of the MIT license.
 //
 
+// Package varopt implements VarOpt_k streaming reservoir sampling: Cohen,
+// Duffield, Kaplan, Lund & Thorup, "Stream sampling for variance-optimal
+// estimation of subset sums" (arXiv:0803.0473, 2008). VarOpt_k maintains a
+// size-k reservoir that is simultaneously unbiased (every item's inclusion
+// probability is min(1, w_i/tau) for the reservoir's own threshold tau) and
+// variance-optimal among all unbiased, fixed-size-k sampling schemes for
+// subset-sum estimation (no positive covariances between any two items'
+// Horvitz-Thompson estimators).
+//
+// This package implements the paper's Section 4.3 "simpler and faster
+// amortized implementation": the reservoir is split into a set L of "large"
+// items (weight above the current threshold tau, held in the varoptHeap
+// min-heap keyed by weight) and a set T of "small" items (weight exactly
+// tau, held as a bare slice). Because every item in T shares one implicit
+// adjusted weight - the scalar tau - the struct stores tau once instead of
+// rewriting a per-item weight field on every update; T itself never needs a
+// weight-bearing wrapper. See Equation (7) (Section 4.1) and the Section 4.3
+// pseudocode (Algorithm 1) for the derivation of the threshold update
+// tau_new = W/(|T|+|X|-1), and Equation (9) for the L-to-X move condition.
+//
+// Complexity: the paper's Theorem 15 proves O(log log k) amortized time
+// over any k consecutive items, but only when L is backed by Thorup's
+// specialized integer/floating-point priority queue (a separate paper, not
+// implemented here). With the ordinary binary min-heap used by this
+// package (varoptHeap, O(log k) push/pop), the honest bound this
+// implementation achieves is O(log k) amortized per item: Theorem 15's own
+// argument - that across any k consecutive stream items the heap sees only
+// O(k) total push/pop operations - still holds independently of the heap
+// implementation, so the number of O(log k) heap operations per item is
+// O(1) amortized, giving O(log k) amortized processing time overall. This
+// is still an asymptotic improvement over a naive O(k) per-item scan.
 package varopt
 
 import (
@@ -13,11 +44,17 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 )
 
+// itemWithWeight pairs an item with its own real weight. Used for members
+// of L (whose adjusted weight equals their real weight) and transiently for
+// the per-update "X" working set; items in T never need this wrapper since
+// their adjusted weight is always the shared scalar tau.
 type itemWithWeight[T any] struct {
 	item   T
 	weight float64
 }
 
+// varoptHeap is a binary min-heap over itemWithWeight[T], ordered by
+// weight, giving O(log k) push/pop and O(1) peek-min.
 type varoptHeap[T any] []itemWithWeight[T]
 
 func heapPush[T any](h *varoptHeap[T], x itemWithWeight[T]) {
@@ -66,121 +103,173 @@ func down[T any](h *varoptHeap[T], i0, n int) {
 	}
 }
 
-// Varopt implementation of Cohen's Variance-Optimal (VarOpt) sampling.
-// Maintains a reservoir of size k with minimum variance for subset sum estimation.
+// Varopt implements Cohen, Duffield, Kaplan, Lund & Thorup's VarOpt_k
+// variance-optimal reservoir sampling (arXiv:0803.0473, 2008), Section 4.3's
+// priority-queue-based amortized algorithm. See the package doc comment for
+// the complexity bound actually achieved (O(log k) amortized, not the
+// paper's O(log log k) headline figure, which requires a different
+// specialized priority queue).
 type Varopt[T any] struct {
-	k   int
-	L   *varoptHeap[T] // Heavy items (min-heap)
-	T   []itemWithWeight[T] // Light items
-	WT  float64        // Sum of weights of light items
+	k int
+
+	l *varoptHeap[T] // "large" items: weight > tau, min-heap keyed by weight
+	t []T            // "small" items: implicit adjusted weight == tau for every member
+
+	tau float64 // shared adjusted weight of every item in t
+
+	// xBuf is a reusable scratch buffer for the per-update "X" working set
+	// (items moved out of L, plus possibly the new item), sized to avoid
+	// per-call allocation on the hot path.
+	xBuf []itemWithWeight[T]
+
 	rng urand.Source
 }
 
-// New creates a new VarOpt sampler with reservoir size k.
+// New creates a new VarOpt_k sampler with reservoir size k.
 func New[T any](k int, rng urand.Source) *Varopt[T] {
 	if k <= 0 {
 		return nil
 	}
-	L := make(varoptHeap[T], 0, k)
+	l := make(varoptHeap[T], 0, k)
 	return &Varopt[T]{
-		k:   k,
-		L:   &L,
-		T:   make([]itemWithWeight[T], 0, k),
-		WT:  0.0,
-		rng: rng,
+		k:    k,
+		l:    &l,
+		t:    make([]T, 0, k),
+		tau:  0.0,
+		xBuf: make([]itemWithWeight[T], 0, k+1),
+		rng:  rng,
 	}
 }
 
-// Update adds an item to the reservoir with a given weight.
+// Tau returns the sampler's current threshold: every item in T has implicit
+// adjusted weight tau, and every item's marginal inclusion probability is
+// min(1, w_i/tau). Exposed primarily so correctness tests (and callers
+// doing subset-sum estimation per the paper) can inspect the estimator
+// without reaching into unexported fields.
+func (v *Varopt[T]) Tau() float64 {
+	return v.tau
+}
+
+// Update adds an item to the reservoir with a given weight, per the paper's
+// Section 4.3 Algorithm 1.
 func (v *Varopt[T]) Update(item T, weight float64) {
 	if weight <= 0 || math.IsNaN(weight) {
 		return
 	}
 
-	// Step 1: Add new item to the heavy set L
-	heapPush(v.L, itemWithWeight[T]{item: item, weight: weight})
+	// Fill phase: while the reservoir is not yet full, every new item goes
+	// straight into L with its own weight as adjusted weight (the paper's
+	// initialization: "while |L| < k do include each new item i in L").
+	if len(*v.l)+len(v.t) < v.k {
+		heapPush(v.l, itemWithWeight[T]{item: item, weight: weight})
+		return
+	}
 
-	// Step 2: Keep transferring items from L to T as long as $|L| + |T| > k$
-	for len(*v.L)+len(v.T) > v.k {
-		// Calculate threshold W
-		dL := len(*v.L)
-		d := v.k - dL // target slots for T
+	x := v.xBuf[:0]
+	w := v.tau * float64(len(v.t))
 
-		var W float64
-		if d <= 0 {
-			W = math.MaxFloat64
-		} else {
-			W = v.WT / float64(d)
-		}
+	if weight > v.tau {
+		heapPush(v.l, itemWithWeight[T]{item: item, weight: weight})
+	} else {
+		x = append(x, itemWithWeight[T]{item: item, weight: weight})
+		w += weight
+	}
 
-		// Look at the minimum weight in L
-		if len(*v.L) == 0 {
-			break
-		}
-		minWeight := (*v.L)[0].weight
-		if minWeight <= W {
-			// Transfer min item from L to T
-			popped := heapPop(v.L)
-			v.T = append(v.T, popped)
-			v.WT += popped.weight
+	// Move items from L into X as long as Equation (9) holds: the current
+	// heap-min h may move from L to X iff W >= w_h * (|T|+|X|-1).
+	for len(*v.l) > 0 {
+		h := (*v.l)[0]
+		denom := float64(len(v.t) + len(x) - 1)
+		if w >= h.weight*denom {
+			heapPop(v.l)
+			x = append(x, h)
+			w += h.weight
 		} else {
 			break
 		}
 	}
 
-	// Step 3: If total size is still > k, we must discard exactly one item from T
-	if len(*v.L)+len(v.T) > v.k {
-		d := v.k - len(*v.L)
-		WPrime := v.WT / float64(d)
+	// New threshold: tau_new = W / (|T|+|X|-1), the count of survivors
+	// after the single discard that happens next (Equation (7), Section
+	// 4.1; also what the paper's own Algorithm 1 pseudocode literally
+	// computes, "t <- W/(|T|+|X|-1)", even though the surrounding prose
+	// paragraph in Section 4.3 drops the -1 - an inconsistency resolved
+	// here in favor of the proven Eq. (7) and the verbatim pseudocode).
+	newTau := w / float64(len(v.t)+len(x)-1)
 
-		// Probabilistically select one item from T to discard
-		r := v.rng.Float64()
+	// Discard exactly one item: with probability proportional to
+	// (1 - w_x/newTau) for each item x in X, the discard happens inside X;
+	// otherwise it falls back to a uniform random discard among the OLD T
+	// items (valid because every old T item already shares the same
+	// adjusted weight, the old threshold, before this round).
+	wX := 0.0
+	for _, it := range x {
+		wX += it.weight
+	}
+
+	r := v.rng.Float64()
+	discardInX := len(x) > 0 && (float64(len(x))-wX/newTau) > r
+
+	if discardInX {
 		discardIdx := -1
-		for i, it := range v.T {
-			pDiscard := 1.0 - (it.weight / WPrime)
-			if r < pDiscard {
+		cum := 0.0
+		for i := range x {
+			cum += 1 - x[i].weight/newTau
+			if cum > r {
 				discardIdx = i
 				break
 			}
-			r -= pDiscard
 		}
-
-		// Fallback for safety in case of float precision issues
+		// Defensive fallback for floating-point edge cases where the
+		// accumulated sum never quite exceeds r.
 		if discardIdx == -1 {
-			discardIdx = len(v.T) - 1
+			discardIdx = len(x) - 1
 		}
-
-		// Subtract discarded item's weight from WT
-		v.WT -= v.T[discardIdx].weight
-
-		// Remove from T
-		v.T = append(v.T[:discardIdx], v.T[discardIdx+1:]...)
-
-		// Scale remaining elements in T to WPrime
-		for i := range v.T {
-			v.T[i].weight = WPrime
+		last := len(x) - 1
+		x[discardIdx] = x[last]
+		x = x[:last]
+	} else if len(v.t) > 0 {
+		idx := int(v.rng.Float64() * float64(len(v.t)))
+		if idx >= len(v.t) {
+			idx = len(v.t) - 1
 		}
-		v.WT = float64(len(v.T)) * WPrime
+		last := len(v.t) - 1
+		v.t[idx] = v.t[last]
+		v.t = v.t[:last]
+	} else if len(x) > 0 {
+		// Unreachable in a valid run (see package-level analysis: with
+		// k>=1, |T|+|X| can only be 1 immediately after X gains its first
+		// member, and the move loop above always keeps moving L's min in
+		// that state, so by the time we reach this point |T|+|X| >= 2).
+		// Kept as a defensive fallback rather than relying on that proof.
+		x = x[:len(x)-1]
 	}
+
+	v.tau = newTau
+	// Move the survivors of X into T as bare items: their individual
+	// weights are discarded here, since once in T every item's adjusted
+	// weight is implicitly the shared scalar tau.
+	for _, it := range x {
+		v.t = append(v.t, it.item)
+	}
+	v.xBuf = x[:0]
 }
 
 // Draw returns the current reservoir.
 func (v *Varopt[T]) Draw() []T {
-	samples := make([]T, 0, len(*v.L)+len(v.T))
-	for _, it := range *v.L {
+	samples := make([]T, 0, len(*v.l)+len(v.t))
+	for _, it := range *v.l {
 		samples = append(samples, it.item)
 	}
-	for _, it := range v.T {
-		samples = append(samples, it.item)
-	}
+	samples = append(samples, v.t...)
 	return samples
 }
 
 // Reset clears the reservoir.
 func (v *Varopt[T]) Reset() {
-	clear(*v.L)
-	*v.L = (*v.L)[:0]
-	clear(v.T)
-	v.T = v.T[:0]
-	v.WT = 0.0
+	clear(*v.l)
+	*v.l = (*v.l)[:0]
+	clear(v.t)
+	v.t = v.t[:0]
+	v.tau = 0.0
 }
