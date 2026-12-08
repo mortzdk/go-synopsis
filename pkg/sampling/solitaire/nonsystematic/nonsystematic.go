@@ -188,7 +188,7 @@ func (ns *Nonsystematic) Draw() uint64 {
 
 			res := ns.bRank.Rank(k + 1)
 
-			bit, _ := ns.bBv.Uint8(k+1, 1)
+			bit, _ := ns.bBv.Uint8(k, 1)
 			if k == 0 || bit == 1 {
 				if lo < ns.acceptCutoff[res] {
 					continue
