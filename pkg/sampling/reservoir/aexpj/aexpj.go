@@ -86,7 +86,11 @@ func (a *AExpJ[T]) Update(item T, weight float64) {
 
 	if len(*a.pq) < a.k {
 		u := a.rng.Float64()
-		key := math.Pow(u, 1.0/weight)
+		// math.Exp(math.Log(u)/weight) is algebraically identical to
+		// math.Pow(u, 1.0/weight) but has an amd64 assembly fast path,
+		// unlike math.Pow for a general (x, y) pair. u==0 degenerates
+		// identically: Exp(-Inf) = 0 = Pow(0, 1/weight).
+		key := math.Exp(math.Log(u) / weight)
 		heapPush(a.pq, itemWithKey[T]{item: item, key: key})
 		if len(*a.pq) == a.k {
 			// Initialize Xw
@@ -100,9 +104,9 @@ func (a *AExpJ[T]) Update(item T, weight float64) {
 	if a.Xw <= 0 {
 		// This item qualifies for the reservoir
 		tw := (*a.pq)[0].key
-		r2Limit := math.Pow(tw, weight)
+		r2Limit := math.Exp(weight * math.Log(tw))
 		r2 := r2Limit + (1.0-r2Limit)*a.rng.Float64()
-		key := math.Pow(r2, 1.0/weight)
+		key := math.Exp(math.Log(r2) / weight)
 
 		(*a.pq)[0] = itemWithKey[T]{item: item, key: key}
 		down(a.pq, 0, len(*a.pq))
