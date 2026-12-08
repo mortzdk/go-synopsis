@@ -82,6 +82,46 @@ func TestMinCountNoSystematicBias(t *testing.T) {
 	}
 }
 
+// TestMinCountDuplicateAddIdempotent verifies that re-adding an item already
+// present in the sketch's current top-k set does not inflate the estimate -
+// the invariant the O(1) seen-map duplicate check (replacing the old O(k)
+// linear scan) must preserve exactly.
+func TestMinCountDuplicateAddIdempotent(t *testing.T) {
+	s, err := New(50)
+	if err != nil {
+		t.Fatalf("Failed to create MinCount sketch: %v", err)
+	}
+
+	for i := uint64(0); i < 30; i++ {
+		s.Add(i)
+	}
+	want := s.Estimate()
+
+	// Re-add the exact same items, several times over, in reverse order.
+	for rep := 0; rep < 5; rep++ {
+		for i := 29; i >= 0; i-- {
+			s.Add(uint64(i))
+		}
+	}
+
+	if got := s.Estimate(); got != want {
+		t.Errorf("re-adding existing items changed the estimate: want %d, got %d", want, got)
+	}
+
+	// Push past k with fresh items, then re-add an item already evicted from
+	// the top-k (its hash is now >= the current k-th smallest): this must be
+	// harmless regardless of the seen-map, since it fails the leading
+	// u >= heap[0] check before the duplicate check is ever consulted.
+	for i := uint64(30); i < 5000; i++ {
+		s.Add(i)
+	}
+	est := s.Estimate()
+	s.Add(0) // already long evicted from the top-k
+	if got := s.Estimate(); got != est {
+		t.Errorf("re-adding a long-evicted item changed the estimate: want %d, got %d", est, got)
+	}
+}
+
 func TestMinCountBytes(t *testing.T) {
 	s, err := New(250)
 	if err != nil {
