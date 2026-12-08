@@ -8,6 +8,7 @@
 package bselect_test
 
 import (
+	"fmt"
 	"math/rand"
 	"testing"
 
@@ -60,6 +61,53 @@ func BenchmarkSelectImplementations(b *testing.B) {
 				_ = impl.s.Select(target)
 			}
 			b.ReportMetric(float64(impl.s.Space()), "Space")
+		})
+	}
+}
+
+// BenchmarkSelect9DensitySweep is the proof that Select9's secondary index
+// (pkg/bitvector/bselect/select9/select9.go) bounds Select's worst-case
+// cost independent of bitmap density, rather than scaling roughly linearly
+// in 1/density as the pre-existing linear-scan-only implementation did.
+//
+// It reproduces the density sweep that originally exposed the gap: a large
+// bit array (20M bits, big enough that the effect is unambiguous) at
+// decreasing one-densities, timing Select directly and reporting both the
+// per-call cost and Space() overhead at each density. Re-run this benchmark
+// (`go test ./pkg/bitvector/bselect/... -bench BenchmarkSelect9DensitySweep
+// -benchtime 20000x -run ^$`) after any future change to the secondary
+// index (e.g. swapping in the paper's full six-tier encoding) for an
+// apples-to-apples comparison against the numbers recorded for this fix.
+func BenchmarkSelect9DensitySweep(b *testing.B) {
+	const size = uint64(20_000_000)
+	densities := []float64{0.10, 0.01, 0.001, 0.0001}
+
+	for _, density := range densities {
+		r := rand.New(rand.NewSource(42))
+		bv := wordvector.New(size)
+		var ones []uint64
+		for i := uint64(0); i < size; i++ {
+			if r.Float64() < density {
+				bv.SetUint8(i, 1, 1)
+				ones = append(ones, i+1)
+			}
+		}
+		if len(ones) == 0 {
+			continue
+		}
+
+		s := bselect9.New(bv)
+
+		b.Run(fmt.Sprintf("density=%g", density), func(b *testing.B) {
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				target := uint64(i%len(ones)) + 1
+				b.StartTimer()
+				_ = s.Select(target)
+			}
+			b.ReportMetric(float64(s.Space()), "Space")
+			b.ReportMetric(float64(s.Space())/float64(bv.Bytes()), "SpaceOverBitmapBytes")
 		})
 	}
 }

@@ -7,7 +7,7 @@
 | Implementation | Package | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Clark** | `clark` | $O(1)$ | $O(N)$ | **Fastest.** Adaptive multi-level directory structure. |
-| **Select9** | `select9` | $O(1)$ | $O(N)$ | Constant-time directory using BMI2 acceleration. |
+| **Select9** | `select9` | $O(1)$ | $O(N)$ | Primary inventory (every 512th one) plus a simplified two-tier secondary inventory (explicit positions for sparse blocks) bounds the worst case independent of density; uses BMI2 acceleration for the in-word scan. |
 | **Sparse** | `sparse` | $O(1)$ | Minimal | **Space-efficient.** Based on Elias-Fano encoding for sparse bits. |
 | **RRR** | `rrr` | $O(1)$ | $H_0$ | **Entropy-compressed.** Uses (class, offset) block encoding. |
 | **BinarySearch**| `binarysearch` | $O(\log N)$ | 0* | Rank-based search (uses an external `Rank` index). |
