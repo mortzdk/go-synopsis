@@ -12,6 +12,15 @@ The `subset` package provides high-performance algorithms for independent subset
   }
   ```
 
+## Parameters
+
+Every independent subset sampler below (`linear`, `binary`, `sss`, `uss`, `poisson`) is built with the same constructor shape, `New(weights []float64, rng urand.Source)`:
+
+- **weights** (`[]float64`): the per-item inclusion probability $p_i \in [0, 1]$ for each of the `n = len(weights)` items in the population; item $i$ is included in the output of `Draw()` independently with probability $p_i$. The slice length fixes the population size `n`, and the sum of the weights sets the expected sample size - higher weights or more of them mean a larger expected output and (for the bucket/alias-based samplers) more preprocessing and per-draw work.
+- **rng** (`urand.Source`): the source of randomness each sampler uses internally to make its inclusion decisions. A seeded/deterministic source gives reproducible samples (useful for tests), while a higher-quality or hardware-backed source gives better statistical randomness for production use.
+
+See each implementation's own README for parameter nuances specific to that algorithm (e.g. sorting behavior, certainty thresholds, concurrency caveats).
+
 ## Implementations & Theoretical Foundations
 
 ### 1. Independent Subset Sampling (Bernoulli Trial-Based)

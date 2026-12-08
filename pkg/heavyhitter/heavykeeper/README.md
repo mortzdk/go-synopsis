@@ -44,6 +44,20 @@ HeavyKeeper is designed strictly for the **Cash Register Model** (positive updat
 
 ---
 
+## Parameters
+
+`New(h uhash.Uhash, finger uhash.Uhash, src urand.Source, k int, width int64, depth int64, decay float64) (*HeavyKeeper, error)`
+
+- **h** (`uhash.Uhash`): the hash engine used to map each item to its bucket index within each of the `depth` rows. This is distinct from the fingerprint hash below.
+- **finger** (`uhash.Uhash`): a separate hash engine used only to compute each item's fingerprint, configured internally to a very low collision-probability range. It is what lets a bucket tell "my current owner" apart from "a different item that happens to hash here".
+- **src** (`urand.Source`): the randomness source used for the probabilistic decay coin-flip on a fingerprint mismatch. Supplying a deterministic/seeded source gives reproducible eviction behavior for testing.
+- **k** (`int`): the number of candidate items tracked in the Top-K min-heap. Larger `k` tracks more candidates at the cost of more heap/map memory and slightly higher update overhead (the heap is `O(log k)`).
+- **width** (`int64`): the number of buckets per row of the `d x w` matrix. A wider matrix lowers the chance of fingerprint collisions between unrelated flows, improving accuracy, at a direct memory cost (`depth * width` buckets).
+- **depth** (`int64`): the number of independent rows. More rows make it less likely that every row's bucket for a given item collides with another flow, improving accuracy (since the final estimate is the max across matching rows), at the cost of more memory and per-update work.
+- **decay** (`float64`, must be `> 1.0`): the exponential-decay base `b` in the eviction rule `P(decay) = b^(-count)`. A value close to 1 makes a colliding bucket's current owner get evicted more readily (quick turnover, favoring whichever flow is currently winning), while a larger value makes an established high-count flow exponentially harder to dislodge. The paper's own experiments use `b = 1.08`.
+
+---
+
 ## Usage Example
 
 ```go

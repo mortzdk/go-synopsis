@@ -20,3 +20,10 @@ Succinct Subset Sampling (SSS) is an independent subset sampling algorithm desig
 
 Our Go port features:
 1. **Arbitrary Input Support**: An elegant descending-sort and reverse-lookup mapping pre-step, allowing the sampler to be run on arbitrary unsorted datasets while preserving the strict mathematical invariants of SSS.
+
+## Parameters
+
+`New(weights []float64, rng urand.Source) *SSS`
+
+- **weights** (`[]float64`): the per-item inclusion probability $p_i \in [0, 1]$ for each of the `n = len(weights)` items; item $i$ is included in the output of `Draw()` independently with probability $p_i$. Callers do not need to pre-sort them - `New` internally sorts a copy in descending order and keeps a reverse-index mapping so results are reported against the original positions. The sum of the weights sets the expected sample size $\mu$, which in turn drives the $O(1 + \mu)$ expected cost of each `Draw()` call.
+- **rng** (`urand.Source`): the source of randomness used for bucket selection, the exponential skip-search within an active bucket, and the final rejection-sampling step. A seeded/deterministic source gives reproducible draws (useful for tests), while a higher-quality or hardware-backed source gives better statistical randomness for production use.

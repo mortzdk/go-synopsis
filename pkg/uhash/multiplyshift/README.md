@@ -29,10 +29,18 @@ where $m$ is the bit width of the bins domain, configured via `SetM(m)`.
 
 | Variant | Time Complexity | Universality ($c$) | Modulo Operations | Space Overhead |
 | :--- | :--- | :--- | :--- | :--- |
-| **`New1Uni`** | $O(1)$ (<1 ns) | $1.0$ | No (bitwise shift) | $16$ bytes (data) |
-| **`New2Uni`** | $O(1)$ (<1 ns) | $2.0$ | No (bitwise shift) | $8$ bytes (data) |
+| **`New1Uni`** | $O(1)$ (~4-15 ns) | $1.0$ | No (bitwise shift) | $16$ bytes (data) |
+| **`New2Uni`** | $O(1)$ (~4-13 ns) | $2.0$ | No (bitwise shift) | $8$ bytes (data) |
 
 ---
+
+## Parameters
+
+Both constructors (`New1Uni`, `New2Uni`) share the same single-parameter signature:
+
+- **rng** (`urand.Source`): the random number generator used to draw the odd multiplier $a$ (and, for `New1Uni`, the additive shift $b$) each time `Gen()` is called. Re-seeding the same `rng` via `Seed()`/`Reset()` reproduces the same $a$ (and $b$) and therefore the same hash outputs, which deterministic tests rely on. A faster or slower generator only changes how quickly new parameters can be drawn, not the family's universality bound, as long as it produces uniformly random output.
+
+Which constructor to call is the other practical decision for this family: `New1Uni` generates both $a$ and $b$ for strict ($c=1.0$) universality, while `New2Uni` generates only $a$ (cheaper `Gen()`, 8 bytes instead of 16) at the cost of relaxing the bound to almost-universal ($c=2.0$). Both require `bins` to be a power of two, configured afterwards via `SetBins`/`SetM`.
 
 ## Usage Example
 

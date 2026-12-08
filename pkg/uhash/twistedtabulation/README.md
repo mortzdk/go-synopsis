@@ -32,6 +32,12 @@ Twisted tabulation uses exactly the same 8 character lookups as simple tabulatio
 
 ---
 
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to fill both the 8 main hash tables (identical in layout to plain [`tabulation`](../tabulation/README.md), 16 KB) and the 7 single-byte twister tables (1.75 KB) that together parameterize the hash. Re-seeding the same `rng` via `Seed()`/`Reset()` regenerates identical tables and therefore identical hash outputs, which deterministic tests rely on. The generator only needs to produce uniformly random bytes/words for the 3-independence and Chernoff-style concentration guarantees to hold; its speed only affects how quickly a fresh table set can be generated.
+
 ## Usage Example
 
 ```go

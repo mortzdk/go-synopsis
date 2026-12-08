@@ -73,6 +73,22 @@ Let $h$ be the height of the tree ($\log_k M$), $d$ be the depth of the final le
 
 ---
 
+## Parameters
+
+`New(sketchFactory frequency.SketchFactory, hash uhash.Uhash, fifoFactoryInt64 collection.FIFOFactory[int64], fifoFactoryQuery collection.FIFOFactory[*Query], phi float64, epsilon float64, delta float64, base float64, m int64, granularity uint8) (*HierarchicalConstant, error)`
+
+- **sketchFactory** (`frequency.SketchFactory`): a factory function (e.g. `countmin.New`, `countmedian.New`, `countsketch.New`) producing the constant-sized sketch instances that back both the internal tree levels and the dedicated leaf-level verification sketch.
+- **hash** (`uhash.Uhash`): the universal hash engine shared by every sketch in the structure.
+- **fifoFactoryInt64** / **fifoFactoryQuery** (`collection.FIFOFactory[...]`): factories producing the FIFO queues used as pooled BFS scratch buffers inside `Query()`/`QueryHierarchical()`.
+- **phi** (`float64`): the heavy-hitter threshold - the minimum fraction of the total stream weight a prefix must reach to be reported.
+- **epsilon** (`float64`, must be `< phi`): the approximation error tolerance; the tracker will not report any prefix below `(phi - epsilon) * L1`. Smaller values tighten accuracy but widen the constant-sized sketches (`w = ceil(2k/epsilon)`).
+- **delta** (`float64`, in `[0, 0.5]`): the overall query failure-probability budget. Unlike Standard HHH, this is not split uniformly across internal levels (those use a fixed `0.5/k` per level regardless of `delta`); instead `delta` only sizes the dedicated leaf-level verification sketch (`delta' = delta^2 * phi / (8k)`), so lowering it tightens the final leaf guarantee without changing internal-level memory.
+- **base** (`float64`): the logarithm base used when sizing each sketch's row count (depth) from its target failure probability; returned unchanged by `Base()`.
+- **m** (`int64`, must be `> 1`): the size of the item universe, used with `granularity` to compute the tree height `Logm()`.
+- **granularity** (`uint8`, in `[1, 3]`): bits consumed per tree level, setting the branching factor `k = 2^granularity`. Higher granularity means fewer, wider levels (and a smaller, constant per-level sketch sized directly off `k`); lower granularity means more, narrower levels.
+
+---
+
 ## Usage Example
 
 ```go
@@ -113,4 +129,30 @@ func main() {
 		fmt.Printf("Detected Heavy Hitter Prefix/Value: %d\n", hh)
 	}
 }
+```
+
+---
+
+## Subnet / Prefix Queries
+
+Beyond `Query()` (which only reports fully-specified leaf items) and `QueryHierarchical()` (which auto-discovers every heavy prefix at every level via top-down discounting), the tracker also supports **point queries**: checking a *specific* prefix you already know, without requiring it to clear the global $(\phi - \epsilon) \|A\|_1$ threshold on its own.
+
+- `Logm() uint8` returns the tree height $h$ (the same $h$ as above).
+- `PointQuery(key int64, level uint8) (int64, error)` returns the estimated count for a specific hierarchical key at a specific level. `level` must be in `[0, Logm()]`; `key` must be in `[0, BranchingFactor()^level)`.
+- `heavyhitter.PrefixKey(item, level, logm, granularity) int64` derives the key for a raw item's ancestor prefix at a given level - use it to turn a leaf-level item (e.g. a parsed IPv4 address) into the key to pass to `PointQuery`.
+- `heavyhitter.IPv4ToInt(net.IP) (int64, error)` / `heavyhitter.IntToIPv4(int64) (net.IP, error)` convert between `net.IP` and the `int64` item representation the tracker expects. They have **no IPv6 equivalent** - IPv6 addresses are 128 bits wide and do not fit in an `int64`.
+
+**Unlike Standard HHH, Constant-Space HHH's approximate levels are not uniform in their error guarantee** - see [Storage Architecture](#trie-crossover--storage-architecture) above:
+- **Exact levels** (below the trie crossover boundary): no error at all - read directly from `top`.
+- **Internal approximate levels**: each backed by a constant-sized sketch sized only for the loose per-level failure probability $\delta_\ell = 0.5/k$. That is enough for the subcritical-branching search inside `Query()`/`QueryHierarchical()`, but it is a much looser bound than a dedicated full-size sketch would give - `PointQuery` results at these levels carry that same loose guarantee, not the tracker's advertised $\delta$.
+- **Leaf level**: backed by the dedicated verification sketch sized for the tight $\delta' = \delta^2 \phi / (8k)$ bound, so leaf-level `PointQuery` results carry the full tight guarantee advertised for the tracker as a whole.
+
+If you need a tight error bound on a specific *internal* subnet (not just full leaf items), Standard HHH (`pkg/heavyhitter/hierarchical`) is the better fit; here, internal-level `PointQuery` is best used as a directional signal rather than a precise count.
+
+```go
+// Was subnet 192.168.1.0/24 a heavy hitter?
+ip := net.ParseIP("192.168.1.1")
+item, _ := heavyhitter.IPv4ToInt(ip)
+key := heavyhitter.PrefixKey(item, 24, hhh.Logm(), hhh.Granularity())
+count, err := hhh.PointQuery(key, 24)
 ```

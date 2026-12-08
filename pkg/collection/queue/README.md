@@ -46,6 +46,17 @@ func NewLIFO[T any](size uint64) collection.LIFO[T]
 
 ---
 
+## Parameters
+
+- **size** (`uint64`): the requested initial capacity. It is rounded up to the
+  next power of two internally (`nextPowerOf2`) so that index wrap-around can use
+  a fast bitwise AND instead of a modulo — e.g. passing `5` allocates a backing
+  array of `8`. This only sets the starting capacity, not a hard limit: the queue
+  still grows (doubling) when it fills up and shrinks (halving, down to a floor
+  of 16) when usage drops below a quarter of capacity, so picking a reasonable
+  initial size mainly avoids a few early reallocations rather than acting as a
+  strict memory bound.
+
 ## Usage Example
 
 ```go

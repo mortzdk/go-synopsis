@@ -8,18 +8,18 @@ All algorithms are implemented in their own subpackages and follow a standard `N
 
 | Implementation | Package | Type | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **FiveTable** | `fivetable` | Exact | $O(1)$ | $O(N)$ | **Fastest exact.** Marsaglia's 5-table method (30-bit precision). |
-| **Walkers** | `walkers` | Exact | $O(1)$ | $2N$ | Classic Alias Method. Extremely fast. |
-| **Vose** | `vose` | Exact | $O(1)$ | $2N$ | Vose's Alias Method. Highly stable $O(N)$ linear construction. |
-| **Quantized** | `quantized` | Exact | $O(1)$ | $2N$ (uint32 tables) | Vose's Alias Method with fixed-point quantized weights; floating-point-free `Draw()`. |
-| **GuideTable** | `guidetable` | Exact | $O(1)$ avg | $2N$ | Guide Table Method (Chen & Asau). Fast average search. |
-| **Systematic** | `systematic` | Exact | $O(1)$ expected | $O(N)$ | Systematic sampling (Bringmann & Larsen). |
-| **Succinct** | `succinct` | Exact | $O(1)$ expected | Succinct | Space-efficient systematic sampling. |
-| **Nonsystematic** | `nonsystematic` | Exact | $O(1)$ expected | 1-bit redundancy | Non-systematic succinct sampling. |
-| **Binary** | `binary` | Exact | $O(\log N)$ | $2N$ | Balanced binary tree search. |
-| **Venkatraman** | `venkatraman` | Exact | $O(N)$ worst | $2N$ | Sequential search on sorted cumulative probabilities. |
-| **Additive** | `additive` | Approx | $O(1)$ | $O(1/\epsilon)$ | Epsilon-approximation (fastest overall). |
-| **Naive** | `naive` | Exact | $O(N)$ | $0$ | Basic linear scan. |
+| **FiveTable** | [`fivetable`](./fivetable/README.md) | Exact | $O(1)$ | **Variable**, not $O(N)$ fixed — measured ~260-720 bytes/item, depends on quantized-weight digit counts, not just $N$ | Marsaglia's 5-table method (30-bit precision); among the fastest exact methods for tiny $N$, but memory is unpredictable at scale — see [`fivetable`](./fivetable/README.md#when-to-use) for measured sizes. |
+| **Walkers** | [`walkers`](./walkers/README.md) | Exact | $O(1)$ | $2N$ | Classic Alias Method. Extremely fast, tied with Vose/Quantized. |
+| **Vose** | [`vose`](./vose/README.md) | Exact | $O(1)$ | $2N$ | Vose's Alias Method. Highly stable $O(N)$ linear construction. |
+| **Quantized** | [`quantized`](./quantized/README.md) | Exact | $O(1)$ | $2N$ (uint32 tables) | Vose's Alias Method with fixed-point quantized weights; floating-point-free `Draw()`. |
+| **GuideTable** | [`guidetable`](./guidetable/README.md) | Exact | $O(1)$ avg | $2N$ | Guide Table Method (Chen & Asau). Fast average search. |
+| **Systematic** | [`systematic`](./systematic/README.md) | Exact | $O(1)$ expected | $O(N)$ | Systematic sampling (Bringmann & Larsen). |
+| **Succinct** | [`succinct`](./succinct/README.md) | Exact | $O(1)$ expected | Succinct | Space-efficient systematic sampling. |
+| **Nonsystematic** | [`nonsystematic`](./nonsystematic/README.md) | Exact | $O(1)$ expected | 1-bit redundancy | Non-systematic succinct sampling. |
+| **Binary** | [`binary`](./binary/README.md) | Exact | $O(\log N)$ | $2N$ | Balanced binary tree search. |
+| **Venkatraman** | [`venkatraman`](./venkatraman/README.md) | Exact | $O(N)$ worst | $2N$ | Sequential search on sorted cumulative probabilities. |
+| **Additive** | [`additive`](./additive/README.md) | Approx | $O(1)$ | $O(1/\epsilon)$ | Epsilon-approximation; fastest overall in measured benchmarks. |
+| **Naive** | [`naive`](./naive/README.md) | Exact | $O(N)$ | $0$ | Basic linear scan. |
 
 ## Usage
 
@@ -41,21 +41,32 @@ sampler := fivetable.New(weights, rng)
 sample := sampler.Draw() // Returns 0, 1, 2, or 3
 ```
 
-## Benchmarks (Zipf distribution)
+## Benchmarks (uniform distribution, N=100,000)
 
-*Note: this table predates `solitaire_benchmark_test.go`'s current `BenchmarkLargeDistributions` suite (which sweeps N=10,000/100,000/1,000,000 across uniform/skewed/zipf/sparse, not a single N=1000 case), and had duplicated, self-contradictory rows for Walkers/Vose that could not be reconciled from past benchmark records alone; a full regeneration via `make report` is recommended rather than trusting the remaining rows below at face value. Systematic/Succinct/Nonsystematic have been updated to the verified, controlled (`-cpu=1`, same-process A/B) `Draw()`-only numbers recorded for the fixed-point rejection-sampling conversion (see each package's own `BenchmarkDraw`); they are not from the same N/distribution as the other rows and are not directly comparable to them.*
+*Regenerated from `benchmark_report.html` (produced by `make report` from
+`solitaire_benchmark_test.go`'s `BenchmarkLargeDistributions/Draw`, which
+sweeps N=10,000/100,000/1,000,000 across uniform/skewed/zipf/sparse
+weights). The table below fixes one configuration — `N=100,000`, uniform
+weights — for an apples-to-apples comparison; absolute and relative
+rankings shift somewhat across distributions and N (e.g. `FiveTable` and
+`Quantized` scale differently than `Walkers`/`Vose` at `N=1,000,000`), so
+consult `benchmark_report.html` or each package's own README for the full
+sweep rather than treating this single slice as universal.*
 
 | Implementation | Latency (ns/op) | Throughput (ops/sec) |
 | :--- | :--- | :--- |
-| **Walkers** | ~5.9 ns | ~169M |
-| **Vose** | ~5.5 ns | ~181M |
-| **GuideTable** | ~21.3 ns | ~47M |
-| **Systematic** | ~37.4 ns | ~27M |
-| **Succinct** | ~81.3 ns | ~12M |
-| **Binary** | ~72.1 ns | ~14M |
-| **Nonsystematic** | ~77.7 ns | ~13M |
-| **Venkatraman** | ~252.9 ns | ~4M |
-| **Naive** | ~539.1 ns | ~1.8M |
+| **Additive** | ~5.9 ns | ~170M |
+| **Quantized** | ~7.4 ns | ~135M |
+| **Vose** | ~8.0 ns | ~125M |
+| **Walkers** | ~8.1 ns | ~124M |
+| **GuideTable** | ~16.2 ns | ~62M |
+| **FiveTable** | ~22.1 ns | ~45M |
+| **Systematic** | ~44.5 ns | ~22.5M |
+| **Succinct** | ~60.4 ns | ~16.6M |
+| **Nonsystematic** | ~91.2 ns | ~11.0M |
+| **Binary** | ~126.5 ns | ~7.9M |
+| **Naive** | ~40.7 µs | ~24.6K |
+| **Venkatraman** | ~43.6 µs | ~22.9K |
 
 ## References
 

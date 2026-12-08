@@ -13,6 +13,10 @@ An extension of `Wordvector` that uses **AVX2 SIMD instructions** to achieve ext
 - **Popcount Acceleration**: Uses the Muła algorithm (`VPSHUFB`) to count ones across 256-bit blocks in a few CPU cycles.
 - **Zero-Skip Optimization**: Uses `VPTEST` to rapidly leapfrog over large ranges of zeros in sparse bitsets, accelerating `LeadingZerosInRange` and `TrailingZerosInRange` by over 10x.
 
+## Parameters
+
+- **bits** (`uint64`): The total number of bits the vector should hold, passed to `New(bits uint64) *Wordvector` and `NewSimd(bits uint64) *Simdvector`. The backing `[]uint64` slice is allocated up front to exactly fit this many bits (rounded up to the nearest 64-bit word), so a larger value reserves more memory immediately. `NewSimd` takes the same parameter and simply builds a `Wordvector` of that size underneath before layering SIMD-accelerated operations on top of it.
+
 ## Usage
 
 ```go

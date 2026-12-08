@@ -15,3 +15,11 @@ Chao Sampling is a streaming-reservoir weighted sampling algorithm that draws ex
 - **Complexity**:
   - **Drawing Time**: $O(n)$ worst-case.
   - **Space Complexity**: $O(n)$ to store input weights, with $O(k)$ active reservoir selection overhead.
+
+## Parameters
+
+`New(k int, weights []float64, rng urand.Source) *Chao`
+
+- **k** (`int`): the number of items to draw without replacement — every `Draw()` call returns exactly `k` indices. Must satisfy `0 < k <= len(weights)`, or `New` returns `nil`.
+- **weights** (`[]float64`): the per-item weights (sizes) of the whole population, index-aligned with the indices returned by `Draw()`. A larger weight relative to the running sum gives that item a proportionally higher chance of entering (and staying in) the reservoir; weights must be known up front since this is an offline (non-streaming) sampler over a fixed slice.
+- **rng** (`urand.Source`): the pluggable random source used for every accept/replace decision and the final output shuffle. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

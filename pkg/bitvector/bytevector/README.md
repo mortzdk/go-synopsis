@@ -18,6 +18,10 @@ type Bytevector struct {
 - **Dynamic Growth**: Supports arbitrary `SetRange` operations that dynamically resize the underlying byte slice as needed.
 - **Offset Bounds Checking**: Rigorously guards all reads/writes with comprehensive boundary checks to prevent memory corruption or out-of-bounds panics.
 
+## Parameters
+
+- **size** (`uint64`): The total number of bits the vector should hold, passed to `New(size uint64) *Bytevector`. The backing `[]byte` slice is allocated up front to exactly fit this many bits (rounded up to the nearest byte), so a larger value means more memory reserved immediately; later `SetRange` calls past this size will grow the vector automatically, so `size` is really just a starting capacity rather than a hard ceiling.
+
 ## Usage Example
 
 ```go

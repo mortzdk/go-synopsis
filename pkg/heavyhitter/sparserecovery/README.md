@@ -70,6 +70,16 @@ func (sr *SparseRecovery) Space() uint64
 
 ---
 
+## Parameters
+
+`New(h uhash.Uhash, finger uhash.Uhash, k int) (*SparseRecovery, error)`
+
+- **h** (`uhash.Uhash`): the universal hash engine used to map each item to a bucket index in each of the `d = 3` tables.
+- **finger** (`uhash.Uhash`): a separate hash engine used only to compute each item's fingerprint, configured internally to a very low collision-probability range (a Mersenne-prime bin range). This is what lets the peeling decoder verify a candidate item is genuine before accepting it, rather than trusting an arithmetic coincidence in `S1`/`S0`.
+- **k** (`int`, must be `> 0`): the target sparsity - the expected maximum number of distinct non-zero items at query time. It directly sizes each table to `b = 2k` buckets (minimum 4); a larger `k` supports denser streams and improves the probability of full recovery, at a proportional memory cost (`d * b` buckets, `O(k)` total).
+
+---
+
 ## Usage
 
 ```go

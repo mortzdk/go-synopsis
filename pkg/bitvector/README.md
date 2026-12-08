@@ -38,12 +38,16 @@ type Bitvector interface {
 
 | Operation | Standard (Wordvector) | **Optimized (Simdvector / Fast-Path)** | **Improvement** |
 | :--- | :--- | :--- | :--- |
-| **Ones Count (Popcount)** | 20,412 ns/op | **17,346 ns/op (AVX2 SIMD Accelerated)** | **~1.2x faster** |
-| **Search (Leading Zeros)** | 73,578 ns/op | **8,063 ns/op (AVX2 Zero-Skip)** | **~9x faster** |
-| **Bulk Load (SetRange)** | 115,631 ns/op | **64,451 ns/op** | **~1.8x faster** |
+| **Ones Count (Popcount)** | 8,927 ns/op | **6,560 ns/op (AVX2 SIMD Accelerated)** | **~1.4x faster** |
+| **Search (Leading Zeros)** | 34,186 ns/op | **3,338 ns/op (AVX2 Zero-Skip)** | **~10x faster** |
+| **Bulk Load (SetRange)** | **61,077 ns/op** | 61,935 ns/op | **~on par** (SetRange is memory-bandwidth-bound, not compute-bound, so AVX2 provides no measurable benefit here) |
 
 (1,000,000-bit vectors, `BenchmarkWordvector_*`/`BenchmarkSimdvector_*` in
 `pkg/bitvector/bitvector_benchmark_test.go`.)
+
+## Parameters
+
+Both concrete implementations share the same constructor shape: a single `size`/`bits uint64` parameter giving the number of bits the vector should hold up front (`bytevector.New(size uint64)`, `wordvector.New(bits uint64)`, `wordvector.NewSimd(bits uint64)`). Choosing this value larger reserves more memory immediately (rounded up to the nearest byte for `bytevector`, nearest 64-bit word for `wordvector`/`simdvector`); choosing it smaller saves memory up front but relies on the implementation's automatic growth (via `SetRange`) to extend storage later, which costs a reallocation. See each package's own README for details.
 
 ## Key Capabilities
 

@@ -80,6 +80,21 @@ Let $d$ be the depth (number of rows) and $w$ be the width of the sketch:
 
 ---
 
+## Parameters
+
+`Init(h uhash.Uhash, b float64, epsilon float64, delta float64) error` and `InitFixed(h uhash.Uhash, b float64, w int64, d int64) error`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the sketch's `d` row hash seeds. Its universality constant feeds into the width calculation.
+- **b** (`float64`): the logarithm base used for sizing, identical to plain Count-Min. Must be `>= 2`. A larger `b` widens each row (more memory per row) but shrinks the number of rows needed for the same confidence.
+- **epsilon** (`float64`): the target additive error relative to the stream's L1 norm. Smaller values require a wider matrix (more columns), trading memory for accuracy.
+- **delta** (`float64`): the target failure probability. Smaller values require a deeper matrix (more rows), trading memory and update/query time for confidence.
+- **w** (`int64`, `InitFixed` only): an explicit column count, used instead of deriving width from `epsilon` — typically a power of two to enable the fast bit-mask indexing path.
+- **d** (`int64`, `InitFixed` only): an explicit row count, used instead of deriving depth from `delta`.
+
+None of these parameters change the Conservative Update rule itself — only its physical dimensions, exactly as for plain Count-Min.
+
+---
+
 ## Usage Example
 
 ```go

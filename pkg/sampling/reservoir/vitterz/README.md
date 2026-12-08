@@ -42,6 +42,13 @@ of the stream the way Algorithm R does.
 - **Space**: O(k) for the reservoir; O(1) additional state (`W`, the
   running skip counter, and the stream position).
 
+## Parameters
+
+`New[T any](k int, rng urand.Source) *AlgorithmZ[T]`
+
+- **k** (`int`): the fixed reservoir size — the number of items retained at any time, each with equal (`k/n`) inclusion probability. A larger `k` gives a larger, lower-variance sample at the cost of more memory; it also raises the `22*k` threshold (Algorithm X vs. Algorithm Z) used internally to decide which skip-distance method to use. Must be positive, or `New` returns `nil`.
+- **rng** (`urand.Source`): the pluggable random source used for every skip-distance draw and replacement index. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.
+
 ## When to Use
 
 Use `AlgorithmZ` for *unweighted* reservoir sampling of a fixed-size sample

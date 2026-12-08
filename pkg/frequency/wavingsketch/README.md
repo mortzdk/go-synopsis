@@ -58,6 +58,16 @@ func (s *Sketch) Space() uint64
 
 ---
 
+## Parameters
+
+`New(h uhash.Uhash, l int64, d int64) (*Sketch, error)`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the single shared position-hash and sign-hash seed pair (one pair for the whole sketch, not one per bucket).
+- **l** (`int64`): the number of buckets in the flat array. Sized the same way Count-Sketch sizes its width — a larger `l` reduces the `1/l` collision-variance term from the paper's bound, tightening the effective error `epsilon` at the cost of `O(l)` more memory (a Waving Counter and a used-count per bucket, plus `l*d` cells).
+- **d** (`int64`): the capacity of each bucket's Heavy Part — how many distinct candidate items a bucket can track directly before it must start evicting the lowest-frequency one into the bucket's Waving Counter. There is no closed-form epsilon/delta sizing for `d` in the paper; it is a precision/throughput knob the paper fixes experimentally at `d = 16`. A larger `d` lets more heavy hitters per bucket keep their exact tracked frequency (better accuracy for skewed streams) at the cost of more memory per bucket and a linear `O(d)` scan on every `Update`/`Point` call.
+
+---
+
 ## Usage
 
 ```go

@@ -1,6 +1,6 @@
 # VarOpt_k Sampling
 
-VarOpt_k is a streaming-reservoir weighted sampling algorithm that maintains a fixed-size-$k$ sample which is simultaneously **unbiased** and **variance-optimal** for subset-sum estimation: among all unbiased schemes producing a sample of size $k$, it minimizes the variance of every Horvitz-Thompson subset-sum estimator (no pair of items has positive covariance).
+VarOpt_k is a streaming-reservoir weighted sampling algorithm that maintains a fixed-size $k$ sample which is simultaneously **unbiased** and **variance-optimal** for subset-sum estimation: among all unbiased schemes producing a sample of size $k$, it minimizes the variance of every Horvitz-Thompson subset-sum estimator (no pair of items has positive covariance).
 
 ## Theoretical Foundation
 
@@ -43,3 +43,10 @@ The reasoning: Theorem 15's own argument — that across any $k$ consecutive str
 - **Marginal inclusion probability**: every item's empirical inclusion frequency converges to $\min(1, w_i/\tau)$ for that reference $\tau$.
 
 It also checks the basic reservoir-size invariant: $|L|+|T|$ never exceeds $k$, and equals $\min(k, \text{items seen so far})$ after every update.
+
+## Parameters
+
+`New[T any](k int, rng urand.Source) *Varopt[T]`
+
+- **k** (`int`): the fixed reservoir size — the number of items retained across $L$ (large) and $T$ (small) at any time. A larger `k` gives a larger sample with lower subset-sum estimator variance, at the cost of more memory and a slightly more expensive heap/threshold update on each item once the reservoir has filled. Must be positive, or `New` returns `nil`.
+- **rng** (`urand.Source`): the pluggable random source used for the per-item discard decision once the reservoir is full. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

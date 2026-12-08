@@ -71,6 +71,12 @@ Synopsis features 8 distinct universal hashing engines. All constructors follow 
 7. **[Twisted Tabulation Hashing](twistedtabulation/README.md)**: Tabulation hashing with a low-cost twist for stronger Chernoff-style concentration.
 8. **[Zobrist Hashing](zobrist/README.md)**: Cache-friendly lookup-table hashing.
 
+## Parameters
+
+Every hash engine in this package is constructed with a single parameter, following the shared `New(urand.Source)` pattern (some families additionally expose variant constructors such as `New1Uni`/`New2Uni`/`New1UniP2`/`New2UniP2`, which pick a different universality/width trade-off but keep the same signature):
+
+- **rng** (`urand.Source`): the random number generator the hash function draws its secret parameters from — the multiplier/shift coefficients or lookup-table entries produced by `Gen()`, depending on the family. It is injected rather than created internally (per this repo's "Randomness Decoupling" convention) so callers can pick the generator that fits their needs: a low-latency bitwise generator like `xorshift` for everyday hashing, `mwc` for the fastest raw throughput, hardware `rdrand` when true (non-reproducible) randomness matters more than speed, or a fixed/seeded source when a test needs the exact same hash parameters on every run. The choice of generator does not change the family's proven universality bound as long as the source produces uniformly distributed output; it only affects generation speed and whether results are reproducible across runs.
+
 ## Benchmarking & Comparison
 
 The `uhash` package includes a unified benchmarking suite that allows for direct comparison across all universal hash implementations. This suite measures performance for three primary operations:

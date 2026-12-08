@@ -50,6 +50,17 @@ Carter-Wegman hashing relies on modular arithmetic over a large prime field $\ma
 
 ---
 
+## Parameters
+
+All four constructors (`New1Uni`, `New2Uni`, `New1UniP2`, `New2UniP2`) share the same single-parameter signature; what differs between them is only which constructor you call, not any extra argument:
+
+- **rng** (`urand.Source`): the random number generator used to draw the secret coefficients $a$ (and, for the 1-universal variants, $b$) each time `Gen()` is called. It also backs `Seed()`/`Reset()`, so re-seeding the same `rng` reproduces the exact same $a, b$ values and therefore the exact same hash outputs - useful for deterministic tests. Swapping in a faster or slower `urand.Source` changes how quickly new coefficients can be generated but does not affect the universality bound, as long as the source is uniformly random.
+
+Beyond the shared `rng` parameter, picking **which** constructor to call is itself the main practical decision for this family:
+- `New1Uni`/`New2Uni` work for an arbitrary `bins` width (set later via `SetBins`) at the cost of a real modulo operation on every `Hash` call.
+- `New1UniP2`/`New2UniP2` require `bins` to be a power of two but avoid the modulo entirely (a bitwise AND instead), trading that flexibility for speed.
+- The `1Uni` variants generate two coefficients and guarantee strict ($c=1.0$) universality; the `2Uni` variants generate only one coefficient (cheaper `Gen()`) but relax the bound to almost-universal ($c=2.0$).
+
 ## Usage Example
 
 ```go

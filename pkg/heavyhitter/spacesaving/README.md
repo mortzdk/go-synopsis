@@ -55,6 +55,14 @@ Due to the greedy eviction of minimum-frequency items and the positive-only incr
 
 ---
 
+## Parameters
+
+`New(k int) (*SpaceSaving, error)`
+
+- **k** (`int`, must be `> 0`): the number of items the StreamSummary can monitor simultaneously. A larger `k` tracks more candidates and lowers the guaranteed overestimation bound (`maxError <= N/k`), at the cost of more memory for the node/bucket structures; a smaller `k` is cheaper but yields a looser accuracy guarantee and evicts items sooner.
+
+---
+
 ## Usage Example
 
 ```go

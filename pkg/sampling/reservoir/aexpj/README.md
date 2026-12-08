@@ -38,6 +38,13 @@ draw on each one.
   heap replace.
 - **Space**: O(k) for the reservoir and its min-heap.
 
+## Parameters
+
+`New[T any](k int, rng urand.Source) *AExpJ[T]`
+
+- **k** (`int`): the fixed reservoir size — the number of items retained in the min-heap at any time, each with (approximately) weight-proportional inclusion probability. A larger `k` gives a larger, lower-variance sample at the cost of more memory and a slightly more expensive heap replace on each accepted item. Must be positive, or `New` returns `nil`.
+- **rng** (`urand.Source`): the pluggable random source used for every key draw and jump-distance calculation. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.
+
 ## When to Use
 
 Use `AExpJ` over [`AChao`](../achao) or [`Efraimidis`](../efraimidis)-style

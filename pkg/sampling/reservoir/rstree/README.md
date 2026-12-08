@@ -21,8 +21,16 @@ RS-Tree is a state-of-the-art offline weighted reservoir sampling algorithm desi
 
 Our Go port features:
 1. **Pointers over Flat Allocations**: Employs a single stable pre-allocated node slice (`inlineTree`), ensuring pointers to node structures are completely stable, safe, and allocation-free on the hot path.
-2. **Speedups**: Demonstrates class-leading performance, providing over **1,000x to 100,000x speedups** compared to traditional exact samplers (like Efraimidis or Chao) on large datasets.
+2. **Speedups**: Demonstrates class-leading performance, providing over **40x to 300,000x speedups** (depending on reservoir size $k$ and weight distribution) compared to traditional exact samplers (like Efraimidis or Chao) on large datasets ($N=10^6$).
 
 ## Concurrency
 
 `RSTree` is **not safe for concurrent `Draw()` calls** on one instance, and this is deferred future work rather than fixed. `tree` is the sampler's actual working state, destructively mutated and undone in place within a single `Draw()` call via `path` (which tracks exactly which nodes were touched so only those are restored); two concurrent `Draw()` calls racing on that mutate-then-undo sequence can leave `tree` **permanently diverged** from its invariants, not merely return a wrong sample once. Use a separate `RSTree` instance per goroutine, or externally synchronize access. The same caveat applies to [`Exact`](../exact/README.md), whose undo-log pattern this package's `path`/`tree` fields mirror.
+
+## Parameters
+
+`New(k int, weights []float64, rng urand.Source) *RSTree`
+
+- **k** (`int`): the number of items to draw without replacement — every `Draw()` call returns exactly `k` indices. Must satisfy `0 < k <= len(weights)`, or `New` returns `nil`.
+- **weights** (`[]float64`): the per-item weights of the whole population, used once in `New` to build the power-of-two-exponent bucket tree. Index-aligned with the indices returned by `Draw()`; a larger weight (relative to the total) gives an item a proportionally higher chance of being selected on each tree descent.
+- **rng** (`urand.Source`): the pluggable random source used to walk the tree and to resolve each bucket's rejection test during `Draw()`. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

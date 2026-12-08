@@ -67,6 +67,25 @@ Due to the min-heap tracking only positive elements and evicting items based on 
 
 ---
 
+## Parameters
+
+`New(k int, sk frequency.Sketch) (*SketchHeap, error)`
+
+- **k** (`int`): the capacity of the Top-K min-heap. A larger `k` retains more candidate items (with correspondingly more heap/map memory and a slightly higher `O(log k)` update cost) before the eviction threshold rises.
+- **sk** (`frequency.Sketch`): a pre-initialized frequency sketch (already `Init`'d with its own hash, base, epsilon, delta) used as the frequency estimator backing the heap. Use this constructor when you need full control over the sketch's own configuration; otherwise prefer one of the convenience constructors below.
+
+`NewCountMinHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta float64) (*SketchHeap, error)`
+`NewCountMedianHeap(k int, h uhash.Uhash, base float64, epsilon float64, delta float64) (*SketchHeap, error)`
+`NewCountSketchHeap(k int, h uhash.Uhash, factor float64, epsilon float64, delta float64) (*SketchHeap, error)`
+
+- **k** (`int`): same meaning as above - the Top-K heap capacity.
+- **h** (`uhash.Uhash`): the universal hash engine used by the underlying sketch to index its counter matrix.
+- **base** / **factor** (`float64`): the logarithm base used to size the sketch's row count (depth) from `delta`; a larger value trades fewer, wider rows for the same failure probability.
+- **epsilon** (`float64`): the sketch's approximation error tolerance, which sizes its counter matrix width. Smaller values give tighter frequency estimates at the cost of a wider (more memory-hungry) sketch. For `NewCountSketchHeap`, this is the target effective epsilon; internally it is scaled to `sqrt(epsilon)` so the Count-Sketch backend's width matches Count-Min's for the same $L_1$ guarantee.
+- **delta** (`float64`): the probability that the sketch's error bound is exceeded. Smaller values increase the sketch's depth (more hash rows), improving reliability at the cost of more memory and update time.
+
+---
+
 ## Usage Example
 
 ```go

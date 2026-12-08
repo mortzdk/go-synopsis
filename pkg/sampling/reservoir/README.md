@@ -46,3 +46,11 @@
 - **[Efraimidis](efraimidis/README.md)**: Logarithmic key sorting without replacement.
 - **[Chao](chao/README.md)**: Offline IPPS reservoir sampler.
 - **[Systematic](systematic/README.md)**: PPS systematic sampler with certainty units extraction.
+
+## Parameters
+
+The `New(...)` constructors across this package's implementations share a common shape:
+
+- **k** (`int`): the target sample/reservoir size for every sampler in this package — the number of items retained (online samplers) or drawn (offline samplers). Must be a positive integer, and for offline samplers must not exceed the population size, or construction returns `nil`. A larger `k` gives a larger, more representative (lower-variance) sample at the cost of more memory and, for most algorithms here, more per-item work; a smaller `k` is cheaper but noisier.
+- **weights** (`[]float64` or `[]uint64`, offline samplers only): the per-item weights of the whole population to sample from. `chao`, `efraimidis`, `exact`, `exactwalkers`, `rstree`, and `systematic` all take this slice directly in `New`, index-aligned with the indices the sampler later returns from `Draw()`. An item's weight controls its relative probability of inclusion (for these algorithms, inclusion probability is driven by the item's share of the total weight). The online weighted samplers (`achao`, `aexpj`, `ares`, `varopt`) instead take a `weight` argument per item on each `Update` call rather than in `New`, since their population is an open-ended stream rather than a fixed slice known up front.
+- **rng** (`urand.Source`): the pluggable random source every sampler in this package takes instead of instantiating its own randomness. Swap in a fast xorshift/MWC generator for raw throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

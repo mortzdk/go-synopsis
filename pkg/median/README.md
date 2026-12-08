@@ -32,7 +32,7 @@ Finding the median of an unsorted slice of size $n$ corresponds to selecting the
 
 ### 7. `MedianOfMedians` (BFPRT / "PICK")
 - **Mechanics**: The only algorithm in this package with a *worst-case*, not just expected/average-case, linear-time guarantee. It chooses its pivot as the median of the medians of consecutive groups of 5 elements, which is provably guaranteed (independent of input order) to exclude at least a constant fraction of the slice from each recursive partitioning step. Partitioning is three-way (values less than, equal to, and greater than the pivot), which both guarantees termination and handles duplicate-heavy data correctly.
-- **Complexity**: $O(n)$ worst-case (proven, not probabilistic), at a materially higher constant factor than every other algorithm here (benchmarks show it 3-7x slower in practice) - use it only when a hard worst-case bound matters more than typical-case speed.
+- **Complexity**: $O(n)$ worst-case (proven, not probabilistic), at a materially higher constant factor than every other algorithm here (benchmarks show it roughly 3-11x slower in practice, depending on input size and competing algorithm) - use it only when a hard worst-case bound matters more than typical-case speed.
 
 ---
 
@@ -49,6 +49,23 @@ Finding the median of an unsorted slice of size $n$ corresponds to selecting the
 | **`MedianOfMedians`** | $O(n)$ | $O(n)$ | $O(n)$ | Yes | Hard worst-case guarantees |
 
 ---
+
+## Parameters
+
+None of the seven algorithms in this package use a `New(...)` constructor — they
+are plain generic functions operating directly on a caller-supplied slice. The
+parameters worth understanding are:
+
+- **values** (`[]T`): the slice to find the median of. Every algorithm here
+  partitions `values` in place rather than copying it, so the slice's original
+  order is not preserved after the call returns.
+- **src** (`urand.Source`, `RandomizedQSWithSource` only): the source of
+  randomness used to pick pivot indices. `RandomizedQS` constructs its own
+  `xorshift.New(...)` source internally (seeded from the slice length);
+  `RandomizedQSWithSource` instead takes this as an explicit parameter, letting
+  you inject your own seeded source (e.g. for reproducible tests) or share one
+  `urand.Source` instance across multiple calls instead of paying for a fresh
+  generator each time.
 
 ## Usage Example
 

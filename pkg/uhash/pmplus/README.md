@@ -34,12 +34,18 @@ if val >= (1 << 61) - 1 {
 
 | Variant | Time Complexity | Universality ($c$) | Modulo Operations | Space Overhead |
 | :--- | :--- | :--- | :--- | :--- |
-| **`pmplus`** | $O(1)$ (~2 ns) | $1.0$ | No (bitwise reduction) | $16$ bytes (data) |
+| **`pmplus`** | $O(1)$ (~7-15 ns) | $1.0$ | No (bitwise reduction) | $16$ bytes (data) |
 
 > [!NOTE]
 > The paper proves PM+-Multilinear is $\frac{1}{p-1-\kappa}$-almost universal for a pseudo-Mersenne prime $p = 2^q - \kappa$. At the exact Mersenne prime used here ($\kappa = 0$, $p = 2^{61}-1$), this bound is indistinguishable from the ideal $1/p$ at floating-point precision, so `Universal()` reports $c = 1.0$ as an engineering approximation rather than the paper's own exact almost-universal statement.
 
 ---
+
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to draw the two coefficients $a, b \in [0, M_{61}-1]$ that parameterize the affine hash $h(x) = a\cdot x + b$. Re-seeding the same `rng` via `Seed()`/`Reset()` reproduces the same $a, b$ and therefore the same hash outputs, which is useful for deterministic tests. Swapping the generator implementation only changes how fast new coefficients are produced, not the (near-exact) universality bound, as long as it draws uniformly random values.
 
 ## Usage Example
 

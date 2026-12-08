@@ -28,6 +28,12 @@ Where Simple Tabulation Hashing reads 8 bytes from a 16 KB table (8 lookups, 7 X
 
 ---
 
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to fill the 64-entry table of random `uint64` values (one per bit position of a 64-bit key, 512 bytes total) that the hash XOR-combines for each set bit of the input. Re-seeding the same `rng` via `Seed()`/`Reset()` regenerates the identical table and therefore identical hash outputs, which deterministic tests rely on. The exact 2-universality bound only requires the table entries to be uniformly random; the generator's own speed just determines how quickly `Gen()` can produce a fresh table.
+
 ## Usage Example
 
 ```go

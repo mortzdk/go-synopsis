@@ -54,6 +54,14 @@ Lossy Counting is designed strictly for the **Cash Register Model** (positive up
 
 ---
 
+## Parameters
+
+`New(epsilon float64) (*LossyCounting, error)`
+
+- **epsilon** (`float64`, strictly in `(0, 1)`): the maximum frequency error tolerance. It directly sets the virtual bucket width `w = ceil(1/epsilon)`: smaller epsilon means wider buckets, tighter frequency-error bounds, and entries surviving longer before an eviction sweep prunes them (more memory retained); larger epsilon means narrower buckets, looser bounds, and a smaller memory footprint.
+
+---
+
 ## Usage Example
 
 ```go

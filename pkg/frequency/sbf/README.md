@@ -42,6 +42,18 @@ func (f *Filter) Space() uint64
 
 ---
 
+## Parameters
+
+`New(h uhash.Uhash, m int64, k int64) (*Filter, error)`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the `k` independent hash seeds used to pick counter positions.
+- **m** (`int64`): the total number of counters in the flat array (the filter's "width"). A larger `m` reduces the collision rate between unrelated items, tightening the effective error bound `epsilon`, at the direct cost of `O(m)` memory (8 bytes per counter).
+- **k** (`int64`): the number of independent hash functions applied per update/query. A larger `k` lowers the failure probability `delta` (the chance the min-ensemble estimate overestimates by more than `epsilon*N`), but linearly increases the cost of every `Update` and `Point` call, since each hashes and touches `k` counters.
+
+Both are typically derived from a target `(epsilon, delta)` pair via `m = ceil(-ln(delta)/epsilon)` and `k = ceil(-ln(delta))`, as shown below, though the constructor itself takes the physical dimensions directly rather than an `Init(epsilon, delta)`-style API.
+
+---
+
 ## Usage
 
 ```go

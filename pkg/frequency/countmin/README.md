@@ -63,6 +63,19 @@ Let $d$ be the depth (number of rows) and $w$ be the width of the sketch:
 
 ---
 
+## Parameters
+
+`Init(h uhash.Uhash, b float64, epsilon float64, delta float64) error` and `InitFixed(h uhash.Uhash, b float64, w int64, d int64) error`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the sketch's `d` row hash seeds. Its universality constant feeds directly into the width calculation, so a lower-collision hash function yields tighter real-world accuracy at the same width.
+- **b** (`float64`): the logarithm base, which trades row width against row count. Must be `>= 2.0`. A larger `b` widens each row (more columns, more memory per row) but shrinks the number of rows needed to hit the same failure probability.
+- **epsilon** (`float64`): the target additive error relative to the stream's L1 norm. Smaller values require a wider matrix (more columns), trading memory for tighter overestimation bounds.
+- **delta** (`float64`): the target failure probability — the chance the error bound is violated. Smaller values require a deeper matrix (more rows), trading memory and slower `Update`/`Point` (one hash + one memory write/read per row) for higher confidence.
+- **w** (`int64`, `InitFixed` only): an explicit column count, used instead of deriving width from `epsilon` — typically a power of two to enable the fast bit-mask indexing path described below.
+- **d** (`int64`, `InitFixed` only): an explicit row count, used instead of deriving depth from `delta`.
+
+---
+
 ## Usage Example
 
 ```go

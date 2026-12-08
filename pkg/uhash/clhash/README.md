@@ -46,10 +46,16 @@ $$\text{Hash}(i) = h(i) \bmod \text{bins}$$
 
 | Platform / Variant | Time Complexity | Universality ($c$) | Assembly Acceleration | Space Overhead |
 | :--- | :--- | :--- | :--- | :--- |
-| **`amd64` (CLMUL)** | $O(1)$ (~1-2 ns) | $1.0$ | Yes (`PCLMULQDQ`) | $16$ bytes (data) |
+| **`amd64` (CLMUL)** | $O(1)$ (~12-20 ns measured end-to-end; the `PCLMULQDQ` instruction itself is ~1-2 ns) | $1.0$ | Yes (`PCLMULQDQ`) | $16$ bytes (data) |
 | **Generic (Software)** | $O(1)$ | $1.0$ | No (fallback loops) | $16$ bytes (data) |
 
 ---
+
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to draw the two 64-bit keys $K_1, K_2$ that parameterize the hash. Unlike the Dietzfelbinger-style families in this repository, $K_1$ has no parity (odd/even) requirement, since CLHASH's carry-less multiplication is reduced in a field where every nonzero value is invertible - so any `urand.Source` that produces uniformly random 64-bit values is sufficient. Re-seeding via `Seed()`/`Reset()` reproduces the same $K_1, K_2$ and therefore the same hash outputs, which is useful for deterministic tests; the choice of generator otherwise only affects how fast new keys can be generated, not the hash's universality guarantee.
 
 ## Usage Example
 

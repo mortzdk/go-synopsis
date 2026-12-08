@@ -35,6 +35,12 @@ Both are covered by regression tests (`TestPoly1305EvenRNoSignBias`, `TestPoly13
 
 ---
 
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to draw the odd multiplier $r$ and additive shift $s$ that parameterize the hash $h(i) = r\cdot i + s$. Forcing $r$ odd happens inside `Gen()` regardless of which source is supplied, so any `urand.Source` producing uniformly random 64-bit values is sufficient for the universality guarantee to hold. Re-seeding the same `rng` via `Seed()`/`Reset()` reproduces the same $r, s$ and therefore the same hash outputs, which deterministic tests rely on; the generator choice otherwise only affects how fast new parameters are drawn.
+
 ## Usage Example
 
 ```go

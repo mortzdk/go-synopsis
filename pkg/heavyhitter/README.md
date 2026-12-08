@@ -98,6 +98,8 @@ type Integer interface {
 - **[Lossy Counting](lossycounting/README.md)**: Approximate Top-`K` tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
 - **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-`K` tracking combining a min-heap with a Count-Min, Count-Median, or Count-Sketch backend.
 - **[HeavyKeeper](heavykeeper/README.md)**: Approximate Top-`K` tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-`K` candidates are tracked via the same min-heap technique as Sketch Heap.
+- **[Randomized Group Testing](grouptesting/README.md)**: Turnstile heavy hitter tracker (Cormode & Muthukrishnan, PODS 2003 / ACM TODS 2005) that never stores item identifiers directly, instead reconstructing each heavy hitter bit by bit from a `T x W` matrix of per-group and per-bit-position aggregate counters, verified against a fixed global threshold across every row.
+- **[Sparse Recovery](sparserecovery/README.md)**: Turnstile heavy hitter tracker using a k-sparse recovery sketch (Invertible Bloom Lookup Table) with hypergraph peeling decoding, supporting exact identification of every non-zero item after an arbitrary sequence of positive and negative updates (Goodrich & Mitzenmacher, 2011/2015).
 
 ---
 

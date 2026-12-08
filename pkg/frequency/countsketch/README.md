@@ -70,6 +70,19 @@ Let $d$ be the depth (number of rows) and $w$ be the width of the sketch:
 
 ---
 
+## Parameters
+
+`Init(h uhash.Uhash, k float64, epsilon float64, delta float64) error` and `InitFixed(h uhash.Uhash, k float64, w int64, d int64) error`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive each row's bucket-selection hash and its independent sign-hash. Its universality constant feeds into the width calculation.
+- **k** (`float64`): controls the per-row probability `1/k` that a bucket's estimate deviates beyond its expected variance. Must be strictly greater than 2, so `1/k` stays below the 0.5 majority threshold the median estimator relies on. A larger `k` widens each row (more memory per row, since width scales with `k/epsilon^2`) but shrinks the number of rows needed for the same confidence.
+- **epsilon** (`float64`): the target error bound relative to the stream's L2 norm (variance). Smaller values require a quadratically wider matrix (`width ~ 1/epsilon^2`), trading memory for accuracy.
+- **delta** (`float64`): the target failure probability. Smaller values require a deeper matrix (more rows, via the majority-vote depth formula), trading memory and update/query time for confidence.
+- **w** (`int64`, `InitFixed` only): an explicit column count, used instead of deriving width from `epsilon`.
+- **d** (`int64`, `InitFixed` only): an explicit row count, used instead of deriving depth from `delta`.
+
+---
+
 ## Usage Example
 
 ```go

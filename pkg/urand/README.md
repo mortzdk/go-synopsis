@@ -6,19 +6,19 @@
 
 | Generator | Package | Notes |
 | :--- | :--- | :--- |
-| **Xorshift** | `xorshift` | **Fastest bitwise.** 64-bit state, extremely low latency. |
-| **MWC** | `mwc` | Multiply-with-Carry. Fast float generation. |
-| **Hardware** | `rdrand` | **True hardware randomness.** Leverages Intel RDRAND instruction. |
-| **GoRand** | `gorand` | Wrapper for `math/rand.Rand`. |
+| **Xorshift** | [`xorshift`](xorshift/README.md) | **Low-latency bitwise.** 64-bit state, extremely low latency. |
+| **MWC** | [`mwc`](mwc/README.md) | Multiply-with-Carry. Fast float generation. |
+| **Hardware** | [`rdrand`](rdrand/README.md) | **True hardware randomness.** Leverages Intel RDRAND instruction. |
+| **GoRand** | [`gorand`](gorand/README.md) | Wrapper for `math/rand.Rand`. |
 
 ## Benchmarks (latency per op)
 
 | Generator | `Uint64` | `Float64` |
 | :--- | :--- | :--- |
-| **Xorshift** | **~3.1 ns** | ~4.3 ns |
-| **MWC** | ~3.2 ns | **~3.4 ns** |
-| **GoRand** | ~7.8 ns | ~8.2 ns |
-| **Hardware** | ~2200 ns | ~2200 ns |
+| **Xorshift** | ~3.4 ns | ~3.5 ns |
+| **MWC** | **~2.9 ns** | **~3.0 ns** |
+| **GoRand** | ~6.9 ns | ~7.4 ns |
+| **Hardware** | ~2330 ns | ~2320 ns |
 
 ## Concurrency
 
@@ -33,6 +33,20 @@ The package also provides generic high-performance utilities for common random o
 
 - **`Intn(src Source, n int) int`**: Generates a random integer in $[0, n)$ using the fast "high-bits of product" method.
 - **`Shuffle[T any](src Source, values []T)`**: Generic in-place Fisher-Yates shuffle.
+
+## Parameters
+
+Every generator in this package (`gorand`, `mwc`, `rdrand`, `xorshift`) is built with
+the same single-argument constructor shape, `New(seed uint64)`:
+
+- **seed** (`uint64`): the initial state fed to the generator. The same seed always
+  reproduces the exact same sequence of `Uint64`/`Float64` draws from a given
+  generator, which is useful for deterministic tests and reproducible simulations;
+  pass a value derived from real entropy (e.g. the current time, or
+  [`rdrand`](rdrand/README.md)) when you want each run to produce a different
+  sequence. Note that for `rdrand.Hardware`, `seed` only affects its internal MWC
+  fallback — genuine `RDRAND` draws come from hardware entropy and are not
+  reproducible regardless of `seed`.
 
 ## Usage
 

@@ -16,3 +16,11 @@ Efraimidis-Spirakis Sampling (often referred to as **A-Res**) is the foundationa
 - **Complexity**:
   - **Drawing Time**: $O(n \log n)$ worst-case using standard slice sorting.
   - **Space Complexity**: $O(n)$ space to store the generated keys.
+
+## Parameters
+
+`New(k int, weights []float64, rng urand.Source) *Efraimidis`
+
+- **k** (`int`): the number of items to draw without replacement — every `Draw()` call returns exactly `k` indices, the ones with the largest exponential keys. Must satisfy `0 < k <= len(weights)`, or `New` returns `nil`.
+- **weights** (`[]float64`): the per-item weights of the whole population, index-aligned with the indices returned by `Draw()`. A larger weight pushes an item's key closer to zero (more likely to survive into the top-`k`), giving it a higher chance of being sampled; non-positive weights are assigned the minimum possible key and are effectively excluded unless too few positive-weight items remain to fill `k` slots.
+- **rng** (`urand.Source`): the pluggable random source used to draw the uniform variate behind every item's key. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

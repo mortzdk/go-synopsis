@@ -72,3 +72,16 @@ Let $d$ be the depth (number of rows) and $w$ be the width of the sketch:
 | **Update** | $O(d)$ | $O(d)$ | $O(1)$ |
 | **Point Query** | $O(d)$ (Floyd-Rivest selection) | $O(d^2)$ (Floyd-Rivest worst case) | $O(d)$ (temp median buffer) |
 | **Space** | $O(1)$ | $O(1)$ | $O(d \cdot w)$ |
+
+---
+
+## Parameters
+
+`Init(h uhash.Uhash, b float64, epsilon float64, delta float64) error` and `InitFixed(h uhash.Uhash, b float64, w int64, d int64) error`:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the sketch's `d` row hash seeds. Its universality constant feeds into the width calculation.
+- **b** (`float64`): the logarithm base, which sets the per-row failure probability `1/b`. Must be strictly greater than 2 (not just `>= 2` as in Count-Min) so that `1/b` stays below the 0.5 majority threshold the median estimator relies on. A larger `b` widens each row (more memory per row) but shrinks the number of rows needed for the same confidence.
+- **epsilon** (`float64`): the target additive error relative to the stream's L1 norm. Smaller values require a wider matrix (more columns), trading memory for accuracy.
+- **delta** (`float64`): the target failure probability. Smaller values require a deeper matrix (more rows, via the majority-vote depth formula), trading memory and update/query time for confidence.
+- **w** (`int64`, `InitFixed` only): an explicit column count, used instead of deriving width from `epsilon`.
+- **d** (`int64`, `InitFixed` only): an explicit row count, used instead of deriving depth from `delta`.

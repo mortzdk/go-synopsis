@@ -18,3 +18,11 @@ Systematic Stratified Sampling with Probability Proportional to Size (PPS) and C
 ## Go Implementation Details
 
 Our Go implementation ([systematic.go](systematic.go)) implements the recursive certainty unit extraction loop, automatically extracting certainty units first, performing the systematic selection, and finally shuffling the resulting slice to ensure uniformity in the return order.
+
+## Parameters
+
+`New(k int, weights []float64, rng urand.Source) *Systematic`
+
+- **k** (`int`): the number of items to draw without replacement — every `Draw()` call returns exactly `k` indices. Must satisfy `0 < k <= len(weights)`, or `New` returns `nil`.
+- **weights** (`[]float64`): the per-item weights of the whole population, index-aligned with the indices returned by `Draw()`. Items whose weight meets or exceeds the current sampling threshold (`sum of remaining weights / k remaining`) are automatically selected as "certainty units"; the rest are drawn systematically with probability proportional to their weight relative to the remaining sum.
+- **rng** (`urand.Source`): the pluggable random source used for the systematic step offset and the final output shuffle. Swap in a fast xorshift/MWC generator for throughput, a hardware source (e.g. RDRAND) for stronger randomness guarantees, or a seeded, predictable source to make sampling runs reproducible in tests.

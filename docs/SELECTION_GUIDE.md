@@ -12,20 +12,20 @@ Universal hash functions are the mathematical foundation of sketches, filters, a
 
 | Family / Algorithm | Independence | Latency (ns/op) | Modulo Division Overhead | Space | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Carter-Wegman (P2)](../pkg/uhash)** | 2-universal | **~5.4 - 5.8 ns** | None (bitwise mask) | 48 B | Power-of-two sketches (Count-Min, SBF) |
-| **[Multiply-Shift (P2)](../pkg/uhash)** | 2-universal | **~5.9 - 6.6 ns** | None (bitwise mask) | 48 B | Power-of-two widths, absolute zero allocation |
-| **[CLHASH (P2)](../pkg/uhash)** | almost-universal | **~9.3 ns** | None (bitwise mask) | 48 B | High-throughput systems on CPUs with `PCLMULQDQ` |
-| **[Poly1305](../pkg/uhash)** | almost-universal | **~33.6 ns** | None | 48 B | Cryptographic-strength universal evaluation |
-| **[PM+](../pkg/uhash)** | almost-universal | **~16.7 - 17.9 ns** | Modulo division ($2^{61}-1$) | 48 B | Hashing large integer keys with high statistical uniformity |
-| **[Tabulation](../pkg/uhash)** | 3-independent | **~32.9 ns** | None | 16 KB | General-purpose sketches (Cuckoo hashing, Count-Sketch) |
+| **[Carter-Wegman (P2)](../pkg/uhash)** | 2-universal | **~6.4 - 7.6 ns** | None (bitwise mask) | 48 B | Power-of-two sketches (Count-Min, SBF) |
+| **[Multiply-Shift (P2)](../pkg/uhash)** | 2-universal | **~3.8 - 4.5 ns** | None (bitwise mask) | 48 B | Power-of-two widths, absolute zero allocation |
+| **[CLHASH (P2)](../pkg/uhash)** | almost-universal | **~12.6 ns** | None (bitwise mask) | 48 B | High-throughput systems on CPUs with `PCLMULQDQ` |
+| **[Poly1305](../pkg/uhash)** | almost-universal | **~32.0 - 39.0 ns** | None | 48 B | Cryptographic-strength universal evaluation |
+| **[PM+](../pkg/uhash)** | almost-universal | **~15.1 - 15.2 ns** | Modulo division ($2^{61}-1$) | 48 B | Hashing large integer keys with high statistical uniformity |
+| **[Tabulation](../pkg/uhash)** | 3-independent | **~16.6 - 16.7 ns** | None | 16 KB | General-purpose sketches (Cuckoo hashing, Count-Sketch) |
 | **[Twisted Tabulation (P2)](../pkg/uhash)** | 2-universal (exact) + stronger Chernoff concentration | comparable to Tabulation | None (bitwise mask) | ~18 KB | Keys that may be adversarially correlated, where simple Tabulation's independence alone isn't a strong enough guarantee |
-| **[Zobrist](../pkg/uhash)** | $k$-independent | **~348.9 ns** | None | 48 B | Incremental/combinatorial board-game hashing |
+| **[Zobrist](../pkg/uhash)** | $k$-independent | **~323 - 325 ns** | None | 48 B | Incremental/combinatorial board-game hashing |
 
 ### Selection Decision Tree
 1. **Are your sketch widths power-of-two (P2)?** 
-   - Choose **[Carter-Wegman (P2)](../pkg/uhash)** or **[Multiply-Shift (P2)](../pkg/uhash)**. By avoiding hardware modulo division (`%`), latency drops from **~18 ns** to **~5.4 ns**.
+   - Choose **[Carter-Wegman (P2)](../pkg/uhash)** or **[Multiply-Shift (P2)](../pkg/uhash)**. By avoiding hardware modulo division (`%`), latency drops from **~14 - 15 ns** to **~3.8 - 7.6 ns** depending on family.
 2. **Do you require 3-independence?**
-   - Choose **[Tabulation](../pkg/uhash)**. Note: Initialization takes **~15 µs** and allocates **16 KB** of table memory, but subsequent hash lookups are very fast (~32.9 ns).
+   - Choose **[Tabulation](../pkg/uhash)**. Note: Initialization takes **~10 µs** and allocates **16 KB** of table memory, but subsequent hash lookups are very fast (~16.6 ns).
 3. **Does your hardware support CLMUL?**
    - Choose **[CLHASH](../pkg/uhash)** for rapid vectorization of large blocks on x86-64.
 4. **Do you need incremental hashes for state changes?**
@@ -41,17 +41,17 @@ Sketches estimate the frequency of items in a high-velocity stream using sub-lin
 
 | Algorithm | Stream Model | Error Bound | Update (P2) | Point (P2) | Space | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Count-Min (CM)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (overestimation) | **~32.2 ns** | **~26.7 ns** | $O(1/\epsilon \log(1/\delta))$ | Standard streaming frequencies where overestimation is acceptable |
-| **[Count-Min with Conservative Update (CMS-CU)](../pkg/frequency)** | Cash-Register | $L_1$ (overestimation, never worse than CM) | ~1.5-2x CM's Update (extra min-scan) | ~CM's Point | $O(1/\epsilon \log(1/\delta))$ | Cash-register-only streams where CM's overestimation should be minimized at no extra space cost |
-| **[Count-Median (CD)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (reduced bias) | **~55.3 ns** | **~66.6 ns** | $O(1/\epsilon \log(1/\delta))$ | Minimizing positive collision bias on cash-register streams |
-| **[Count-Sketch (CS)](../pkg/frequency)** | Turnstile (strict)* | $L_2$ (unbiased) | **~818.1 ns** | **~1095 ns** | $O(1/\epsilon^2 \log(1/\delta))$ | Streams with insertions and deletions, or highly skewed distributions |
-| **[WavingSketch](../pkg/frequency)** | Cash-Register | Unbiased (Swapping) | **~904.4 ns** | **~1189 ns** | $O(\text{buckets})$ | High-throughput, low-error tracking of Zipfian streams |
-| **[SBF (Spectral Bloom Filter)](../pkg/frequency)** | Turnstile (strict)* | Compact membership + count | **~96.4 ns** | **~96.8 ns** | Very low | Very small streams, set cardinality checks, or membership counts |
+| **[Count-Min (CM)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (overestimation) | **~57.8 ns** | **~49.3 ns** | $O(1/\epsilon \log(1/\delta))$ | Standard streaming frequencies where overestimation is acceptable |
+| **[Count-Min with Conservative Update (CMS-CU)](../pkg/frequency)** | Cash-Register | $L_1$ (overestimation, never worse than CM) | ~1.5x CM's Update (extra min-scan) | ~CM's Point | $O(1/\epsilon \log(1/\delta))$ | Cash-register-only streams where CM's overestimation should be minimized at no extra space cost |
+| **[Count-Median (CD)](../pkg/frequency)** | Turnstile (strict)* | $L_1$ (reduced bias) | **~1107 ns** | **~1864 ns** | $O(1/\epsilon \log(1/\delta))$ | Minimizing positive collision bias on cash-register streams |
+| **[Count-Sketch (CS)](../pkg/frequency)** | Turnstile (strict)* | $L_2$ (unbiased) | **~5836 ns** | **~6080 ns** | $O(1/\epsilon^2 \log(1/\delta))$ | Streams with insertions and deletions, or highly skewed distributions |
+| **[WavingSketch](../pkg/frequency)** | Cash-Register | Unbiased (Swapping) | **~35.2 ns** | **~19.9 ns** | $O(\text{buckets})$ | High-throughput, low-error tracking of Zipfian streams |
+| **[SBF (Spectral Bloom Filter)](../pkg/frequency)** | Turnstile (strict)* | Compact membership + count | **~98.2 ns** | **~100.8 ns** | Very low | Very small streams, set cardinality checks, or membership counts |
 
 \* "Turnstile (strict)": decrements are allowed as long as every item's true frequency stays non-negative at all times (per `AGENTS.md`'s stream-model convention); decrementing an item below its true zero point is a caller error none of these sketches can detect.
 
 > [!TIP]
-> Always prefer power-of-two (P2) constructors (e.g. `NewCountMinP2`) over standard ones. P2 variants run up to **2.5x faster** due to bitwise division optimizations.
+> Always prefer power-of-two widths via `InitFixed` (e.g. `countmin.New().InitFixed(hash, base, 1024, depth)`) over `Init`-derived widths when your sizing allows it. Power-of-two widths run up to **2.5x faster** by replacing the modulo-division index with a bitwise `& (w-1)` mask - though the gain varies by sketch: Count-Min, Count-Min-CU, and Count-Median see the full ~1.5-2x; Count-Sketch sees only ~1.0-1.3x since its sign-hash and median-extraction costs dominate.
 
 ---
 
@@ -92,14 +92,14 @@ Heavy hitters identify the top-`k` most frequent items in a stream.
 
 | Algorithm | Stream Model | Key Tracking | Update Latency (k=100) | Query Latency (k=100) | Space (k=100) | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Misra-Gries](../pkg/heavyhitter/misragries)** | Cash-Register | Exact Key | **~131.6 ns** | **~3.6 µs** | **4.6 KB** | Minimal-overhead deterministic tracking |
-| **[Space Saving](../pkg/heavyhitter/spacesaving)** | Cash-Register | Exact Key | **~138.5 ns** | **~1.6 µs** | **9.7 KB** | Deterministic tracking with low frequency error bounds |
-| **[Lossy Counting](../pkg/heavyhitter/lossycounting)** | Cash-Register | Exact Key | **~150.5 ns** | **~1.7 µs** | **6.3 KB** | Simple epoch-based deterministic tracking |
-| **[HeavyKeeper](../pkg/heavyhitter/heavykeeper)** | Cash-Register | Approximate (fingerprint) | **~355.6 ns** | **~1.0 µs** | **~57.9 KB** | Skewed streams with many low-frequency "mouse" flows contending for buckets against a few "elephant" flows |
-| **[Count-Min Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~261.3 ns** | **~1.5 µs** | **26.1 KB** | Cash-register tracking under high collision risk |
-| **[Count-Median Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~333.2 ns** | **~1.6 µs** | **26.3 KB** | Collision mitigation with low query latency |
-| **[Group Testing](../pkg/heavyhitter/grouptesting)** | Turnstile | Randomized | **~342.7 ns** | **~38.1 µs** | **624 KB** | Recovering heavy keys under heavy deletions |
-| **[Sparse Recovery](../pkg/heavyhitter/sparserecovery)** | Turnstile | Peeling-based | **~114.3 ns** | **~20.8 µs** | **14.4 MB** | Recovering exact keys from sparse or cancelled streams |
+| **[Misra-Gries](../pkg/heavyhitter/misragries)** | Cash-Register | Exact Key | **~123.5 ns** | **~2.9 µs** | **2.8 KB** | Minimal-overhead deterministic tracking |
+| **[Space Saving](../pkg/heavyhitter/spacesaving)** | Cash-Register | Exact Key | **~130.9 ns** | **~3.6 µs** | **9.1 KB** | Deterministic tracking with low frequency error bounds |
+| **[Lossy Counting](../pkg/heavyhitter/lossycounting)** | Cash-Register | Exact Key | **~134.8 ns** | **~0.7 µs** | **3.7 KB** | Simple epoch-based deterministic tracking |
+| **[HeavyKeeper](../pkg/heavyhitter/heavykeeper)** | Cash-Register | Approximate (fingerprint) | **~338.6 ns** | **~3.3 µs** | **~57.8 KB** | Skewed streams with many low-frequency "mouse" flows contending for buckets against a few "elephant" flows |
+| **[Count-Min Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~269.2 ns** | **~3.4 µs** | **25.8 KB** | Cash-register tracking under high collision risk |
+| **[Count-Median Heap](../pkg/heavyhitter/sketchtopk)** | Cash-Register | Approximate | **~2.9 µs** | **~3.3 µs** | **264 KB** | Collision mitigation with low query latency |
+| **[Group Testing](../pkg/heavyhitter/grouptesting)** | Turnstile | Randomized | **~406.5 ns** | **~46.9 µs** | **~4.37 MB** | Recovering heavy keys under heavy deletions |
+| **[Sparse Recovery](../pkg/heavyhitter/sparserecovery)** | Turnstile | Peeling-based | **~131.5 ns** | **~8.5 µs** | **28.6 KB** | Recovering exact keys from sparse or cancelled streams |
 | **[Standard HHH](../pkg/heavyhitter/hierarchical)** | Turnstile | Range (Trie) | **~1,520 ns** | **~18.8 µs** | **~1.53 MB** | Range tracking where the tightest possible false-positive rate matters more than raw speed/space |
 | **[Constant-Space HHH](../pkg/heavyhitter/hierarchical-constant)** | Turnstile | Range (Trie) | **~573 ns** | **~9.1 µs** | **~603 KB** | Range tracking in the common case: faster updates/queries and a smaller footprint than Standard HHH, at a marginal false-positive cost |
 
@@ -127,11 +127,11 @@ Discrete samplers draw indices from a fixed probability distribution of size $N$
 | :--- | :--- | :--- | :--- | :--- |
 | **[Walkers Alias](../pkg/sampling/solitaire/walkers)** | $O(N)$ | **~5.8 ns** | **160 KB** | High-frequency draws from a static distribution |
 | **[Vose Alias](../pkg/sampling/solitaire/vose)** | $O(N)$ | **~6.2 ns** | **160 KB** | Standard, stable Alias method implementation |
-| **[Quantized Alias](../pkg/sampling/solitaire/quantized)** | $O(N)$ | **~6.5 ns** | **160 KB** | Fixed-point, floating-point-free draw paths on CPU-bound simulations |
+| **[Quantized Alias](../pkg/sampling/solitaire/quantized)** | $O(N)$ | **~6.5 ns** | **80 KB** | Fixed-point, floating-point-free draw paths on CPU-bound simulations |
 | **[FiveTable](../pkg/sampling/solitaire/fivetable)** | $O(N)$ | **~8.4 ns** | **6.8 MB** | Ultra-fast sampling from highly skewed/sparse distributions |
 | **[Guide Table](../pkg/sampling/solitaire/guidetable)** | Faster $O(N)$ | **~10.3 ns** | **160 KB** | Medium distributions where initialization cost matters |
-| **[Systematic](../pkg/sampling/solitaire/systematic)** | $O(1)$ | **~44.1 ns** | **160 KB** | Stratified interval drawings |
-| **[Succinct](../pkg/sampling/solitaire/succinct)** | $O(N)$ | **~67.2 ns** | **3.2 KB** | Memory-constrained systems (uses **50x less memory**) |
+| **[Systematic](../pkg/sampling/solitaire/systematic)** | $O(1)$ | **~44.1 ns** | **240 KB** | Stratified interval drawings |
+| **[Succinct](../pkg/sampling/solitaire/succinct)** | $O(N)$ | **~67.2 ns** | **83 KB** | Memory-constrained systems (uses **~2x less memory** than standard alias tables) |
 | **[Binary Search](../pkg/sampling/solitaire/binary)** | $O(N)$ | **~100.9 ns** | **262 KB** | Direct cumulative distribution function (CDF) searches |
 | **[Nonsystematic](../pkg/sampling/solitaire/nonsystematic)** | $O(1)$ | **~101.6 ns** | **76 KB** | Dynamic probability updates |
 | **[Venkatraman](../pkg/sampling/solitaire/venkatraman)** | $O(N)$ | **~5.3 µs** | **160 KB** | Alias sampling with alias boundaries verification |
@@ -173,28 +173,28 @@ Bitvectors provide optimized, allocation-free bit manipulation and query operati
 
 | Implementation | OnesInRange | Uint64 Get | SetUint64 | LeadingZeros | Space | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Bytevector](../pkg/bitvector/bytevector)** | **~147.1 µs** | **~24.5 ns** | **~39.2 ns** | **~6.3 ms** | Lowest | Small bit arrays where alignment is not needed |
-| **[Wordvector](../pkg/bitvector/wordvector)** | **~19.7 µs** | **~10.9 ns** | **~9.7 ns** | **~48.1 µs** | Low | High-frequency set/get operations |
-| **[Simdvector](../pkg/bitvector)** | **~6.8 µs** | **~7.8 ns** | **~9.6 ns** | **~3.6 µs** | Low | Large vector sweeps and fast range searches on AMD64 |
+| **[Bytevector](../pkg/bitvector/bytevector)** | **~70.6 µs** | **~5.3 ns** | **~7.2 ns** | **~353.4 µs** | Lowest | Small bit arrays where alignment is not needed |
+| **[Wordvector](../pkg/bitvector/wordvector)** | **~8.9 µs** | **~6.5 ns** | **~8.4 ns** | **~34.2 µs** | Low | High-frequency set/get operations |
+| **[Simdvector](../pkg/bitvector)** | **~6.6 µs** | **~6.9 ns** | **~8.3 ns** | **~3.3 µs** | Low | Large vector sweeps and fast range searches on AMD64 |
 
 ### Rank Queries ([pkg/bitvector/rank](../pkg/bitvector/rank))
 A rank query returns the number of set bits (1s) in the range `[0, i)` of the bitvector.
 
-* **[Rank9](../pkg/bitvector/rank/rank9)**: **Fastest overall (~32.5 ns/op)**. Interleaved directory with ~25% space overhead.
-* **[Interleaved](../pkg/bitvector/rank/interleaved)**: **Fast (~39.5 ns/op)** with ~12.5% space overhead.
-* **[Poppy](../pkg/bitvector/rank/poppy)**: **Most space-efficient (~56.1 ns/op)** with ~3.2% space overhead (the paper's real 3-level interleaved L0/L1/L2 directory).
-* **[Classic Jacobson](../pkg/bitvector/rank/classic)**: Standard Jacobson lookup table (~48.9 ns/op).
+* **[Rank9](../pkg/bitvector/rank/rank9)**: **Fastest overall (~148.7 ns/op)**. Interleaved directory with ~25% space overhead.
+* **[Interleaved](../pkg/bitvector/rank/interleaved)**: **Fast (~156.8 ns/op)** with ~12.5% space overhead.
+* **[Poppy](../pkg/bitvector/rank/poppy)**: **Most space-efficient (~159.1 ns/op)** with ~3.2% space overhead (the paper's real 3-level interleaved L0/L1/L2 directory).
+* **[Classic Jacobson](../pkg/bitvector/rank/classic)**: Standard Jacobson lookup table (~192.9 ns/op).
 * **[EF (Elias-Fano)](../pkg/bitvector/rank/ef)**: Minimal space, average $O(1)$ rank.
-* **[RRR](../pkg/bitvector/rank/rrr)**: Entropy-compressed rank queries (~140.6 ns/op).
+* **[RRR](../pkg/bitvector/rank/rrr)**: Entropy-compressed rank queries (~283.8 ns/op).
 
 ### Select Queries ([pkg/bitvector/bselect](../pkg/bitvector/bselect))
 A select query returns the 0-indexed position of the `j`-th set bit (1) in the bitvector.
 
-* **[Clark](../pkg/bitvector/bselect/clark)**: **Fastest (~66.4 ns/op)**. Adaptive multi-level directory with ~5.8 KB space.
-* **[Select9](../pkg/bitvector/bselect/select9)**: **Fast (~116.1 ns/op)**. Constant-time directory using BMI2 hardware acceleration (~2 KB space).
-* **[Sparse](../pkg/bitvector/bselect/sparse)**: **Space-efficient (~125.8 ns/op)**. Elias-Fano encoding (~67.7 KB space).
-* **[RRR](../pkg/bitvector/bselect/rrr)**: **Entropy-compressed (~275.8 ns/op)**. Uses class/offset encoding (~218 KB space).
-* **[BinarySearch](../pkg/bitvector/bselect/binarysearch)**: O(log N) search using an external Rank index (~434.7 ns/op).
+* **[RRR](../pkg/bitvector/bselect/rrr)**: **Fastest (~263.4 ns/op)**. Entropy-compressed, uses class/offset encoding (~218 KB space).
+* **[Clark](../pkg/bitvector/bselect/clark)**: **Fast (~288.4 ns/op)**. Adaptive multi-level directory with ~5.8 KB space.
+* **[Sparse](../pkg/bitvector/bselect/sparse)**: **Space-efficient (~315.9 ns/op)**. Elias-Fano encoding (~67.7 KB space).
+* **[Select9](../pkg/bitvector/bselect/select9)**: Constant-time directory using BMI2 hardware acceleration (~2 KB space at this density); at the 10%-density, 1M-bit workload measured here it costs ~644.4 ns/op, trading per-call latency for worst-case guarantees that stay flat as density drops (see [pkg/bitvector/bselect/README.md](../pkg/bitvector/bselect/README.md)).
+* **[BinarySearch](../pkg/bitvector/bselect/binarysearch)**: O(log N) search using an external Rank index (~644.5 ns/op).
 
 ---
 
@@ -204,11 +204,11 @@ Bitmaps layer set/membership/range operations (Add, Contains, Union, Intersectio
 
 | Implementation | Add (Sequential) | Add (Random) | Contains | Union | Intersection | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Dense (Wordvector)](../pkg/bitmap/dense)** | 29.33 ns | **21.87 ns** | 19.53 ns | 7,419 ns | 5,674 ns | Universes where set bits are common enough that a flat bit array is cheap |
-| **[Sparse (Wordvector)](../pkg/bitmap/sparse)** | 38.50 ns | 39.39 ns | 22.75 ns | 6,698 ns | **4,867 ns** | Scattered bits over a huge universe, when WAH/EWAH/Roaring's extra structure isn't needed |
-| **[WAH](../pkg/bitmap/wah)** | **11.29 ns** | 141,718 ns | 408.90 ns | 26,183 ns | 26,879 ns | Long, contiguous runs - its 31-bit fill-word encoding wins hardest exactly there, and `Union`/`Intersection` merge directly in the compressed domain |
-| **[EWAH](../pkg/bitmap/ewah)** | 26.36 ns | 126,022 ns | **16.97 ns** | 22,085 ns | 22,984 ns | The same compressed-domain-merge profile as WAH with 32-bit (not 31-bit) literal words - usually a close space/speed tradeoff against WAH, occasionally better on one or the other depending on run structure |
-| **[Roaring (Wrapper)](../pkg/bitmap/roaring)** | 22.65 ns | 157.30 ns | 23.28 ns | **6,322 ns** | 10,748 ns | General-purpose mixed-density sets - by far the best `Add/Random` latency of the compressed formats, and typically the smallest footprint for scattered data (see space table below) |
+| **[Dense (Wordvector)](../pkg/bitmap/dense)** | 22.04 ns | **15.75 ns** | 17.18 ns | 5,826 ns | 5,719 ns | Universes where set bits are common enough that a flat bit array is cheap |
+| **[Sparse (Wordvector)](../pkg/bitmap/sparse)** | 30.79 ns | 28.67 ns | 21.26 ns | **4,784 ns** | **4,573 ns** | Scattered bits over a huge universe, when WAH/EWAH/Roaring's extra structure isn't needed |
+| **[WAH](../pkg/bitmap/wah)** | **8.812 ns** | 122,481 ns | 397.80 ns | 194,746 ns | 193,581 ns | Long, contiguous runs - its 31-bit fill-word encoding wins hardest exactly there, and `Union`/`Intersection` merge directly in the compressed domain |
+| **[EWAH](../pkg/bitmap/ewah)** | 277.4 ns | 117,234 ns | **16.31 ns** | 179,048 ns | 179,114 ns | The same compressed-domain-merge profile as WAH with 32-bit (not 31-bit) literal words - usually a close space/speed tradeoff against WAH, occasionally better on one or the other depending on run structure |
+| **[Roaring (Wrapper)](../pkg/bitmap/roaring)** | 38.50 ns | 120.50 ns | 18.87 ns | 5,488 ns | 7,686 ns | General-purpose mixed-density sets - by far the best `Add/Random` latency of the compressed formats, and typically the smallest footprint for scattered data (see space table below) |
 
 ### Space Footprint (Bytes, via `Add`, not `Compress`)
 
@@ -238,10 +238,10 @@ Generic collections eliminate runtime interface boxing, optimizing throughput on
 
 | Structure | Mechanics | Heap Allocations | Push/Enqueue Latency | Push + Pop Latency | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **[Queue (FIFO)](../pkg/collection/queue)** | Ring-buffer | Zero | **~34.0 ns** | **~11.9 ns** | Breadth-First Search (BFS) traversals |
-| **[Stack (LIFO)](../pkg/collection/lifo.go)** | Slice-backed | Zero | **~29.5 ns** | **~12.5 ns** | Depth-First Search (DFS) traversals |
-| **[List (FIFO)](../pkg/collection/list)** | Doubly-linked | 1 per element | **~280.4 ns** | **~116.4 ns** | Dynamic lists, queue removals |
-| **[List (LIFO)](../pkg/collection/list)** | Doubly-linked | 1 per element | **~242.4 ns** | **~111.1 ns** | General-purpose linked stacks |
+| **[Queue (FIFO)](../pkg/collection/queue)** | Ring-buffer | Zero | **~20.0 ns** | **~10.1 ns** | Breadth-First Search (BFS) traversals |
+| **[Stack (LIFO)](../pkg/collection/lifo.go)** | Slice-backed | Zero | **~18.2 ns** | **~10.2 ns** | Depth-First Search (DFS) traversals |
+| **[List (FIFO)](../pkg/collection/list)** | Doubly-linked | 1 per element | **~147.5 ns** | **~64.1 ns** | Dynamic lists, queue removals |
+| **[List (LIFO)](../pkg/collection/list)** | Doubly-linked | 1 per element | **~144.2 ns** | **~63.8 ns** | General-purpose linked stacks |
 
 ---
 
@@ -255,7 +255,7 @@ Selection algorithms find the $k$-th smallest element (or median) of an unsorted
 * **[Wirth](../pkg/median)**: Simplest nested pivot, zero float/PRNG overhead. Fast on small arrays.
 * **[RandomizedQS](../pkg/median)**: Randomized pivot accepting local `urand.Source`. Guarantees $O(N)$ average time against adversarial inputs.
 * **[Sort (pdqsort)](../pkg/median)**: Pattern-defeating quicksort. Fastest for extremely small slices ($N < 100$).
-* **[MedianOfMedians](../pkg/median)** (BFPRT): The only algorithm here with a worst-case (not just expected) $O(N)$ guarantee, at a materially higher constant factor (the package's own benchmarks show it 3-7x slower in practice than the expected-$O(N)$ algorithms above). Use it only when a hard worst-case bound matters more than typical-case speed, e.g. real-time systems that cannot tolerate QuickSelect's rare $O(N^2)$ adversarial-input case.
+* **[MedianOfMedians](../pkg/median)** (BFPRT): The only algorithm here with a worst-case (not just expected) $O(N)$ guarantee, at a materially higher constant factor (the package's own benchmarks show it roughly 3-11x slower in practice, depending on input size and competing algorithm, than the expected $O(N)$ algorithms above). Use it only when a hard worst-case bound matters more than typical-case speed, e.g. real-time systems that cannot tolerate QuickSelect's rare $O(N^2)$ adversarial-input case.
 
 ---
 
@@ -263,7 +263,7 @@ Selection algorithms find the $k$-th smallest element (or median) of an unsorted
 
 Synopsis decouples entropy via the `urand.Source` interface, allowing pluggable generators optimized for speed or security.
 
-* **[MWC (Multiply-with-carry)](../pkg/urand)**: **Fastest for floats (~3.6 ns/op)**, very fast for ints (~3.2 ns/op). Ideal for Solitaire/Alias draw-path sampling.
-* **[Xorshift](../pkg/urand)**: **Fastest for integers (~3.5 ns/op)**, fast for floats (~4.1 ns/op). Ideal for hashing seeds and hot paths.
-* **[GoRand](../pkg/urand)**: Go standard library wrapper (~7.9 ns uint64, ~10.5 ns float64). Ideal for testing and deterministic seed replication.
-* **[Hardware (RDRAND)](../pkg/urand)**: Slow (~2.4 µs/op). Cryptographically secure hardware entropy, used for initial seed generation.
+* **[MWC (Multiply-with-carry)](../pkg/urand)**: **Fastest for both ints and floats (~2.9 ns/op uint64, ~3.0 ns/op float64)**. Ideal for Solitaire/Alias draw-path sampling.
+* **[Xorshift](../pkg/urand)**: Low-latency bitwise generator (~3.4 ns/op uint64, ~3.5 ns/op float64). Ideal for hashing seeds and hot paths.
+* **[GoRand](../pkg/urand)**: Go standard library wrapper (~6.9 ns uint64, ~7.4 ns float64). Ideal for testing and deterministic seed replication.
+* **[Hardware (RDRAND)](../pkg/urand)**: Slow (~2.3 µs/op). Cryptographically secure hardware entropy, used for initial seed generation.

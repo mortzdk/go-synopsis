@@ -42,6 +42,14 @@ Misra-Gries is strictly compatible with the **Cash Register Model** (positive up
 
 ---
 
+## Parameters
+
+`New(k int) (*MisraGries, error)`
+
+- **k** (`int`, must be `> 1`): the capacity parameter. The tracker monitors at most `k - 1` items simultaneously; a larger `k` tracks more candidates and tightens the underestimation guarantee (`f_x - N/k <= counters[x]`) at the cost of more map memory and a more expensive per-decrement sweep over the full counter set once the tracker is full.
+
+---
+
 ## Usage Example
 
 ```go

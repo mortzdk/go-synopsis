@@ -28,9 +28,15 @@ Tabulation hashing is mathematically proven to be **3-independent** (for any thr
 
 | Operation | Time Complexity | Universality ($c$) | Independence | Table Size (Memory) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Hash Lookup** | $O(1)$ (<0.5 ns) | $1.0$ | 3-independent | 16 KB |
+| **Hash Lookup** | $O(1)$ (~6-17 ns) | $1.0$ | 3-independent | 16 KB |
 
 ---
+
+## Parameters
+
+`New` takes a single parameter:
+
+- **rng** (`urand.Source`): the random number generator used by `Gen()` to fill the 8 lookup tables (256 random `uint64` entries each, 16 KB total) that the hash XOR-combines per byte of the input key. Re-seeding the same `rng` via `Seed()`/`Reset()` regenerates the identical tables and therefore the identical hash outputs, which deterministic tests rely on. Because `Gen()` draws 2,048 `uint64` values up front (one per table entry), the per-generator cost of producing a fresh table set scales with the generator's own `Uint64()` latency; the 3-independence guarantee itself only requires the entries to be uniformly random, independent of which generator supplies them.
 
 ## Usage Example
 

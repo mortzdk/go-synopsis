@@ -48,6 +48,21 @@ Used by hierarchical heavy hitter trackers to instantiate sketches at each tree 
 
 ---
 
+## Parameters
+
+Count-Min, Count-Min with Conservative Update, Count-Sketch, and Count-Median all share the same `Sketch.Init`/`Sketch.InitFixed` constructor shape (`Init(h, base, epsilon, delta)` / `InitFixed(h, base, width, depth)`), so the parameters are explained once here rather than repeated per package:
+
+- **h** (`uhash.Uhash`): the hash engine used to derive the sketch's row hash seeds. Its `Universal()` constant feeds directly into the width calculation, and a higher-quality (lower collision probability) hash function lets the same width achieve a tighter effective error in practice.
+- **base** (`float64`, called `b` in Count-Min/CU/Median and `k` in Count-Sketch): the logarithm base / inverse per-row failure probability. Raising it shrinks the required depth (fewer rows, since each row is individually more reliable) but widens each row (more columns, more memory) — it trades row count for row width. Count-Min/CU accept `base >= 2`; Count-Median and Count-Sketch require `base > 2` because their median-based estimators need the per-row failure probability `1/base` to stay strictly below the 0.5 majority threshold.
+- **epsilon** (`float64`): the target approximation error relative to the stream's total weight. Smaller epsilon demands a wider sketch (more columns), giving tighter point-query estimates at the cost of more memory.
+- **delta** (`float64`): the target failure probability — the chance the error bound is violated. Smaller delta demands a deeper sketch (more rows), giving higher confidence at the cost of more memory and slower `Update`/`Point` (one hash + one memory access per row).
+- **width** (`int64`, `InitFixed` only): an explicit column count, used instead of deriving width from epsilon — typically chosen as a power of two to unlock the fast bit-mask indexing path.
+- **depth** (`int64`, `InitFixed` only): an explicit row count, used instead of deriving depth from delta.
+
+SBF and WavingSketch are paper-native constructors (`New(h, m, k)` and `New(h, l, d)` respectively) that take explicit physical dimensions rather than epsilon/delta — see their own READMEs for what each parameter controls.
+
+---
+
 ## Theoretical Background
 
 All algorithms estimate the frequency of an item `i` in a stream of L1 norm `N`. The standard guarantee for sketch-based algorithms is:
@@ -149,7 +164,7 @@ Implements `Query` directly.
 
 ## Performance Optimization: Power-of-Two Widths
 
-For Count-Min, Count-Min-CU, Count-Sketch, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations that provide a **~1.5–2× speedup** in Update and Point hot paths:
+For Count-Min, Count-Min-CU, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations that provide a **~1.5–2× speedup** in Update and Point hot paths (benchmarked in [`frequency_benchmark_test.go`](frequency_benchmark_test.go)). Count-Sketch also supports `InitFixed` with a power-of-two width, but sees a much smaller and less consistent gain in practice (**~1.0–1.3× on average**): its per-row sign-hash computation and median-based `Point` extraction dominate the hot path, so shaving the width-reduction modulo contributes proportionally less:
 
 ```go
 width := int64(1 << 10) // 1024
