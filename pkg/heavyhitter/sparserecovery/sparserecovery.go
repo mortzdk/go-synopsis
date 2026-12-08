@@ -147,8 +147,11 @@ func (sr *SparseRecovery) Query() []int64 {
 		copy(tablesCopy[r], sr.tables[r])
 	}
 
-	// Keep track of recovered items
-	recoveredMap := make(map[int64]bool)
+	// Keep track of recovered items. Pre-sized to sr.b: the typical case
+	// recovers at most one item per bucket in a single table row, bounding
+	// the common case without guaranteeing an exact fit (peeling can in
+	// principle discover fewer or, transiently, revisit buckets).
+	recoveredMap := make(map[int64]bool, sr.b)
 
 	finger := sr.finger
 	fData := sr.fData
@@ -180,8 +183,13 @@ func (sr *SparseRecovery) Query() []int64 {
 		return 0, 0, false
 	}
 
-	// Initialize the queue of potentially pure buckets
-	queue := make([]CellRef, 0)
+	// Initialize the queue of potentially pure buckets. Pre-sized to the
+	// full d x b cell count - the structure's own known dimensions bound
+	// the typical peeling workload. A single cell can in principle be
+	// re-enqueued more than once in pathological cases, so this capacity
+	// hint doesn't guarantee zero reallocation always, but it eliminates
+	// the from-zero growth path that otherwise dominates the common case.
+	queue := make([]CellRef, 0, sr.d*sr.b)
 	for r := 0; r < sr.d; r++ {
 		for b := 0; b < sr.b; b++ {
 			if _, _, pure := isPure(tablesCopy[r][b]); pure {

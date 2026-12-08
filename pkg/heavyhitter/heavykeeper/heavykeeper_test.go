@@ -290,6 +290,61 @@ func TestDecayRuleMatchesPaperFormula(t *testing.T) {
 	}
 }
 
+// TestDecayTableFallbackBeyondBound verifies the decay probability is still
+// computed correctly via the math.Pow fallback once a bucket's count
+// exceeds the package's internal precomputed decay lookup table bound
+// (documented in heavykeeper.go as decayTableSize = 1024). A single item's
+// count is driven past that bound by repeated non-colliding updates (the
+// fingerprint-match branch, which never decays), then a fingerprint
+// mismatch is forced to exercise the out-of-table decay check.
+func TestDecayTableFallbackBeyondBound(t *testing.T) {
+	decay := 1.08
+	count := int64(1025) // > decayTableSize (1024): forces the math.Pow fallback.
+	pDecay := math.Pow(decay, float64(-count))
+	// pDecay is astronomically small at this count (decay^-1025), so a
+	// fixed additive epsilon would be swamped by underflow; use a relative
+	// (multiplicative) epsilon instead to stay a tight, meaningful
+	// boundary test, mirroring TestDecayRuleMatchesPaperFormula's intent.
+	pDecayBelow := pDecay * (1 - 1e-9)
+	pDecayAbove := pDecay * (1 + 1e-9)
+
+	// Case 1: source value just BELOW pDecay -> decay must fire (count-1).
+	hk1, err := heavykeeper.New(alwaysZeroHash{}, distinctFingerprintHash{}, &fixedSource{v: pDecayBelow}, 1, 1, 1, decay)
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	for i := int64(0); i < count; i++ {
+		hk1.Update("owner", 1)
+	}
+	gotCount, _ := bucketCountAndFingerprint(t, hk1, 0)
+	if gotCount != int32(count) {
+		t.Fatalf("setup: bucket count = %d, want %d before collision", gotCount, count)
+	}
+	hk1.Update("intruder", 1)
+	gotCount, gotFP := bucketCountAndFingerprint(t, hk1, 0)
+	if gotCount != int32(count-1) {
+		t.Errorf("decay should have fired via math.Pow fallback (source=%g < P=%g): bucket count = %d, want %d", pDecayBelow, pDecay, gotCount, count-1)
+	}
+	wantOwnerFP := uint64(hashStringForTest("owner"))
+	if gotFP != wantOwnerFP {
+		t.Errorf("bucket fingerprint changed unexpectedly after a decay (not an eviction): got %d, want owner's %d", gotFP, wantOwnerFP)
+	}
+
+	// Case 2: source value just ABOVE pDecay -> decay must NOT fire.
+	hk2, err := heavykeeper.New(alwaysZeroHash{}, distinctFingerprintHash{}, &fixedSource{v: pDecayAbove}, 1, 1, 1, decay)
+	if err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
+	for i := int64(0); i < count; i++ {
+		hk2.Update("owner", 1)
+	}
+	hk2.Update("intruder", 1)
+	gotCount, _ = bucketCountAndFingerprint(t, hk2, 0)
+	if gotCount != int32(count) {
+		t.Errorf("decay should NOT have fired (source=%g >= P=%g): bucket count = %d, want unchanged %d", pDecayAbove, pDecay, gotCount, count)
+	}
+}
+
 // hashStringForTest mirrors the unexported hashString helper in the
 // heavykeeper package (FNV-1a), duplicated here since the test is in the
 // external heavykeeper_test package and cannot reach the unexported

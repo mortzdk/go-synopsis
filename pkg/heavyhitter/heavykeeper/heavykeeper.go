@@ -34,6 +34,20 @@ type bucket struct {
 	count       int32
 }
 
+// decayTableSize bounds the precomputed decay-probability lookup table
+// populated in New(). A bucket's count only grows while it keeps winning
+// the fingerprint-match branch of Update, so in principle it is unbounded;
+// in practice, reaching a count this high against the exponential
+// b^(-count) eviction pressure of the paper's decay rule requires the
+// bucket's owner to survive hundreds of consecutive mismatch rounds
+// without ever losing a coin flip, which is already vanishingly unlikely
+// for realistic decay bases (e.g. the paper's b=1.08). 1024 entries keep
+// the table a trivial 8 KiB (1024 * 8 bytes) while covering the
+// overwhelming majority of mismatch events; anything beyond it falls back
+// to the always-correct math.Pow (see decayProbability), mirroring
+// AGENTS.md's safe-fast-path-with-generic-fallback convention.
+const decayTableSize = 1024
+
 // Node represents a tracked item in the Top-K min-heap.
 type Node struct {
 	item  string
@@ -60,6 +74,12 @@ type HeavyKeeper struct {
 	nodePool []Node
 	nodeIdx  int
 	l1       uint64
+
+	// decayTable[c] caches math.Pow(decay, float64(-c)) for c in
+	// [0, decayTableSize), populated once in New() since decay is fixed
+	// for the structure's lifetime. See decayTableSize and
+	// decayProbability.
+	decayTable [decayTableSize]float64
 }
 
 // New creates a new HeavyKeeper Top-K tracker.
@@ -109,7 +129,7 @@ func New(h uhash.Uhash, finger uhash.Uhash, src urand.Source, k int, width int64
 	finger.SetM(61)
 	fData := finger.Gen()
 
-	return &HeavyKeeper{
+	hk := &HeavyKeeper{
 		k:        k,
 		width:    width,
 		depth:    depth,
@@ -124,7 +144,24 @@ func New(h uhash.Uhash, finger uhash.Uhash, src urand.Source, k int, width int64
 		itemMap:  make(map[string]*Node, k),
 		heap:     make([]*Node, 0, k),
 		nodePool: make([]Node, k),
-	}, nil
+	}
+	for c := 0; c < decayTableSize; c++ {
+		hk.decayTable[c] = math.Pow(decay, float64(-c))
+	}
+	return hk, nil
+}
+
+// decayProbability returns P(decay) = decay^(-count), the paper's
+// Algorithm 1 eviction probability for a fingerprint-mismatch collision
+// against a bucket currently holding count. Counts within decayTableSize
+// hit the precomputed decayTable (the common case); anything larger falls
+// back to math.Pow, which remains correct for any count since bucket
+// counts are theoretically unbounded (see decayTableSize).
+func (hk *HeavyKeeper) decayProbability(count int32) float64 {
+	if count >= 0 && int(count) < decayTableSize {
+		return hk.decayTable[count]
+	}
+	return math.Pow(hk.decay, float64(-count))
 }
 
 // hashString computes the 64-bit FNV-1a hash of a string without
@@ -162,7 +199,23 @@ func (hk *HeavyKeeper) Update(item string, count int64) {
 	key := hashString(item)
 	fp := uint64(hk.finger.Hash(hk.fData, key))
 
+	// maxCount tracks the current count estimate for item inline with the
+	// decay/claim/increment loop below: the maximum count among the
+	// buckets item hashes to whose fingerprint matches (a bucket whose
+	// fingerprint doesn't match belongs to a different item currently
+	// winning that cell). Each bucket's post-update fingerprint/count is
+	// already known at the point it is mutated, so this folds what used to
+	// be a separate re-hash/re-scan (estimate()) directly into this loop -
+	// the hash is a pure function, so the same (key,fp) re-hashed to the
+	// same buckets would have produced an identical result. maxCount is
+	// reset every outer (per-unit-arrival) iteration since earlier
+	// iterations' bucket state can be overwritten by later ones; only the
+	// value computed during the final iteration (matching the final
+	// on-disk state) is handed to touch(), exactly as a post-loop
+	// estimate() call would have read.
+	var maxCount int64
 	for u := int64(0); u < count; u++ {
+		maxCount = 0
 		hStart := 0
 		bStart := int64(0)
 		for d := int64(0); d < hk.depth; d++ {
@@ -176,7 +229,7 @@ func (hk *HeavyKeeper) Update(item string, count int64) {
 			case b.fingerprint == fp:
 				b.count++
 			default:
-				if hk.src.Float64() < math.Pow(hk.decay, float64(-b.count)) {
+				if hk.src.Float64() < hk.decayProbability(b.count) {
 					b.count--
 					if b.count == 0 {
 						b.fingerprint = fp
@@ -185,33 +238,16 @@ func (hk *HeavyKeeper) Update(item string, count int64) {
 				}
 			}
 
+			if b.fingerprint == fp && int64(b.count) > maxCount {
+				maxCount = int64(b.count)
+			}
+
 			hStart += hk.hSize
 			bStart += hk.width
 		}
 	}
 
-	est := hk.estimate(key, fp)
-	hk.touch(item, est)
-}
-
-// estimate returns the current count estimate for an item, given its
-// pre-computed key and fingerprint: the maximum count among the buckets it
-// hashes to whose fingerprint matches (a bucket whose fingerprint doesn't
-// match belongs to a different item that is currently winning that cell).
-func (hk *HeavyKeeper) estimate(key int64, fp uint64) int64 {
-	var maxCount int64
-	hStart := 0
-	bStart := int64(0)
-	for d := int64(0); d < hk.depth; d++ {
-		wi := hk.hash.Hash(hk.hashData[hStart:hStart+hk.hSize], key)
-		b := &hk.buckets[bStart+wi]
-		if b.fingerprint == fp && int64(b.count) > maxCount {
-			maxCount = int64(b.count)
-		}
-		hStart += hk.hSize
-		bStart += hk.width
-	}
-	return maxCount
+	hk.touch(item, maxCount)
 }
 
 // touch updates the Top-K min-heap with a (possibly new) estimate for item,
