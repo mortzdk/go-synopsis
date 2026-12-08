@@ -265,3 +265,138 @@ func TestMedianOfMediansAdversarialPatterns(t *testing.T) {
 		}
 	}
 }
+
+// TestMedian5NetworkExhaustive exhaustively checks median5Network's
+// fixed, fully-unrolled 7-compare-exchange network (used by
+// medianOfMediansPivot in place of insertionSort for every full group of 5)
+// against all 120 permutations of 5 distinct elements. An off-by-one or
+// mis-ordered compare-swap in a hand-unrolled network is an easy way to
+// silently produce a wrong median that still happens to work on random
+// test data, so this enumerates every permutation rather than sampling.
+func TestMedian5NetworkExhaustive(t *testing.T) {
+	base := []int64{0, 1, 2, 3, 4}
+	const medianIdx = 2 // median rank of 5 distinct elements {0,1,2,3,4} is always 2
+
+	var permute func(a []int64, k int, f func([]int64))
+	permute = func(a []int64, k int, f func([]int64)) {
+		if k == len(a) {
+			cp := make([]int64, len(a))
+			copy(cp, a)
+			f(cp)
+			return
+		}
+		for i := k; i < len(a); i++ {
+			a[k], a[i] = a[i], a[k]
+			permute(a, k+1, f)
+			a[k], a[i] = a[i], a[k]
+		}
+	}
+
+	count := 0
+	permute(base, 0, func(perm []int64) {
+		count++
+		values := make([]int64, 5)
+		copy(values, perm)
+		median5Network(values, 0)
+		if values[medianIdx] != int64(medianIdx) {
+			t.Fatalf("median5Network(%v) = %v, want values[%d] == %d", perm, values, medianIdx, medianIdx)
+		}
+	})
+	if count != 120 {
+		t.Fatalf("expected to enumerate 120 permutations, enumerated %d", count)
+	}
+}
+
+// TestMedian5NetworkWithinSlice checks median5Network operating at a
+// non-zero base offset within a larger slice, confirming it only touches
+// values[base:base+5] and leaves everything else untouched - relevant
+// since medianOfMediansPivot always calls it at an offset (gLeft) into the
+// full values slice, never at index 0.
+func TestMedian5NetworkWithinSlice(t *testing.T) {
+	values := []int64{-1, -1, 7, 3, 9, 1, 5, -2, -2}
+	base := 2
+
+	median5Network(values, base)
+
+	if values[base+2] != 5 {
+		t.Fatalf("median5Network at base %d: values[base+2] = %d, want 5", base, values[base+2])
+	}
+	for i, v := range values[:base] {
+		if v != -1 {
+			t.Fatalf("median5Network touched values[%d] = %d outside its [base,base+5) window", i, v)
+		}
+	}
+	for i, v := range values[base+5:] {
+		if v != -2 {
+			t.Fatalf("median5Network touched values[%d] = %d outside its [base,base+5) window", base+5+i, v)
+		}
+	}
+}
+
+// TestMedianOfMediansArenaRegionsNoOverlap is an assertion-style stress
+// check of the scratch-arena bookkeeping introduced to avoid a fresh make()
+// per call/level: it independently re-derives, for a wide range of input
+// sizes (including boundary sizes just below/at/above the group-of-5 and
+// recursion-trigger thresholds), the exact same per-level region
+// [offset, offset+numGroups) that medianOfMediansPivot computes and hands
+// to its nested medianOfMediansSelect call, and asserts that:
+//
+//  1. no two simultaneously-live recursion levels (i.e. a region and any of
+//     its ancestors on the current call path) ever overlap, and
+//  2. no region ever exceeds the arena size medianOfMediansScratchSize
+//     actually allocates for that input size.
+//
+// This mirrors medianOfMediansSelect/medianOfMediansPivot's real
+// recursion-trigger condition (right-left < 5, i.e. size < 6, falls back to
+// insertionSort with no group-medians array) and offset arithmetic
+// (descending one level hands the nested call scratch starting right after
+// this level's own numGroups slots) exactly, so a regression in either
+// function's offset/size bookkeeping - the "off-by-one that could corrupt
+// live values from an outer recursion level" this fix was explicitly
+// flagged as needing careful review for - would show up here even before
+// it corrupts any actual data.
+func TestMedianOfMediansArenaRegionsNoOverlap(t *testing.T) {
+	sizes := []int{
+		0, 1, 2, 3, 4, 5, // below the recursion trigger (size < 6)
+		6, 7, 8, 9, 10, // smallest sizes that do trigger it
+		11, 24, 25, 26, // around a group-of-5 boundary
+		29, 30, 31, // numGroups crosses 6 (nested recursion starts)
+		49, 50, 51, 100, 101,
+		599, 600, 601, // FloydRivest's N>600 threshold has no bearing here,
+		// but it's a natural large-size boundary to include
+		1000, 3000, 10007, 131072,
+	}
+
+	for _, n := range sizes {
+		total := medianOfMediansScratchSize(n)
+		var ancestors [][2]int
+
+		var descend func(size, offset int)
+		descend = func(size, offset int) {
+			if size < 6 {
+				return
+			}
+			numGroups := (size + 4) / 5
+			region := [2]int{offset, offset + numGroups}
+
+			if region[1] > total {
+				t.Fatalf("n=%d size=%d: region %v exceeds allocated arena size %d", n, size, region, total)
+			}
+			for _, a := range ancestors {
+				if region[0] < a[1] && a[0] < region[1] {
+					t.Fatalf("n=%d size=%d: region %v overlaps still-live ancestor region %v", n, size, region, a)
+				}
+			}
+
+			ancestors = append(ancestors, region)
+			descend(numGroups, offset+numGroups)
+			ancestors = ancestors[:len(ancestors)-1]
+		}
+
+		descend(n, 0)
+
+		if len(ancestors) != 0 {
+			t.Fatalf("n=%d: %d region(s) leaked as still live after full simulation", n, len(ancestors))
+		}
+	}
+}

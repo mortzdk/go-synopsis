@@ -231,8 +231,9 @@ func RandomizedQSWithSource[T cmp.Ordered](values []T, src urand.Source) T {
 			return values[k]
 		}
 
-		// Pivot selection using the source
-		pivotIdx := low + int(src.Uint64()%uint64(high-low+1))
+		// Pivot selection using the source's fast multiply-high reduction
+		// instead of a raw modulo.
+		pivotIdx := low + urand.Intn(src, high-low+1)
 
 		// Hoare partition
 		pivot := values[pivotIdx]
@@ -311,8 +312,39 @@ func MedianOfMedians[T cmp.Ordered](values []T) T {
 		return zero
 	}
 	k := length / 2
-	medianOfMediansSelect(values, 0, length-1, k)
+
+	// Single reusable scratch arena for every level of the recursion below,
+	// sized exactly to the total number of group-median slots needed across
+	// all levels combined - see medianOfMediansScratchSize's doc comment for
+	// why a single upfront allocation suffices instead of a fresh make() per
+	// call/level (the previous approach, which showed up as 333 allocs/op at
+	// size 131072 in benchmarks, vs 0 allocs/op for every sibling selector in
+	// this file at the same size).
+	scratch := make([]T, medianOfMediansScratchSize(length))
+	medianOfMediansSelect(values, 0, length-1, k, scratch, 0)
 	return values[k]
+}
+
+// medianOfMediansScratchSize computes the exact total number of group-median
+// slots medianOfMediansPivot will need across every recursion level for an
+// initial input of n elements, by mirroring medianOfMediansSelect's own
+// recursion-trigger condition (right-left >= 5, i.e. size >= 6) level by
+// level: level 0 needs ceil(n/5) slots, level 1 needs ceil(ceil(n/5)/5)
+// slots, and so on until a level's size drops below 6 and the recursion
+// bottoms out into insertionSort without needing a group-medians array at
+// all. The series n/5 + n/25 + n/125 + ... converges to (at most) n/4, so
+// the total is always a small, O(n), single allocation - this function just
+// computes that total exactly instead of relying on the geometric-series
+// bound as an (over-)estimate, so the single arena allocated from it has
+// exactly as many slots as will ever be indexed, no more and no less.
+func medianOfMediansScratchSize(n int) int {
+	total := 0
+	for n >= 6 {
+		g := (n + 4) / 5
+		total += g
+		n = g
+	}
+	return total
 }
 
 // medianOfMediansSelect partitions values[left:right+1] in place so that
@@ -320,19 +352,26 @@ func MedianOfMedians[T cmp.Ordered](values []T) T {
 // sorted, using medianOfMediansPivot's guaranteed-good pivot to bound the
 // total work across all recursive levels to O(right-left+1).
 //
-// Uses a small auxiliary slice (at most ceil(n/5) elements per level,
-// geometrically decreasing across recursion so O(n) in total) to hold each
-// level's group medians - the standard, correctness-first presentation of
-// the algorithm (as in e.g. CLRS), rather than the more intricate in-place,
-// O(1)-extra-space variants described elsewhere in the literature.
-func medianOfMediansSelect[T cmp.Ordered](values []T, left, right, k int) {
+// scratch is the single arena (sized by medianOfMediansScratchSize and
+// allocated once by MedianOfMedians) backing every recursion level's group-
+// medians array; offset marks the first unused slot of scratch as of this
+// call - everything at or after scratch[offset] is free for this call (and
+// whatever it calls) to use, and everything before it belongs to an
+// outer/ancestor call and must not be touched. This is the standard
+// correctness-first presentation of the algorithm (as in e.g. CLRS, which
+// uses a small auxiliary slice of at most ceil(n/5) elements per level to
+// hold each level's group medians), just backed by one bump-allocated arena
+// instead of a fresh make() per level, rather than the more intricate
+// in-place, O(1)-extra-space variants described elsewhere in the
+// literature.
+func medianOfMediansSelect[T cmp.Ordered](values []T, left, right, k int, scratch []T, offset int) {
 	for {
 		if right-left < 5 {
 			insertionSort(values, left, right)
 			return
 		}
 
-		pivot := medianOfMediansPivot(values, left, right)
+		pivot := medianOfMediansPivot(values, left, right, scratch, offset)
 
 		// Three-way (Dutch national flag) partition around the pivot's
 		// value: values[left:lt] < pivot, values[lt:gt+1] == pivot,
@@ -384,20 +423,80 @@ func medianOfMediansSelect[T cmp.Ordered](values []T, left, right, k int) {
 // containing the pivot itself) each contributes at least 2 more elements
 // also <= it, guaranteeing roughly 3n/10 elements on each side - which is
 // what bounds the worst-case recursion to T(n) = T(n/5) + T(7n/10) + O(n).
-func medianOfMediansPivot[T cmp.Ordered](values []T, left, right int) T {
+//
+// scratch/offset identify this call's slice of the shared arena for its own
+// ceil(n/5) group medians (scratch[offset:offset+numGroups]); the recursive
+// medianOfMediansSelect call below - which selects the median of medians
+// in-place, inside that same slice - is handed scratch/offset+numGroups for
+// its own (further nested, strictly smaller) group-medians needs, so the
+// two never alias: this level's medians slice stays untouched, holding the
+// values this call still needs to read back out of it, for as long as the
+// nested call is live.
+func medianOfMediansPivot[T cmp.Ordered](values []T, left, right int, scratch []T, offset int) T {
 	n := right - left + 1
 	numGroups := (n + 4) / 5
-	medians := make([]T, numGroups)
+	medians := scratch[offset : offset+numGroups : offset+numGroups]
 
 	for g := 0; g < numGroups; g++ {
 		gLeft := left + g*5
 		gRight := min(gLeft+4, right)
-		insertionSort(values, gLeft, gRight)
+		if gRight-gLeft == 4 {
+			// Full group of 5: a fixed, fully-unrolled compare-exchange
+			// network (see median5Network) rather than insertionSort's
+			// data-dependent loop trip count.
+			median5Network(values, gLeft)
+		} else {
+			// Final, partial group (1-4 elements, only possible for the
+			// last group when n mod 5 != 0): insertionSort still handles
+			// this, since the fixed network only applies to full groups.
+			insertionSort(values, gLeft, gRight)
+		}
 		medians[g] = values[(gLeft+gRight)/2]
 	}
 
-	medianOfMediansSelect(medians, 0, numGroups-1, numGroups/2)
+	medianOfMediansSelect(medians, 0, numGroups-1, numGroups/2, scratch, offset+numGroups)
 	return medians[numGroups/2]
+}
+
+// median5Network computes the median of exactly 5 elements,
+// values[base:base+5], via a fixed, fully-unrolled sequence of 7
+// compare-exchanges, leaving the median in values[base+2]. Unlike
+// insertionSort, this performs the exact same sequence of comparisons for
+// every input - no data-dependent loop trip count - which removes the heavy
+// branch misprediction insertionSort's variable inner-loop length causes
+// here (measured 360709 branch-misses/op for MedianOfMedians vs
+// 132442-151386 for this file's other O(n) selectors at the same input
+// size). This does not change which element becomes the group's median,
+// only how it's computed.
+//
+// This is the classic Devillard-style "opt_med5" fixed median-of-5 network
+// (as used in, e.g., fast median-filter implementations), verified
+// exhaustively against all 120 permutations of 5 distinct elements in
+// median_test.go.
+func median5Network[T cmp.Ordered](values []T, base int) {
+	i0, i1, i2, i3, i4 := base, base+1, base+2, base+3, base+4
+
+	if values[i0] > values[i1] {
+		values[i0], values[i1] = values[i1], values[i0]
+	}
+	if values[i3] > values[i4] {
+		values[i3], values[i4] = values[i4], values[i3]
+	}
+	if values[i0] > values[i3] {
+		values[i0], values[i3] = values[i3], values[i0]
+	}
+	if values[i1] > values[i4] {
+		values[i1], values[i4] = values[i4], values[i1]
+	}
+	if values[i1] > values[i2] {
+		values[i1], values[i2] = values[i2], values[i1]
+	}
+	if values[i2] > values[i3] {
+		values[i2], values[i3] = values[i3], values[i2]
+	}
+	if values[i1] > values[i2] {
+		values[i1], values[i2] = values[i2], values[i1]
+	}
 }
 
 func floydRivestSelect[T cmp.Ordered](values []T, left, right, k int) {

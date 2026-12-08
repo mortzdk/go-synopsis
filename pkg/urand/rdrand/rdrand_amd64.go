@@ -33,6 +33,16 @@ func (h *Hardware) Uint64() uint64 {
 			return val
 		}
 	}
+	return h.fallbackUint64()
+}
+
+// fallbackUint64 is the cold path taken when RDRAND is unavailable or fails.
+// It is kept out of line (and marked noinline) so the inliner's cost
+// accounting for (*Hardware).Uint64 doesn't fold in the cost of inlining
+// the fallback generator's own Uint64 body.
+//
+//go:noinline
+func (h *Hardware) fallbackUint64() uint64 {
 	return h.fallback.Uint64()
 }
 
