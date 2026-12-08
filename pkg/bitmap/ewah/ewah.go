@@ -492,7 +492,15 @@ func (e *EWAHBitmap) Decompress() *bytevector.Bytevector {
 }
 
 // Union computes the union of this bitmap and another, returning a new Bitmap.
+//
+// When other is also a *EWAHBitmap, this walks both compressed
+// marker-structured streams simultaneously (see mergeEWAH) in O(number of
+// runs) instead of decompressing either operand. Mixed-type operands fall
+// back to the decompress/bitwise-OR/recompress path below.
 func (e *EWAHBitmap) Union(other bitmap.Bitmap) bitmap.Bitmap {
+	if oe, ok := other.(*EWAHBitmap); ok {
+		return e.unionEWAH(oe)
+	}
 	res := New()
 	maxBits := e.numBits
 	if other.Cardinality() > 0 {
@@ -552,7 +560,15 @@ func (e *EWAHBitmap) Union(other bitmap.Bitmap) bitmap.Bitmap {
 }
 
 // Intersection computes the intersection of this bitmap and another, returning a new Bitmap.
+//
+// When other is also a *EWAHBitmap, this walks both compressed
+// marker-structured streams simultaneously (see mergeEWAH) in O(number of
+// runs) instead of decompressing either operand. Mixed-type operands fall
+// back to the decompress/bitwise-AND/recompress path below.
 func (e *EWAHBitmap) Intersection(other bitmap.Bitmap) bitmap.Bitmap {
+	if oe, ok := other.(*EWAHBitmap); ok {
+		return e.intersectionEWAH(oe)
+	}
 	res := New()
 	if e.numBits == 0 || other.Cardinality() == 0 {
 		return res
@@ -767,4 +783,235 @@ func (e *EWAHBitmap) Space() uint64 {
 // Bitvector returns the decompressed Bitvector representation.
 func (e *EWAHBitmap) Bitvector() bitvector.Bitvector {
 	return e.Decompress()
+}
+
+// --- Compressed-domain merge (Union/Intersection between two *EWAHBitmap) ---
+//
+// The methods and helpers below implement the "zipper merge" technique that
+// is EWAH's central performance claim over a plain bitmap (and the standard
+// technique used by Lemire's own javaewah reference implementation's
+// EWAHIterator-based and/or): two compressed, marker-structured streams are
+// walked simultaneously, one 32-bit block at a time, and a homogeneous
+// clean run on both sides merges in O(1) regardless of its length - only
+// genuine dirty (literal) words ever need a per-block combine. Neither
+// operand's full decompressed bitmap is ever materialized, making
+// Union/Intersection O(number of runs) instead of O(universe size).
+
+// ewahCursor walks an EWAHBitmap's compressed word stream one "chunk" at a
+// time: either the remainder of the current marker's clean run (some type,
+// some block-length) or a single dirty (literal) word. done is true once
+// the stream is exhausted; a done cursor conceptually contributes an all-0
+// block forever (there is no more data), which the merge loop below encodes
+// directly rather than by querying chunkLen/cleanType on it.
+type ewahCursor struct {
+	words     []uint32
+	idx       int // index of the next marker to load
+	done      bool
+	cleanType uint32
+	cleanLeft uint64
+	dirtyLeft uint64
+	dirtyIdx  int // index into words of the next dirty word to read
+}
+
+func newEwahCursor(words []uint32) *ewahCursor {
+	c := &ewahCursor{words: words}
+	c.loadMarker()
+	return c
+}
+
+// loadMarker reads the marker at c.idx and positions the cursor at the
+// start of its span (clean run first, then dirty words), skipping over an
+// entirely empty marker (cleanCount=0, dirtyCount=0 - only ever the sole
+// placeholder word of a brand-new/empty EWAHBitmap; see New()/Reset()).
+func (c *ewahCursor) loadMarker() {
+	if c.idx >= len(c.words) {
+		c.done = true
+		c.cleanLeft = 0
+		c.dirtyLeft = 0
+		return
+	}
+	marker := c.words[c.idx]
+	cleanCount := uint64(markerCleanCount(marker))
+	dirtyCount := uint64(markerDirtyCount(marker))
+	c.cleanType = markerCleanType(marker)
+	c.cleanLeft = cleanCount
+	c.dirtyLeft = dirtyCount
+	c.dirtyIdx = c.idx + 1
+	c.idx = c.idx + 1 + int(dirtyCount)
+	if cleanCount == 0 && dirtyCount == 0 {
+		c.loadMarker()
+	}
+}
+
+// chunkLen returns the number of blocks available in the current chunk
+// before the cursor must move on (always 1 for a dirty word).
+func (c *ewahCursor) chunkLen() uint64 {
+	if c.done {
+		return 0
+	}
+	if c.cleanLeft > 0 {
+		return c.cleanLeft
+	}
+	return 1
+}
+
+// isDirty reports whether the current chunk is a literal (dirty) word
+// rather than part of a homogeneous clean run.
+func (c *ewahCursor) isDirty() bool {
+	return !c.done && c.cleanLeft == 0 && c.dirtyLeft > 0
+}
+
+// literal returns the current dirty word's raw value (only valid when
+// isDirty() is true).
+func (c *ewahCursor) literal() uint32 {
+	return c.words[c.dirtyIdx]
+}
+
+// advance consumes n blocks (n <= chunkLen()) from the current chunk,
+// loading the next marker once both the clean run and any dirty words it
+// owns are fully consumed.
+func (c *ewahCursor) advance(n uint64) {
+	if c.done {
+		return
+	}
+	if c.cleanLeft > 0 {
+		c.cleanLeft -= n
+	} else {
+		c.dirtyLeft--
+		c.dirtyIdx++
+	}
+	if c.cleanLeft == 0 && c.dirtyLeft == 0 {
+		c.loadMarker()
+	}
+}
+
+// mergeEWAH performs the compressed-domain zipper merge described above,
+// assembling the result via appendCleanRun/appendDirtyWord - the same
+// construction helpers Add uses - rather than a second, hand-rolled stream
+// encoder. Produces totalBlocks worth of 32-bit blocks combined with OR
+// (isUnion) or AND (!isUnion). At each step it takes whichever side has the
+// shorter remaining homogeneous run (or exactly one block, when either side
+// is a dirty word) and processes a chunk of exactly that length.
+func mergeEWAH(aWords, bWords []uint32, totalBlocks uint64, isUnion bool) (*EWAHBitmap, uint64) {
+	a := newEwahCursor(aWords)
+	b := newEwahCursor(bWords)
+	res := New()
+
+	var processed uint64
+	var cardinality uint64
+	for processed < totalBlocks {
+		remaining := totalBlocks - processed
+
+		aLen := remaining
+		if !a.done {
+			aLen = a.chunkLen()
+		}
+		bLen := remaining
+		if !b.done {
+			bLen = b.chunkLen()
+		}
+
+		aDirty := a.isDirty()
+		bDirty := b.isDirty()
+
+		chunk := remaining
+		if aLen < chunk {
+			chunk = aLen
+		}
+		if bLen < chunk {
+			chunk = bLen
+		}
+
+		if aDirty || bDirty {
+			// At least one side is a dirty word for this block: it does
+			// not participate in a multi-block run, so always materialize
+			// exactly one combined dirty word.
+			chunk = 1
+			var aVal, bVal uint32
+			switch {
+			case aDirty:
+				aVal = a.literal()
+			case !a.done && a.cleanType == 1:
+				aVal = 0xFFFFFFFF
+			}
+			switch {
+			case bDirty:
+				bVal = b.literal()
+			case !b.done && b.cleanType == 1:
+				bVal = 0xFFFFFFFF
+			}
+			var rVal uint32
+			if isUnion {
+				rVal = aVal | bVal
+			} else {
+				rVal = aVal & bVal
+			}
+			res.appendDirtyWord(rVal)
+			cardinality += uint64(bits.OnesCount32(rVal))
+		} else {
+			// Both sides are homogeneous (a clean run, or exhausted/absent,
+			// which behaves as an all-0 clean run): the combined run's type
+			// is known without touching a single dirty word.
+			aType := !a.done && a.cleanType == 1
+			bType := !b.done && b.cleanType == 1
+			var set bool
+			if isUnion {
+				set = aType || bType
+			} else {
+				set = aType && bType
+			}
+			var cleanType uint32
+			if set {
+				cleanType = 1
+			}
+			res.appendCleanRun(cleanType, chunk)
+			if set {
+				cardinality += chunk * wordBits
+			}
+		}
+
+		if !a.done {
+			a.advance(chunk)
+		}
+		if !b.done {
+			b.advance(chunk)
+		}
+		processed += chunk
+	}
+
+	return res, cardinality
+}
+
+// unionEWAH computes the union of e and other by walking both compressed
+// streams simultaneously (see mergeEWAH), in O(number of runs) rather than
+// O(universe size).
+func (e *EWAHBitmap) unionEWAH(other *EWAHBitmap) *EWAHBitmap {
+	maxBits := e.numBits
+	if other.numBits > maxBits {
+		maxBits = other.numBits
+	}
+	totalBlocks := (maxBits + wordBits - 1) / wordBits
+	res, card := mergeEWAH(e.words, other.words, totalBlocks, true)
+	res.numBits = maxBits
+	res.cardinality = card
+	return res
+}
+
+// intersectionEWAH computes the intersection of e and other by walking both
+// compressed streams simultaneously (see mergeEWAH), in O(number of runs)
+// rather than O(universe size). Per the existing decompress-based
+// convention, the result is truncated to min(e.numBits, other.numBits).
+func (e *EWAHBitmap) intersectionEWAH(other *EWAHBitmap) *EWAHBitmap {
+	minBits := e.numBits
+	if other.numBits < minBits {
+		minBits = other.numBits
+	}
+	if minBits == 0 {
+		return New()
+	}
+	totalBlocks := (minBits + wordBits - 1) / wordBits
+	res, card := mergeEWAH(e.words, other.words, totalBlocks, false)
+	res.numBits = minBits
+	res.cardinality = card
+	return res
 }
