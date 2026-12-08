@@ -83,15 +83,15 @@ bench: vet fmt lint
 report:
 	@if [ -f benchmarks_raw.log ]; then \
 		echo "Found pre-saved benchmarks_raw.log. Generating report from cache..."; \
-		go run cmd/benchviz/main.go -file benchmarks_raw.log; \
+		go run ./cmd/benchviz -file benchmarks_raw.log; \
 	else \
 		echo "No benchmarks_raw.log found. Running live benchmark suite..."; \
-		go run cmd/benchviz/main.go; \
+		go run ./cmd/benchviz; \
 	fi
 
 report-live:
 	@echo "Forcing a live benchmark suite run..."
-	go run cmd/benchviz/main.go
+	go run ./cmd/benchviz
 
 # Run the benchmarks of one package only, instead of the full ./pkg sweep.
 # Usage: make bench-pkg PKG=./pkg/frequency/countmin COUNT=5
@@ -102,7 +102,7 @@ PKG   ?= ./pkg/...
 COUNT ?= 1
 bench-pkg:
 	@echo "Running benchmarks for $(PKG) (count=$(COUNT))..."
-	go run cmd/benchviz/main.go -pkg "$(PKG)" -count $(COUNT)
+	go run ./cmd/benchviz -pkg "$(PKG)" -count $(COUNT)
 
 # Compare two previously-saved benchmark logs (e.g. one from before a change,
 # one from after) and report the %% change per benchmark, flagging whether
@@ -113,7 +113,7 @@ bench-compare:
 		echo "Usage: make bench-compare OLD=<path> NEW=<path>"; \
 		exit 1; \
 	fi
-	go run cmd/benchviz/main.go -old "$(OLD)" -new "$(NEW)"
+	go run ./cmd/benchviz -old "$(OLD)" -new "$(NEW)"
 
 report-clean:
 	@echo "Cleaning up generated reports and raw benchmark logs..."
