@@ -99,9 +99,14 @@ func (s *Sketch) Estimate() uint64 {
 	}
 
 	// Algorithm 2's closed-form estimate: 2^T * M * ln(1/beta), where beta
-	// is the fraction of still-zero bits in sketch0.
+	// is the fraction of still-zero bits in sketch0. T (s.t) is a small
+	// non-negative integer - it starts at 1 and only ever grows by
+	// tIncrement when a run length r (bounded by the 58-bit hash space used
+	// to compute it) satisfies r >= T, so T never approaches 64. 2^T is
+	// therefore exactly representable via an integer left shift, avoiding
+	// the general (and slower) math.Pow for an always-integer exponent.
 	beta := 1.0 - float64(ones)/float64(m)
-	rawEstimate := math.Pow(2.0, float64(s.t)) * float64(m) * math.Log(1.0/beta)
+	rawEstimate := float64(uint64(1)<<s.t) * float64(m) * math.Log(1.0/beta)
 	return uint64(math.Round(rawEstimate))
 }
 
