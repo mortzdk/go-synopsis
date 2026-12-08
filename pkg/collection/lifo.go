@@ -28,5 +28,5 @@ type LIFO[T any] interface {
 	Space() uint64
 }
 
-// LIFOFactory is a function that creates a new LIFO implementation.
-type LIFOFactory[T any] func() LIFO[T]
+// LIFOFactory is a function that creates a new LIFO implementation with a given capacity.
+type LIFOFactory[T any] func(uint64) LIFO[T]
