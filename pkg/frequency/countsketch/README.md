@@ -26,8 +26,9 @@ For parameters $\epsilon$ (error bound) and $\delta$ (failure probability):
 - **Width ($w$)**: Bounded by the L2 norm of the stream (variance):
   $$w = \lceil \frac{k \cdot c}{\epsilon^2} \rceil$$
   where $c$ is the universality constant of the hash family, and $1/k$ (with $k > 2$) is the probability of a bucket deviating from its expected variance.
-- **Depth ($d$)**: Bounded by the logarithmic failure rate:
-  $$d = \lceil \frac{\ln(1/\delta)}{\frac{1}{6} - \frac{1}{3k}} \rceil$$
+- **Depth ($d$)**: Each row fails (deviates from the per-bucket variance bound) with probability $q = 1/k$ ($k > 2$, so $q < 0.5$). The median across rows is wrong only once a *majority* of rows fail, so depth is sized via a Hoeffding majority-vote bound:
+  $$d = \left\lceil \frac{\ln(1/\delta)}{2\left(0.5 - \frac{1}{k}\right)^2} \right\rceil$$
+  (A prior formula, $\frac{1}{6}-\frac{1}{3k}$, is the exact Chernoff bound only at the specific case $k=3$, where it coincides with the general Hoeffding form above; generalized naively to all $k$ it under-provisioned depth for $k$ between 2 and 3.)
 
 ---
 
@@ -38,16 +39,22 @@ type Sketch struct {
 	width      int64
 	depth      int64
 	matrix     []int64
-	median     []int64
+	medianPool sync.Pool // pools []int64 scratch buffers for Point, safe for concurrent use
 	epsilon    float64
 	delta      float64
 	hash       uhash.Uhash
-	medianFunc median.Func
+	medianFunc median.Func[int64]
 }
 
-func New() sketch.Sketch
-func (cms *Sketch) SetMedianFunc(fun median.Func) *Sketch
+func New() frequency.Sketch
+func (cms *Sketch) SetMedianFunc(fun median.Func[int64]) *Sketch
 ```
+
+---
+
+## Concurrency
+
+`Point`/`RangeSum` may be called concurrently with themselves and each other on a shared `*Sketch` — per-call scratch state is pooled via `sync.Pool`, not stored in a struct field. `Update` is **not** safe for concurrent use, with itself or with a concurrent `Point`: it writes directly into the shared counter matrix with no synchronization.
 
 ---
 
@@ -71,9 +78,10 @@ package main
 import (
 	"fmt"
 
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/median"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countsketch"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func main() {
@@ -82,7 +90,7 @@ func main() {
 
 	// Initialize with universal hash function, k parameter, epsilon, and delta
 	// k = 3, epsilon = 0.05, delta = 0.01
-	hash := multiplyshift.New2Uni()
+	hash := multiplyshift.New2Uni(mwc.New(42))
 	err := s.Init(hash, 3.0, 0.05, 0.01)
 	if err != nil {
 		panic(err)

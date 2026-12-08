@@ -4,7 +4,7 @@
 
 ## Mathematical Background
 
-Unlike the Count-Sketch (implemented in `pkg/sketch/countsketch`), which uses zero-mean sign-based hashing ($+1/-1$) to achieve an unbiased estimator with $L_2$ bounds, the Count-Median Sketch operates on standard positive counters (like Count-Min Sketch). Because of this, it natively achieves **$L_1$ frequency bounds** under a standard counter width of $O(1/\epsilon)$.
+Unlike the Count-Sketch (implemented in `pkg/frequency/countsketch`), which uses zero-mean sign-based hashing ($+1/-1$) to achieve an unbiased estimator with $L_2$ bounds, the Count-Median Sketch operates on standard positive counters (like Count-Min Sketch). Because of this, it natively achieves **$L_1$ frequency bounds** under a standard counter width of $O(1/\epsilon)$.
 
 ### Algorithmic Mechanics
 
@@ -22,17 +22,18 @@ The median is computed in-place using a customizable selection function (`Func`)
 For parameters $\epsilon$ (error bound) and $\delta$ (failure probability):
 - **Width ($w$)**: Bounded by the $L_1$ norm of the stream (identical to Count-Min):
   $$w = \lceil \frac{b \cdot c}{\epsilon} \rceil$$
-  where $c$ is the universality constant of the hash family, and $b$ is the logarithmic base.
-- **Depth ($d$)**: Bounded by the logarithmic failure rate:
-  $$d = \lceil \frac{\log_b(1/\delta)}{\log_2(b)} \rceil$$
+  where $c$ is the universality constant of the hash family, and $b$ is the logarithmic base ($b > 2$, required below).
+- **Depth ($d$)**: Count-Min's own `d = ceil(log_b(1/delta))` only bounds the probability that *every* row fails (a valid bound for a MIN estimator), but `Point` here takes the MEDIAN of the $d$ rows, which is wrong only once a *majority* of rows fail — a materially weaker event for the same per-row failure rate. Depth is instead sized via a Hoeffding majority-vote bound on that per-row failure probability $p = 1/b$:
+  $$d = \left\lceil \frac{\ln(1/\delta)}{2\left(0.5 - \frac{1}{b}\right)^2} \right\rceil$$
+  This requires $b > 2$ (not just $b \ge 2$, as in Count-Min) so that $p < 0.5$ and the bound is finite; `Init`/`InitFixed` reject $b \le 2$ accordingly.
 
 ---
 
 ## When to use Count-Median?
 
-While Count-Min is excellent for streams with positive increments, it behaves poorly under negative updates or deletions (the **Turnstile Model**) because a single low-valued counter underestimation due to a deletion will pull down the entire minimum query.
+Count-Min's minimum-extraction estimator is guaranteed to never underestimate, which is useful when a strict upper bound is required, but it also means every collision biases the estimate upward. Count-Median instead extracts the **median** across rows, which is a more robust (lower-variance, less biased) reduction against row-level outliers — whether those outliers come from hash collisions or from decrements applied to other items sharing a bucket.
 
-**Count-Median** is highly robust under deletions because the median is a **robust estimator** that is extremely resilient against single outliers. Even if a few row counters are corrupted or underestimated due to deletions, the median estimator remains stable around the true count.
+Both sketches support the same **(strict) Turnstile Model**: `Update`'s count may be negative, as long as every item's true frequency stays non-negative at all times (a counter is always the sum of current non-negative true frequencies of the items hashed to it, so it can never underestimate any one of them). Count-Median's advantage over Count-Min is a tighter, median-based estimate in general — not that Count-Min is unsafe under decrements.
 
 ---
 
@@ -43,16 +44,22 @@ type Sketch struct {
 	width      int64
 	depth      int64
 	matrix     []uint64
-	median     []uint64
+	medianPool sync.Pool // pools []uint64 scratch buffers for Point, safe for concurrent use
 	epsilon    float64
 	delta      float64
 	hash       uhash.Uhash
 	medianFunc median.Func[uint64]
 }
 
-func New() sketch.Sketch
+func New() frequency.Sketch
 func (cms *Sketch) SetMedianFunc(fun median.Func[uint64]) *Sketch
 ```
+
+---
+
+## Concurrency
+
+`Point`/`RangeSum` may be called concurrently with themselves and each other on a shared `*Sketch` — per-call scratch state is pooled via `sync.Pool`, not stored in a struct field. `Update` is **not** safe for concurrent use, with itself or with a concurrent `Point`: it writes directly into the shared counter matrix with no synchronization.
 
 ---
 

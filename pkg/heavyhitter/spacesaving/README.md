@@ -68,7 +68,10 @@ import (
 
 func main() {
 	// Initialize Space Saving Top-K tracker with capacity k = 3
-	ss := spacesaving.New(3)
+	ss, err := spacesaving.New(3)
+	if err != nil {
+		panic(err)
+	}
 
 	// Update stream items
 	ss.Update("apple", 5)

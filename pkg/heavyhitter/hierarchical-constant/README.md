@@ -1,21 +1,21 @@
 # hierarchical-constant
 
-`constant` implements the **Hierarchical Constant Heavy Hitters (Hierarchical Constant HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016) and Larsen et al., it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with **constant-sized sketch instances per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees. The algorithm supports both **Count-Min** and **Count-Median** sketches as interchangeable backends.
+`constant` implements the **Hierarchical Constant Heavy Hitters (Hierarchical Constant HHH)** algorithm. Adapted from the research of Hovmand & Nygaard (Aarhus University, 2016) and Larsen et al., it replaces the dynamic sketch-per-level allocation of standard Hierarchical Heavy Hitters with **constant-sized sketch instances per level**, resulting in significant memory savings while maintaining rigorous mathematical error guarantees. The algorithm supports **Count-Min**, **Count-Median**, and **Count-Sketch** as interchangeable backends.
 
 ## Mathematical & Algorithmic Background
 
 Traditional Hierarchical Heavy Hitters allocate a complete approximate sketch (having width $w$ and depth $d$) for each tree level below the exact storage boundary. 
 
-In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate storage to a **constant-sized sketch instance** with per-level failure probability $\delta_\ell = \alpha/k$ from the subcritical branching requirement. The final leaf-level candidates are then verified using a robust verification sketch (Count-Min or Count-Median).
+In contrast, the **Hierarchical Constant HHH** reduces the per-level approximate storage to a **constant-sized sketch instance** with per-level failure probability $\delta_\ell = \alpha/k$ from the subcritical branching requirement. The final leaf-level candidates are then verified using a robust verification sketch of the same backend (Count-Min, Count-Median, or Count-Sketch).
 
 ### Trie Crossover & Storage Architecture
 For a universe of size $M$ and a branching factor $k = 2^g$ (where $g$ is the `granularity` in bits per level), the tree structure is organized as:
 1. **Exact Storage (`top []int64`)**: Early tree layers where the possible number of prefix nodes $k^\ell \le w$ are stored exactly.
-2. **Approximate Storage (`tree []frequency.Sketch`)**: Deeper layers where each level holds a constant-sized sketch instance (Count-Min or Count-Median) initialized via `Init` with per-level $\delta_\ell = 0.5/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
+2. **Approximate Storage (`tree []frequency.Sketch`)**: Deeper layers where each level holds a constant-sized sketch instance (Count-Min, Count-Median, or Count-Sketch) initialized via `Init` with per-level $\delta_\ell = 0.5/k$ from the subcritical branching requirement, guaranteeing rigorous error bounds.
 3. **Leaf Verification Sketch (`sketch frequency.Sketch`)**: A sketch used exclusively at the leaf level to verify surviving candidates and eliminate false positives. Its failure probability is derived from the union bound over expected candidate leaves.
 
 ### Sketch Backends
-The algorithm accepts any `frequency.SketchFactory` and supports two backends:
+The algorithm accepts any `frequency.SketchFactory` and supports three backends:
 - **Count-Min Sketch** (`countmin.New`): Provides $L_1$-norm error guarantees natively. Frequencies are never underestimated, guaranteeing 100% recall.
 - **Count-Median Sketch** (`countmedian.New`): Provides $L_1$-norm error guarantees by setting the width to $\lceil b \cdot c / \epsilon \rceil$. It functions identically to Count-Min but utilizes median selection instead of minimum, providing robust resistance to heavy skewed skewness without automatic Theorem 10 $\sqrt{\epsilon}$ scaling.
 - **Count-Sketch** (`countsketch.New`): Natively provides $L_2$-norm guarantees, but under Theorem 10 (Hovmand & Nygaard, 2016), setting the width to $\lceil k \cdot c / \epsilon_{\text{effective}}^2 \rceil$ yields an $L_1$ guarantee. During `Init`, the HHH structure automatically scales $\epsilon$ to $\sqrt{\epsilon}$ for Count-Sketch to achieve optimal $O(1/\epsilon)$ width scaling.
@@ -55,13 +55,10 @@ To store early exact prefixes without indexing gaps or memory bloating, the stru
 - **Gap-Free Indexing**: In a $k$-ary tree, the offset (starting index) of level $i$ in a flat array is the sum of nodes in all previous levels:
   $$\text{offset}(i) = \sum_{j=0}^{i-1} k^j = \frac{k^i - 1}{k-1}$$
   This is implemented efficiently using fast bit-shifting in the hot path:
-  `offset := ((int64(1) << (uint8(i) * h.granularity)) - 1) / int64(h.k-1)`
+  `offset := ((int64(1) << (uint8(i) * h.granularity)) - 1) / int64(h.branching-1)`
 
-- **Compact exactSize Allocation**: Using this gap-free mapping, the exact array size allocated in `h.top` is:
-  - If $\text{exactLevels} < \text{logm}$:
-    $$\text{exactSize} = \frac{k^{\text{exactLevels}} - 1}{k-1}$$
-  - If $\text{exactLevels} \ge \text{logm}$:
-    $$\text{exactSize} = \frac{k^{\text{logm}-1} - 1}{k-1} + m$$
+- **Compact exactSize Allocation**: Using this gap-free mapping, and letting $\text{levels} = \min(\text{exactLevels}, \text{logm})$, the exact array size allocated in `h.top` is:
+  $$\text{exactSize} = \frac{k^{\text{levels}} - 1}{k-1}$$
 
 ---
 
@@ -85,8 +82,8 @@ import (
 	"fmt"
 
 	"github.com/mortzdk/go-synopsis/pkg/collection/queue"
-	"github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	constant "github.com/mortzdk/go-synopsis/pkg/heavyhitter/hierarchical-constant"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/carterwegman"
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
@@ -95,11 +92,12 @@ func main() {
 	// Setup hashing, sketches, and FIFO queue factories
 	hash := carterwegman.New2UniP2(mwc.New(42))
 	sketchFactory := countmin.New
-	fifoFactory := queue.NewFIFO
+	fifoFactoryInt64 := queue.NewFIFO[int64]
+	fifoFactoryQuery := queue.NewFIFO[*constant.Query]
 
 	// Create Hierarchical Constant HHH instance
 	// Parameters: phi = 0.1, epsilon = 0.02, delta = 0.1, base = 2.0, universe = 1024, granularity = 2 (k = 4)
-	hhh, err := constant.New(sketchFactory, hash, fifoFactory, 0.1, 0.02, 0.1, 2.0, 1024, 2)
+	hhh, err := constant.New(sketchFactory, hash, fifoFactoryInt64, fifoFactoryQuery, 0.1, 0.02, 0.1, 2.0, 1024, 2)
 	if err != nil {
 		panic(err)
 	}

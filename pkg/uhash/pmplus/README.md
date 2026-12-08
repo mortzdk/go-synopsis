@@ -1,6 +1,6 @@
 # pmplus
 
-`pmplus` provides an implementation of **Polynomial Multiplication Plus (PM+) Universal Hashing** designed by Daniel Lemire et al. It is optimized for 64-bit inputs and utilizes the Mersenne prime $M_{61} = 2^{61}-1$ to perform lightning-fast modular reduction using bitwise operations instead of division.
+`pmplus` provides an implementation of the **PM+-Multilinear (Pseudo+Mersenne-Multilinear) Universal Hashing** family from Daniel Lemire, Dmytro Ivanchykhin, and Sergey Ignatchenko, "Regular and almost universal hashing: an efficient implementation" (2017). It is optimized for 64-bit inputs and utilizes the Mersenne prime $M_{61} = 2^{61}-1$ (the paper's own $\kappa=0$ pseudo-Mersenne case) to perform lightning-fast modular reduction using bitwise operations instead of division.
 
 ## Mathematical Design & Fast Reduction
 
@@ -35,6 +35,9 @@ if val >= (1 << 61) - 1 {
 | Variant | Time Complexity | Universality ($c$) | Modulo Operations | Space Overhead |
 | :--- | :--- | :--- | :--- | :--- |
 | **`pmplus`** | $O(1)$ (~2 ns) | $1.0$ | No (bitwise reduction) | $16$ bytes (data) |
+
+> [!NOTE]
+> The paper proves PM+-Multilinear is $\frac{1}{p-1-\kappa}$-almost universal for a pseudo-Mersenne prime $p = 2^q - \kappa$. At the exact Mersenne prime used here ($\kappa = 0$, $p = 2^{61}-1$), this bound is indistinguishable from the ideal $1/p$ at floating-point precision, so `Universal()` reports $c = 1.0$ as an engineering approximation rather than the paper's own exact almost-universal statement.
 
 ---
 

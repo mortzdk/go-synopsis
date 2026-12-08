@@ -1,32 +1,30 @@
 # zobrist
 
-`zobrist` provides an implementation of **Zobrist Hashing** (Albert L. Zobrist, 1970). Originally developed for board game state representation (like chess or Go) to track board configurations incrementally, it is adapted here as a highly efficient universal hash function for 64-bit integers. It uses 16-bit key chunks to minimize CPU instruction count during lookups.
+`zobrist` provides an implementation of **Zobrist Hashing** (Albert L. Zobrist, "A New Hashing Method With Application for Game Playing", University of Wisconsin-Madison TR #88, 1970). Originally developed for board game state representation (like chess or Go) to track board configurations incrementally, it is adapted here as a universal hash function for 64-bit integers, using one random value per **bit** of the key (the classic Zobrist construction) rather than per byte or word chunk.
 
-## Mathematical Background & Design Trade-offs
+## Mathematical Background
 
-Zobrist Hashing shares structural similarities with Tabulation Hashing but shifts the granularity of chunk decomposition from 8-bit bytes to 16-bit words.
+### 1. Per-Bit XOR Construction
+A 64-bit input integer $x$ is viewed as 64 individual bits. Synopsis generates one random 64-bit table entry per bit position (`Gen()` returns a flat $64 \times 8 = 512$ byte slice: 64 random `uint64` values, $T_0 \ldots T_{63}$). The hash XORs together exactly those table entries whose corresponding bit of $x$ is set:
+$$h(x) = \bigoplus_{j \,:\, \text{bit}_j(x) = 1} T_j \pmod{\text{bins}}$$
 
-### 1. 16-bit Chunk Decomposition & XOR Lookups
-A 64-bit input integer $x$ is decomposed into 4 independent 16-bit chunks:
-$$x = x_3 \parallel x_2 \parallel x_1 \parallel x_0$$
+`Hash` computes this branchlessly: for each bit $j$, a mask that is all-ones when bit $j$ of $x$ is set (and all-zeros otherwise, via unsigned negation `-((x>>j)&1)`) is ANDed with $T_j$ before XOR-accumulating, avoiding the ~50% data-dependent branch misprediction a naive `if` per bit would pay.
 
-Synopsis generates 4 lookup tables, each containing 65,536 random 64-bit integers (generated from `Gen()` as a flat $2,097,152$ byte (2 MB) slice). Hashing is computed as the XOR combination of the chunk lookups:
-$$h(x) = \left( T_0[x_0] \oplus T_1[x_1] \oplus T_2[x_2] \oplus T_3[x_3] \right) \bmod \text{bins}$$
+### 2. Exactly 2-Universal, Not 3-Independent
+This construction is a **linear map over $\mathbb{GF}(2)$** (a random Toeplitz-style matrix): for any two distinct keys $x \neq y$, $h(x) \oplus h(y)$ is the XOR of at least one independent, uniformly random table entry (one per differing bit), so it is itself exactly uniform - giving $\Pr[h(x) = h(y)] = 1/2^m$ exactly for power-of-two widths, i.e. **exact pairwise/XOR-universality** ($c = 1.0$).
 
-### 2. Speed vs. Cache Footprint Trade-off
-Zobrist hashing involves a trade-off between processor instructions and CPU cache footprint:
-- **Instruction Efficiency**: Simple tabulation hashing requires 8 array lookups and 7 XOR operations. Zobrist hashing reduces this work by half, requiring only 4 lookups and 3 XOR operations.
-- **Cache Spill**: Simple tabulation uses a 16 KB table, fitting comfortably within the 32 KB or 64 KB L1 Data cache. Zobrist hashing requires a **2 MB** lookup table, which exceeds L1 capacity and spills into the L2 or L3 cache. 
+It is **not** 3-independent, unlike general simple tabulation hashing over larger alphabets (see [Tabulation Hashing](../tabulation/README.md)): because the construction is linear, for any $x, y$ with $z = x \oplus y$, $\text{Hash}(z) = \text{Hash}(x) \oplus \text{Hash}(y)$ always holds, which a genuinely 3-independent family must not satisfy.
 
-If Zobrist hashing is called continuously in a tight loop where the table stays resident in L2/L3 cache, the reduced instruction count makes it exceptionally fast. However, if interspersed with other memory-intensive operations, cache evictions can make L2/L3 latency a bottleneck.
+### 3. Design Trade-off
+Where Simple Tabulation Hashing reads 8 bytes from a 16 KB table (8 lookups, 7 XORs), this per-bit construction reads 64 entries from a much smaller 512-byte table (64 masked reads, 64 XOR-accumulates). The table is tiny enough to stay resident in L1 cache across repeated calls, trading more (but branchless, pipeline-friendly) arithmetic per hash for a much smaller memory footprint and no cache-spill risk.
 
 ---
 
 ## Complexity Analysis
 
-| Operation | Time Complexity | Universality ($c$) | Lookups Required | Table Size (Memory) |
+| Operation | Time Complexity | Universality ($c$) | Independence | Table Size (Memory) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Hash Lookup** | $O(1)$ | $1.0$ | 4 lookups | 2,097,152 bytes (2 MB) |
+| **Hash Lookup** | $O(1)$ | $1.0$ | 2-universal (not 3-independent, see above) | 512 bytes |
 
 ---
 
@@ -48,7 +46,7 @@ func main() {
 
 	h.SetBins(2048)
 
-	// Gen generates the 2 MB lookup table data
+	// Gen generates the 512-byte per-bit lookup table data
 	tableData := h.Gen()
 
 	// Hash 64-bit integers

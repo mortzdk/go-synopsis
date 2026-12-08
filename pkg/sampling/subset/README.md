@@ -19,11 +19,11 @@ Each element $i$ is selected independently with its native probability $p_i \in 
 
 - **[Linear](linear/README.md)**: A straightforward $O(N)$ linear scan.
 - **[Binary](binary/README.md)**: Uses a binary tree of prefix sums.
-- **[SSS (Succinct Subset Sampling)](sss/README.md)**:
-  - **Paper**: *Succinct Data Structures for Discrete Distributions*
-  - **Authors**: Kasper Green Larsen et al. (Aarhus University)
+- **[SSS (Sorted Subset Sampling)](sss/README.md)**:
+  - **Paper**: *Efficient Sampling Methods for Discrete Distributions*
+  - **Authors**: Karl Bringmann and Konstantinos Panagiotou (2016/2017)
   - **Performance**: Preprocesses elements by dividing weights into power-of-two blocks, achieving $O(1 + \mu)$ expected sampling time where $\mu$ is the expected sample size.
-- **[USS (Uniform Subset Sampling)](uss/README.md)**:
+- **[USS (Unsorted Subset Sampling)](uss/README.md)**:
   - **Performance**: Groups unsorted weights into buckets within a factor of 2 of each other and delegates sampling to SSS, achieving $O(1 + \mu)$ expected time.
 - **[Poisson](poisson/)**: An approximate Bernoulli trial sampler.
 

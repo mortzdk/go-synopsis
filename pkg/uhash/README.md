@@ -42,11 +42,17 @@ type Uhash interface {
 	// Universal returns the constant c indicating the universality bound of the family.
 	Universal() float64
 
-	// Sets the target number of bins (width).
+	// Sets the target number of bins (width). bins is clamped to a minimum
+	// of 1 to prevent a divide-by-zero panic for a caller-supplied 0 or
+	// negative value.
 	SetBins(bins int64)
 
 	// Sets the number of bits needed to represent the bin size.
 	SetM(m uint8)
+
+	// Space returns the memory footprint, in bytes, of the hash function's
+	// own struct (excluding any Gen()-returned parameter data).
+	Space() uint64
 }
 ```
 
@@ -77,5 +83,5 @@ To run the comparative benchmarks:
 go test -bench . ./pkg/uhash/...
 ```
 
-The unified suite ensures that all implementations are tested under identical conditions (1024 bins, identical input sequences) to provide definitive performance metrics for selecting the optimal hash function for your specific streaming data structure.
+The unified suite ensures that all implementations are tested under identical conditions (the same matrix of bin counts - including both power-of-two and non-power-of-two widths, from 100 up to 1,048,576 - and identical input sequences for each) to provide definitive performance metrics for selecting the optimal hash function for your specific streaming data structure.
 

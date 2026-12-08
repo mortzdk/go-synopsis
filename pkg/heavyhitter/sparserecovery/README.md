@@ -2,8 +2,7 @@
 
 `sparserecovery` implements a **turn-stile heavy hitter tracker** using a k-sparse recovery sketch (Invertible Bloom Lookup Table, IBLT) with **hypergraph peeling** decoding. It supports exact identification of all non-zero items after an arbitrary sequence of positive and negative updates.
 
-> **Reference**: D. Eppstein, M. T. Goodrich, F. Uyeda, G. Varghese, "What's the Difference? Efficient Set Reconciliation without Prior Context," *ACM SIGCOMM 2011*.  
-> Related: M. Mitzenmacher and T. Morgan, "Reconciling Graphs and Sets of Sets," *ACM PODS 2018* (k-sparse IBLT analysis).
+> **Reference**: Michael T. Goodrich and Michael Mitzenmacher, "Invertible Bloom Lookup Tables," 2011 (revised 2015). [arXiv:1101.2245](https://arxiv.org/abs/1101.2245).
 
 ---
 

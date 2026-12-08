@@ -1,6 +1,6 @@
 # queue
 
-`queue` provides a concrete, high-performance circular FIFO and LIFO queue implementation backed by a slice of empty interfaces (`[]interface{}`). This implementation features power-of-two index wrapping for fast arithmetic and dynamic capacity adjustment.
+`queue` provides a concrete, high-performance circular FIFO and LIFO queue implementation backed by a generic slice (`[]T`), eliminating `interface{}` boxing overhead. This implementation features power-of-two index wrapping for fast arithmetic and dynamic capacity adjustment.
 
 ## Design and Mechanics
 
@@ -11,7 +11,7 @@ $$\text{next\_index} = (\text{index} + 1) \ \& \ (\text{capacity} - 1)$$
 ### Amortized $O(1)$ Dynamic Resizing
 The queue dynamically resizes its capacity based on the volume of stored elements to prevent memory bloat and overflow:
 - **Expansion**: When the queue is full (`length == capacity` during a push), the underlying slice capacity is doubled ($2 \times \text{capacity}$).
-- **Contraction**: To avoid memory fragmentation, when the queue's length drops below one-quarter of the capacity ($\text{length} < \text{capacity} / 4$), the slice capacity is halved ($\text{capacity} / 2$).
+- **Contraction**: To avoid memory fragmentation, when the queue's length drops below one-quarter of the capacity ($\text{length} < \text{capacity} / 4$), the slice capacity is halved ($\text{capacity} / 2$). Contraction never shrinks the capacity below 16, to avoid thrashing at small sizes.
 
 Both operations run in $O(n)$ to copy the elements in correct circular order, yielding an amortized time complexity of $O(1)$ per push/pop operation.
 
@@ -20,16 +20,16 @@ Both operations run in $O(n)$ to copy the elements in correct circular order, yi
 ## Core API & Structs
 
 ```go
-type Queue struct {
-	data     []interface{}
+type Queue[T any] struct {
+	data     []T
 	head     uint64
 	tail     uint64
 	length   uint64
 	capacity uint64
 }
 
-func NewFIFO(size uint64) collection.FIFO
-func NewLIFO(size uint64) collection.LIFO
+func NewFIFO[T any](size uint64) collection.FIFO[T]
+func NewLIFO[T any](size uint64) collection.LIFO[T]
 ```
 
 ---
@@ -58,8 +58,8 @@ import (
 )
 
 func main() {
-	// Create a new FIFO queue. The initial size of 5 is rounded up to 8 (next power of 2).
-	q := queue.NewFIFO(5)
+	// Create a new FIFO queue of strings. The initial size of 5 is rounded up to 8 (next power of 2).
+	q := queue.NewFIFO[string](5)
 
 	q.PushBack("first")
 	q.PushBack("second")

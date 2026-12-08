@@ -3,8 +3,7 @@
 // Copyright (C) 2026 Morten Houmøller Nygaard <morten@mortz.dk>
 //
 // Grounded in: "HeavyKeeper: An Accurate Algorithm for Finding Top-k Elephant
-// Flows" (Gong, Yang, Jin, Wang, Li, Chen, Tang, Liu, Cui, Uhlig, Yu, USENIX
-// ATC 2018).
+// Flows" (Gong, Yang, Zhang, Li, Uhlig, Chen, Uden, Li, USENIX ATC 2018).
 //
 // Distributed under terms of the MIT license.
 //

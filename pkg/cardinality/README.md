@@ -18,7 +18,10 @@ type Estimator interface {
 	Estimate() uint64
 
 	// Reset clears all internally accumulated state.
-	Space() uint64 // Returns memory footprint in bytes
+	Reset()
+
+	// Space returns the memory footprint in bytes.
+	Space() uint64
 }
 ```
 

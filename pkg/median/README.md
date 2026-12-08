@@ -24,7 +24,7 @@ Finding the median of an unsorted slice of size $n$ corresponds to selecting the
 
 ### 5. `RandomizedQS` (Random Pivot Quickselect)
 - **Mechanics**: Iterative Quickselect utilizing a randomly sampled pivot (via a fast Xorshift PRNG) for every partitioning step. Randomization guarantees an expected average-case time complexity of $O(n)$ regardless of the initial input permutation.
-- **Complexity**: $O(n)$ expected average and worst-case (probabilistically guaranteed).
+- **Complexity**: $O(n)$ expected average-case, $O(n^2)$ worst-case; randomizing the pivot defeats adversarial input orderings but does not change the theoretical worst case.
 
 ### 6. `FloydRivest` (Floyd-Rivest Selection)
 - **Mechanics**: The Floyd-Rivest algorithm uses statistical sampling to partition the slice. For large inputs ($n > 600$), it recursively selects a pivot from a small, representative sample. This minimizes the expected number of comparisons to $1.5n + o(n)$, making it the theoretically fastest selection method for large datasets.

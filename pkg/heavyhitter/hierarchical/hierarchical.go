@@ -163,9 +163,10 @@ func New(
 	// Scale delta across levels according to theory
 	deltaLevel := (delta * phi) / (float64(branching) * float64(logm))
 
-	// Theorem 10 (Hovmand & Nygaard, 2016):
-	// Detect if we are using a Count-Median sketch and scale epsilon to sqrt(eps)
-	// to achieve an L1 guarantee with O(1/eps) width.
+	// Theorem 10 (Hovmand & Nygaard, 2016) is Count-Median-specific and
+	// already sizes natively at O(1/eps) with no scaling needed. By
+	// analogy, detect if we are using a Count-Sketch instead and scale
+	// epsilon to sqrt(eps) to achieve a comparable L1 guarantee.
 	initEps := epsilon
 	s0 := sketchFactory()
 	if _, ok := s0.(*countsketch.Sketch); ok {

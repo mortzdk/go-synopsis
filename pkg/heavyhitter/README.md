@@ -43,11 +43,11 @@ In this model, the stream supports both increments and decrements ($c$ can be po
 
 Synopsis defines two decoupled interfaces to support different types and keys:
 
-### 1. `HeavyHitter`
+### 1. `String`
 Tracks the most frequent elements in a flat stream of arbitrary strings. This interface is implemented directly by flat string trackers.
 
 ```go
-type HeavyHitter interface {
+type String interface {
 	// Update registers the arrival of an item with a given frequency count.
 	Update(item string, count int64)
 
@@ -65,11 +65,11 @@ type HeavyHitter interface {
 }
 ```
 
-### 2. `HeavyHitterInteger`
-Tracks the most frequent elements in a stream of integers. This interface is implemented natively by **Hierarchical HHH** and **Hierarchical Constant HHH**, and is implemented via a high-performance adapter (`NewDeterministicHeavyHitterInteger`) for flat trackers.
+### 2. `Integer`
+Tracks the most frequent elements in a stream of integers. This interface is implemented natively by **Hierarchical HHH** and **Hierarchical Constant HHH**, and is implemented via a high-performance adapter (`NewDeterministicInteger`) for flat trackers.
 
 ```go
-type HeavyHitterInteger interface {
+type Integer interface {
 	// Update registers the arrival of an integer item with a given frequency count.
 	Update(item int64, count int64)
 
@@ -91,18 +91,19 @@ type HeavyHitterInteger interface {
 
 ## Implementations
 
-- **[Hierarchical Heavy Hitters (HHH)](hierarchical/README.md)**: Organizes the universe hierarchically in a trie structure, using sketches (Count-Min or Count-Median) to track frequencies at different prefix granularities. Each level below a space-efficiency crossover stores a full sketch instance. This is ideal for finding frequent prefixes in network traffic analysis (e.g., subnets like `/24`, `/16`).
+- **[Hierarchical Heavy Hitters (HHH)](hierarchical/README.md)**: Organizes the universe hierarchically in a trie structure, using sketches (Count-Min, Count-Median, or Count-Sketch) to track frequencies at different prefix granularities. Each level below a space-efficiency crossover stores a full sketch instance. This is ideal for finding frequent prefixes in network traffic analysis (e.g., subnets like `/24`, `/16`).
 - **[Hierarchical Constant Heavy Hitters](hierarchical-constant/README.md)**: A variant adapted from Larsen et al. and Hovmand & Nygaard (2016) that replaces per-level full sketches with constant-sized sketch instances, reducing the $\log M$ space factor while maintaining rigorous error guarantees via subcritical branching analysis.
 - **[Space Saving](spacesaving/README.md)**: Deterministic Top-$K$ heavy hitter tracking using the StreamSummary structure to maintain exact counts with $O(1)$ worst-case update time.
 - **[Misra-Gries](misragries/README.md)**: Deterministic Top-$K$ tracker running Frequent algorithm with $O(1)$ average-case update time.
 - **[Lossy Counting](lossycounting/README.md)**: Approximate Top-$K$ tracker dividing the stream into virtual buckets to maintain counts within an $\epsilon$-error guarantee.
-- **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-$K$ tracking combining a min-heap with a Count-Min or Count-Median sketch backend.
-- **HeavyKeeper**: Approximate Top-$K$ tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-$K$ candidates are tracked via the same min-heap technique as Sketch Heap.
+- **[Sketch Heap](sketchtopk/README.md)**: Approximate Top-$K$ tracking combining a min-heap with a Count-Min, Count-Median, or Count-Sketch backend.
+- **[HeavyKeeper](heavykeeper/README.md)**: Approximate Top-$K$ tracker using a `d x w` matrix of (fingerprint, counter) buckets with probabilistic exponential-decay eviction (Gong et al., USENIX ATC 2018) - production-adopted in RedisBloom. A fingerprint mismatch decays the existing counter with probability `b^(-count)` rather than overwriting it outright, biasing decay against small ("mouse") flows and in favor of large ("elephant") ones; Top-$K$ candidates are tracked via the same min-heap technique as Sketch Heap.
 
 ---
 
-## Count-Median Sketch L1 Scaling (Theorem 10)
+## Sketch Backend L1 Scaling (Theorem 10 and its Count-Sketch generalization)
 
-Both implementations transparently support the **Count-Median Sketch** as a drop-in replacement for the Count-Min Sketch. The Count-Median Sketch natively provides $L_2$-norm error guarantees, but Theorem 10 of Hovmand & Nygaard (2016) shows that by setting the sketch width to $\lceil 1/\epsilon \rceil$ (instead of the standard $\lceil e/\epsilon \rceil$), the Count-Median Sketch achieves an $L_1$-norm guarantee comparable to Count-Min.
+Both `hierarchical` and `hierarchical-constant` transparently support **Count-Min**, **Count-Median**, and **Count-Sketch** as interchangeable backends.
 
-In practice, both `hierarchical` and `hierarchical-constant` detect the Count-Median Sketch via a type assertion during `Init` and automatically scale the internal $\epsilon$ parameter to $\sqrt{\epsilon}$. This ensures that the resulting sketch width matches the Count-Min configuration, enabling fair comparison under equivalent space and identical $L_1$ error bounds.
+- **Count-Median**: a reduced-bias variant of Count-Min that takes the median (rather than the minimum) of the row estimates. Theorem 10 of Hovmand & Nygaard (2016) shows that sizing its width the same way as Count-Min, $\lceil b \cdot c/\epsilon \rceil$ (i.e. $O(1/\epsilon)$, rather than a native $L_2$-type $O(1/\epsilon^2)$), still yields a valid $L_1$-norm guarantee. Count-Median's own `Init` already sizes its width this way, so no extra scaling is needed when it backs a level.
+- **Count-Sketch**: natively provides an $L_2$-norm error guarantee, requiring $O(1/\epsilon^2)$ width. By analogy to Theorem 10's technique (not Theorem 10 itself, which the thesis only states for Count-Median), both `hierarchical` and `hierarchical-constant` detect the Count-Sketch backend via a type assertion during initialization and automatically scale the internal $\epsilon$ parameter to $\sqrt{\epsilon}$, bringing its width down to $O(1/\epsilon)$ so that all three backends operate under equivalent space and comparable $L_1$ error bounds.

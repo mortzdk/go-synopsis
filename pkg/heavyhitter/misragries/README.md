@@ -55,7 +55,10 @@ import (
 
 func main() {
 	// Initialize Misra-Gries tracker with capacity k = 4 (tracks up to 3 items)
-	mg := misragries.New(4)
+	mg, err := misragries.New(4)
+	if err != nil {
+		panic(err)
+	}
 
 	// Update stream items
 	mg.Update("apple", 10)

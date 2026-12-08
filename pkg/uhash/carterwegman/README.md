@@ -24,15 +24,18 @@ Carter-Wegman hashing relies on modular arithmetic over a large prime field $\ma
 - **Requirement**: `bins` must be a power of two, and `bins < mersenne`.
 - **Generates**: Odd coefficient $a \in [1, q-1]$ (with $a \pmod 2 = 1$) and $b \in [0, q-1]$.
 - **Hash function**:
-  $$h(i) = ((a \cdot i + b) \ \& \ q) \ \& \ (\text{bins} - 1)$$
-  where $q = 2^{61}-1 = 2305843009213693951$ (Mersenne prime $M_{61}$). This completely avoids expensive CPU modulo operations.
+  $$h(i) = \big((a \cdot i + b) \bmod q\big) \ \& \ (\text{bins} - 1)$$
+  where $q = 2^{61}-1 = 2305843009213693951$ (Mersenne prime $M_{61}$). This avoids an expensive CPU `DIV` for the final bucket reduction (a plain bitwise AND against `bins-1` suffices since `bins` is a power of two), but the $\bmod\ q$ step itself still needs a real modular reduction - see the fold-based `reduceMersenne61` note below.
 
 ### 4. Power-of-Two 2-Universal Hashing (`New2UniP2`)
 - **Universality bound**: Almost universal ($c = 2.0$).
 - **Requirement**: `bins` must be a power of two, and `bins < mersenne`.
 - **Generates**: Odd coefficient $a \in [1, q-1]$.
 - **Hash function**:
-  $$h(i) = ((a \cdot i) \ \& \ q) \ \& \ (\text{bins} - 1)$$
+  $$h(i) = \big((a \cdot i) \bmod q\big) \ \& \ (\text{bins} - 1)$$
+
+> [!IMPORTANT]
+> **Correct Mersenne reduction, not a bare mask**: an earlier revision computed `(a*i+b) & uint64(mersenne)` - a plain 64-bit multiplication (silently truncating the true 128-bit product) masked against $q$'s low 61 one-bits, which is *not* a valid reduction modulo $q$ and let inputs differing only at bit position $\ge 61$ collide with probability 1 instead of the claimed bound. The fix (`reduceMersenne61` in `carter_wegman.go`) folds the full 128-bit product down via $2^{64} \equiv 8 \pmod q$ and then $2^{61} \equiv 1 \pmod q$ (two passes, plus a final conditional subtraction) to reach an exact value below $q$. See `papers/REFERENCES.md` and `TestReduceMersenne61MatchesBigIntModulo` in `carter_wegman_test.go` for the regression coverage.
 
 ---
 

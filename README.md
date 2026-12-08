@@ -15,9 +15,11 @@ A wide array of universal hash functions providing different trade-offs between 
 - **Poly1305 / PolyHash**: Cryptographic-strength universal hashing based on polynomial evaluation.
 - **Multiply-Shift**: Fast and portable 2-independent hashing.
 - **Carter-Wegman**: Classic prime-based 2-universal hashing.
+- **Twisted Tabulation Hashing**: Simple tabulation with a low-cost twist for stronger Chernoff-style concentration bounds.
 
 ### Frequency Estimation / Sketches ([pkg/frequency](pkg/frequency))
 - **Count-Min Sketch** (`countmin.New`): Space-efficient frequency estimation of items in a stream, providing $L_1$-norm guarantees.
+- **Count-Min Sketch with Conservative Update** (`countmincu.New`): Same dimensions and $L_1$-norm guarantee as Count-Min, with an update rule that never increases overestimation error at no extra cost; Cash-Register model only.
 - **Count-Sketch** (`countsketch.New`): Unbiased variant providing $L_2$-norm guarantees, supporting turnstile (insert/delete) streams.
 - **Count-Median Sketch** (`countmedian.New`): $L_1$ frequency estimation with reduced-bias, median-based queries.
 - **Spectral Bloom Filter (SBF)** (`sbf.New`): Compact set-membership and frequency estimation filter.
@@ -27,19 +29,21 @@ A wide array of universal hash functions providing different trade-offs between 
 Flat and hierarchical top-$k$ trackers spanning both the Cash-Register (insert-only) and Turnstile (insert/delete) stream models:
 - **Misra-Gries** / **Space Saving** / **Lossy Counting**: Deterministic, exact-key flat trackers for cash-register streams.
 - **Sketch-TopK**: Approximate heap-based flat tracker backed by Count-Min or Count-Median sketches.
+- **HeavyKeeper**: Approximate top-$k$ tracker using fingerprint/counter buckets with probabilistic exponential-decay eviction, biasing retention toward large flows.
 - **Randomized Group Testing** / **Sparse Recovery**: Randomized and peeling-based (IBLT) trackers for turnstile streams, including deletions.
 - **Hierarchical Heavy Hitters (HHH)** and **Constant-Space HHH**: Approximate range/prefix trackers (e.g. IP subnets) over turnstile streams, with generalized branching factor $k \ge 2$.
 
 ### Cardinality Estimation ([pkg/cardinality](pkg/cardinality))
 Distinct-count (cardinality) estimators trading memory for accuracy:
 - **HyperLogLog** / **LogLog**: Dense-register estimators for very large cardinalities.
+- **HyperLogLog++**: Practical successor to HyperLogLog, adding empirical bias correction and a sparse representation for lower memory use at low cardinality.
 - **Adaptive Counting**: Switches internal estimators based on observed cardinality.
 - **Flajolet-Martin (FM / PCSA)**: Classic probabilistic counting with stochastic averaging.
 - **HyperBitBit**: Minimal two-register estimator for small memory budgets.
 - **Linear Counting** / **MinCount**: Bitmap- and order-statistics-based estimators for small-to-medium cardinalities.
 
 ### Bitmaps ([pkg/bitmap](pkg/bitmap)) and Bitvectors ([pkg/bitvector](pkg/bitvector))
-- **Bitmap backends**: Dense, Sparse (segmented), WAH (Word-Aligned Hybrid, operating directly in the compressed domain), and a Roaring Bitmap wrapper, each implementing a common `Bitmap`/`RankSelectBitmap` interface.
+- **Bitmap backends**: Dense, Sparse (segmented), WAH (Word-Aligned Hybrid, operating directly in the compressed domain), EWAH (Enhanced Word-Aligned Hybrid, full 32-bit dirty words and wider run-length counters), and a Roaring Bitmap wrapper, each implementing a common `Bitmap`/`RankSelectBitmap` interface.
 - **Bitvector backends**: Bytevector, Wordvector, and Simdvector for allocation-free bit-level storage and queries.
 - **Rank structures** ([pkg/bitvector/rank](pkg/bitvector/rank)): Rank9, Interleaved, Poppy, Classic (Jacobson), Elias-Fano, and RRR (entropy-compressed).
 - **Select structures** ([pkg/bitvector/bselect](pkg/bitvector/bselect)): Clark, Select9 (BMI2-accelerated), Sparse (Elias-Fano), RRR, and Binary Search.
@@ -56,7 +60,7 @@ Pluggable entropy sources behind a single `urand.Source` interface, so every alg
 - **RDRAND**: Hardware entropy source, suited for seeding rather than hot loops.
 
 ### Selection & Median Finding ([pkg/median](pkg/median))
-In-place $k$-th order statistic / median algorithms: Floyd-Rivest, Hoare-partition Median, QuickSelect (median-of-three), Wirth, RandomizedQuickSelect, and pattern-defeating quicksort (pdqsort).
+In-place $k$-th order statistic / median algorithms: Floyd-Rivest, Hoare-partition Median, QuickSelect (median-of-three), Wirth, RandomizedQuickSelect, Median-of-Medians (BFPRT, worst-case linear-time), and pattern-defeating quicksort (pdqsort).
 
 ### Utility Data Structures
 - **Collections** ([pkg/collection](pkg/collection)): Generic, allocation-free FIFO/LIFO queues (ring-buffer and slice-backed) and doubly-linked FIFO/LIFO lists.

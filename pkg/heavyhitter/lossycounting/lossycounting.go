@@ -23,7 +23,7 @@ type Entry struct {
 	maxError int64
 }
 
-// LossyCounting implements the heavyhitter.HeavyHitter interface.
+// LossyCounting implements the heavyhitter.String interface.
 type LossyCounting struct {
 	epsilon   float64
 	w         int64 // Bucket width: ceil(1 / epsilon)

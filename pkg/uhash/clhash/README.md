@@ -30,8 +30,8 @@ $$x \bmod p = (w \otimes r) \;\oplus\; (z \bmod 2^{64}) \;\oplus\; (x \bmod 2^{6
 
 Both carry-less multiplications above ($hi \otimes r$ and $w \otimes r$) reuse the same `clmul` primitive used for the main product, so no extra hardware instruction or lookup table is required beyond what `PCLMULQDQ`/the generic fallback already provides.
 
-> [!IMPORTANT]
-> **Preventing Power-of-Two Singularity**: If the second key coefficient $K_1$ is even, reduction modulo power-of-two bin widths collapses the input space into a singular GF(2) linear subspace, yielding massive collision clusters. Synopsis guarantees $K_1$ is generated odd (via `mwc`'s odd-biased stream), ensuring the multiplication is invertible over the power-of-two domain.
+> [!NOTE]
+> **Power-of-two bins**: `Gen()` draws $K_1$ uniformly at random with no parity constraint - unlike the Dietzfelbinger-style families in this repository (`multiplyshift`, `poly1305`, `carterwegman`'s P2 variants), which require their multiplier to be odd for invertibility under ordinary mod-$2^{64}$ integer arithmetic. CLHASH's multiplication is carry-less (GF(2) polynomial) arithmetic reduced modulo the irreducible polynomial $p = 2^{64}+27$: the quotient ring is a field, so every *nonzero* $K_1$ (odd or even) is invertible there, and no special parity requirement applies.
 
 ### Bug history
 

@@ -33,7 +33,7 @@ type Bucket struct {
 	tail  *Node
 }
 
-// SpaceSaving implements the heavyhitter.TopK interface using the Space Saving algorithm.
+// SpaceSaving implements the heavyhitter.String interface using the Space Saving algorithm.
 type SpaceSaving struct {
 	k           int
 	nodeMap     map[string]*Node

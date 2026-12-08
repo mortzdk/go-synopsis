@@ -28,7 +28,7 @@ When a string item $s$ arrives with count $c$:
 
 ## Sketch Backends & Error Guarantees
 
-Synopsis provides two robust constructors implementing distinct sketch backends:
+Synopsis provides three robust constructors implementing distinct sketch backends:
 
 ### 1. Count-Min Sketch Heap (`NewCountMinHeap`)
 Uses a Count-Min Sketch as the frequency estimator, providing native $L_1$-norm guarantees.
@@ -39,7 +39,7 @@ Uses a Count-Min Sketch as the frequency estimator, providing native $L_1$-norm 
 
 ### 2. Count-Sketch Heap (`NewCountSketchHeap`)
 Uses a Count-Sketch as the frequency estimator, which natively provides $L_2$-norm guarantees.
-- **Theorem 10 Scaling**: By setting the internal sketch approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$, the Count-Sketch provides the same $L_1$-norm error guarantee as Count-Min while maintaining identical space bounds.
+- **L2-to-L1 Conversion (by analogy to Theorem 10)**: Theorem 10 of Hovmand & Nygaard (2016) proves this width-scaling result specifically for Count-Median; the thesis does not cover Count-Sketch directly. Synopsis applies the same underlying technique by analogy: by setting the internal sketch approximation factor $\epsilon_{\text{effective}} = \sqrt{\epsilon}$, the Count-Sketch achieves the same $L_1$-norm error guarantee as Count-Min while maintaining identical space bounds.
 - **Unbiased Estimation**: Unlike Count-Min (which only overestimates), Count-Sketch is unbiased, leading to higher precision (fewer false positives) in highly skewed or noisy streams.
 
 ### 3. Count-Median Sketch Heap (`NewCountMedianHeap`)

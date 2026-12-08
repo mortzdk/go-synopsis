@@ -2,11 +2,13 @@
 
 `bselect` provides high-performance data structures to answer select queries on a bitvector. A select query `Select(j)` returns the 0-indexed position of the `j`-th set bit (1) in the bitvector.
 
+Every implementation below builds its index once, at construction time, from the backing `bitvector.Bitvector` passed to `New()`, and never re-derives it afterward. Mutating that bitvector after the index is built silently desyncs the two, since no implementation holds a version/generation counter to detect the change - see the `Select` interface's doc comment in [`../bitvector.go`](../bitvector.go) for the full hazard. Build the index only once the bitvector has reached its final content.
+
 ## Implementations
 
 | Implementation | Package | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Clark** | `clark` | $O(1)$ | $O(N)$ | **Fastest.** Adaptive multi-level directory structure. |
+| **Clark** | `clark` | $O(1)$ | $O(N)$ | Adaptive multi-level directory structure. See the benchmark table below for current relative standing - `Select9` and `RRR` now measure at least as fast at the density tested. |
 | **Select9** | `select9` | $O(1)$ | $O(N)$ | Primary inventory (every 512th one) plus a simplified two-tier secondary inventory (explicit positions for sparse blocks) bounds the worst case independent of density; uses BMI2 acceleration for the in-word scan. |
 | **Sparse** | `sparse` | $O(1)$ | Minimal | **Space-efficient.** Based on Elias-Fano encoding for sparse bits. |
 | **RRR** | `rrr` | $O(1)$ | $H_0$ | **Entropy-compressed.** Uses (class, offset) block encoding. |
@@ -37,15 +39,23 @@ s := clark.New(bv)
 pos, _ := s.Select(1) // Returns 100
 ```
 
-## Benchmarks (1M bits)
+## Benchmarks (1M bits, 10% one-density)
 
 | Implementation | Latency (ns/op) | Throughput (ops/sec) |
 | :--- | :--- | :--- |
-| **Clark** | **66.4 ns** | **~15.0M** |
-| **Select9** | 116.1 ns | ~8.6M |
-| **Sparse** | 125.8 ns | ~7.9M |
-| **RRR** | 275.8 ns | ~3.6M |
-| **BinarySearch** | 434.7 ns | ~2.3M |
+| **Select9** | **343.2 ns** | **~2.91M** |
+| **RRR** | 350.1 ns | ~2.86M |
+| **Clark** | 451.9 ns | ~2.21M |
+| **Sparse** | 687.5 ns | ~1.45M |
+| **BinarySearch** | 2,024 ns | ~0.49M |
+
+(`BenchmarkSelectImplementations` in `select_benchmark_test.go`; Select9 and
+RRR are close enough here to be a near-tie. These numbers postdate Select9's
+secondary-index addition - its `Space` in this same benchmark run is now
+888,448 bytes at this density, versus Clark's 5,872 bytes, reflecting the
+space Select9 trades for its flat, density-independent latency; see the
+"Experimental comparison" note above for the full space/time tradeoff this
+implies against `Select9Six`.)
 
 ## References
 

@@ -1,10 +1,13 @@
-# Uniform Subset Sampling (USS)
+# Unsorted Subset Sampling (USS)
 
-Uniform Subset Sampling (USS) is an independent subset sampling algorithm designed to handle arbitrary (unsorted) weights with optimal time complexity.
+Unsorted Subset Sampling (USS) is an independent subset sampling algorithm designed to handle arbitrary (unsorted) weights with optimal time complexity.
 
 ## Theoretical Foundation
 
-- **Research Context**: Part of the research on succinct data structures for discrete distributions led by **Kasper Green Larsen** (Aarhus University).
+- **Paper**: *"Efficient Sampling Methods for Discrete Distributions"*
+- **Authors**: **Karl Bringmann** and **Konstantinos Panagiotou**
+- **Year**: 2016 (preliminary version at ICALP 2012); journal version in Algorithmica, 2017
+- **Note**: This package implements the paper's `UnsortedSubsetSampling` problem (hence `USS`); it was previously mislabeled "Uniform Subset Sampling" here and in this package's own doc comment, which has since been corrected to match the paper's name.
 - **Core Principle**:
   - USS handles unsorted weights by grouping them into $L+1$ buckets where the elements in each bucket are within a factor of 2 of each other.
   - Because all elements in bucket $i$ are within a factor of 2 of each other, they are assigned a uniform representative probability $p'_j = 2^{-\text{bucket\_index}}$.

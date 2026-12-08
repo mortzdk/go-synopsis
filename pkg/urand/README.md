@@ -20,6 +20,13 @@
 | **GoRand** | ~7.8 ns | ~8.2 ns |
 | **Hardware** | ~2200 ns | ~2200 ns |
 
+## Concurrency
+
+No implementation in this package (`mwc`, `xorshift`, `gorand`, `rdrand`) is safe for
+concurrent use: `Uint64`/`Float64` advance mutable internal state with plain,
+unsynchronized reads and writes. Callers that need concurrent draws must give each
+goroutine its own `Source` rather than share one.
+
 ## RNG Utilities
 
 The package also provides generic high-performance utilities for common random operations:

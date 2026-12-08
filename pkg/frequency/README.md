@@ -20,7 +20,7 @@ type Query interface {
 
 ### `Sketch`
 
-An extension of `Query` for algorithms that support error-bound-based initialization and expose sketch dimensions. Implemented by Count-Min, Count-Sketch, and Count-Median:
+An extension of `Query` for algorithms that support error-bound-based initialization and expose sketch dimensions. Implemented by Count-Min, Count-Min with Conservative Update, Count-Sketch, and Count-Median:
 
 ```go
 type Sketch interface {
@@ -105,11 +105,11 @@ _ = s.Init(hash, 3.0, eps, del)
 
 ### [Count-Median Sketch](countmedian/) — `countmedian.New()`
 
-Positive-only (Cash Register) variant using median extraction instead of minimum. Provides stronger unbiased L1 guarantees than Count-Min.
+Same **(strict) Turnstile Model** support as Count-Min — `Update`'s count may be negative as long as every item's true frequency stays non-negative at all times. Uses median extraction across rows instead of minimum, giving a less-biased L1 estimate than Count-Min's one-sided min. Requires a log base `b > 2` (not just `b >= 2` as in Count-Min), so that the per-row failure probability `1/b` stays below the 0.5 majority-vote threshold the median estimator needs.
 
 ```go
 s := countmedian.New()
-_ = s.Init(hash, 2.0, eps, del)
+_ = s.Init(hash, 3.0, eps, del)
 ```
 
 ### [Spectral Bloom Filter](sbf/) — `sbf.New(h, m, k)`
@@ -128,19 +128,22 @@ freq := f.Point(42)
 
 Implements `Query` directly; no `Sketch` initialization API.
 
-### [WavingSketch](wavingsketch/) — `wavingsketch.New(h, w, d)`
+### [WavingSketch](wavingsketch/) — `wavingsketch.New(h, l, d)`
 
-Paper-native constructor: `w` buckets per row, `d` rows. Each bucket holds a candidate item + count + signed noise accumulator. Uses **median estimation** across rows. Optimal parameter mapping from (ε, δ):
+Paper-native constructor (Algorithm 1): a single array of `l` buckets, each holding a `d`-cell "Heavy Part" (tracked candidate items, Space-Saving-style) plus one **persistent** Waving Counter that is never reset and folds a confirmed item's full mass back in when it is evicted. No median or per-row voting is involved — `Point` returns the tracked value directly if the item is in its bucket's Heavy Part, otherwise the bucket's Waving Counter projected through the item's sign.
 
-$$w = \left\lceil \frac{3}{\varepsilon^2} \right\rceil, \quad d = \left\lceil 18 \ln \frac{1}{\delta} \right\rceil$$
+The paper's variance bound (Theorem D.1) has the same `1/l` collision-variance form as Count-Sketch's `1/width`, so `l` is sized the same way; `d` (the Heavy Part size per bucket) has no closed-form ε/δ sizing in the paper — it is fixed experimentally (Appendix C.1, `d = 16`) as a precision/throughput trade-off:
+
+$$l = \left\lceil \frac{3 \cdot c}{\varepsilon^2} \right\rceil, \quad d = 16 \ \text{(caller-provided capacity knob, not derived from } \delta\text{)}$$
 
 ```go
-w := int64(math.Ceil(3.0 / (eps * eps)))
-d := int64(math.Ceil(18.0 * math.Log(1.0/del)))
-s, _ := wavingsketch.New(hash, w, d)
+c := hash.Universal()
+l := int64(math.Ceil(3.0*c) / (eps * eps))
+d := int64(16)
+s, _ := wavingsketch.New(hash, l, d)
 ```
 
-Implements `Query` directly. Supports `SetMedianFunc` for custom selection algorithms.
+Implements `Query` directly.
 
 ---
 
@@ -160,7 +163,7 @@ SBF and WavingSketch automatically detect power-of-two counter/bucket counts and
 
 ## Benchmarks & Precision Metrics
 
-All algorithms are benchmarked in [`sketch_benchmark_test.go`](sketch_benchmark_test.go) using:
+All algorithms are benchmarked in [`frequency_benchmark_test.go`](frequency_benchmark_test.go) using:
 - **Single best hash engine**: Carter-Wegman 2-Universal with MWC entropy (`carterwegman.New2UniP2(mwc.New(42))`)
 - **Distributions**: Uniform, Skewed (Zipf α=1.1), Sparse (95% concentrated)
 - **Parameter configs**: HighError (ε=0.1, δ=0.05), MedError (ε=0.01, δ=0.01), LowError (ε=0.005, δ=0.001)

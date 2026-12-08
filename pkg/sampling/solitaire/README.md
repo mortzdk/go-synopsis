@@ -11,6 +11,7 @@ All algorithms are implemented in their own subpackages and follow a standard `N
 | **FiveTable** | `fivetable` | Exact | $O(1)$ | $O(N)$ | **Fastest exact.** Marsaglia's 5-table method (30-bit precision). |
 | **Walkers** | `walkers` | Exact | $O(1)$ | $2N$ | Classic Alias Method. Extremely fast. |
 | **Vose** | `vose` | Exact | $O(1)$ | $2N$ | Vose's Alias Method. Highly stable $O(N)$ linear construction. |
+| **Quantized** | `quantized` | Exact | $O(1)$ | $2N$ (uint32 tables) | Vose's Alias Method with fixed-point quantized weights; floating-point-free `Draw()`. |
 | **GuideTable** | `guidetable` | Exact | $O(1)$ avg | $2N$ | Guide Table Method (Chen & Asau). Fast average search. |
 | **Systematic** | `systematic` | Exact | $O(1)$ expected | $O(N)$ | Systematic sampling (Bringmann & Larsen). |
 | **Succinct** | `succinct` | Exact | $O(1)$ expected | Succinct | Space-efficient systematic sampling. |
@@ -40,19 +41,19 @@ sampler := fivetable.New(weights, rng)
 sample := sampler.Draw() // Returns 0, 1, 2, or 3
 ```
 
-## Benchmarks (1000 weights, Zipf distribution)
+## Benchmarks (Zipf distribution)
+
+*Note: this table predates `solitaire_benchmark_test.go`'s current `BenchmarkLargeDistributions` suite (which sweeps N=10,000/100,000/1,000,000 across uniform/skewed/zipf/sparse, not a single N=1000 case), and had duplicated, self-contradictory rows for Walkers/Vose that could not be reconciled from past benchmark records alone; a full regeneration via `make report` is recommended rather than trusting the remaining rows below at face value. Systematic/Succinct/Nonsystematic have been updated to the verified, controlled (`-cpu=1`, same-process A/B) `Draw()`-only numbers recorded for the fixed-point rejection-sampling conversion (see each package's own `BenchmarkDraw`); they are not from the same N/distribution as the other rows and are not directly comparable to them.*
 
 | Implementation | Latency (ns/op) | Throughput (ops/sec) |
 | :--- | :--- | :--- |
-| **Walkers** | **~5.9 ns** | **~169M** |
-| **Vose** | **~5.5 ns** | **~181M** |
-| **Walkers** | ~16.2 ns | ~62M |
-| **Vose** | ~17.2 ns | ~58M |
+| **Walkers** | ~5.9 ns | ~169M |
+| **Vose** | ~5.5 ns | ~181M |
 | **GuideTable** | ~21.3 ns | ~47M |
-| **Systematic** | ~40.6 ns | ~25M |
-| **Succinct** | ~62.5 ns | ~16M |
+| **Systematic** | ~37.4 ns | ~27M |
+| **Succinct** | ~81.3 ns | ~12M |
 | **Binary** | ~72.1 ns | ~14M |
-| **Nonsystematic** | ~94.4 ns | ~10M |
+| **Nonsystematic** | ~77.7 ns | ~13M |
 | **Venkatraman** | ~252.9 ns | ~4M |
 | **Naive** | ~539.1 ns | ~1.8M |
 

@@ -10,9 +10,10 @@ The Count-Min Sketch operates as a two-dimensional matrix of $d$ rows and $w$ co
 
 1. **Hash Functions**: For each row $j \in [0, d-1]$:
    - A bucket-selection hash function: $h_j(i) \to [0, w-1]$.
-2. **Update ($i, c$)**: For each row $j$, the corresponding column counter is incremented by the value $c \ge 0$:
-   $$M[j, h_j(i)] \leftarrow M[j, h_j(j)] + c$$
-3. **Point Query ($i$)**: Because collisions can only increase counter values (when $c \ge 0$), the true frequency $a_i$ is guaranteed to be less than or equal to any counter $M[j, h_j(i)]$. The sketch extracts the minimum observed value across all rows to minimize collision bias:
+2. **Update ($i, c$)**: For each row $j$, the corresponding column counter is adjusted by the value $c$:
+   $$M[j, h_j(i)] \leftarrow M[j, h_j(i)] + c$$
+   Count-Min supports the **(strict) Turnstile Model**: $c$ may be negative (a decrement), as long as every item's true frequency stays non-negative at all times. Under that precondition every cell remains the sum of the current (non-negative) true frequencies of all items hashed to it, so it can never drop below any individual $a_i$ — decrementing an item below its true zero point is a caller error the sketch cannot detect, since it holds no per-item state to validate against.
+3. **Point Query ($i$)**: Because every counter is a sum of non-negative true frequencies, the true frequency $a_i$ is guaranteed to be less than or equal to any counter $M[j, h_j(i)]$. The sketch extracts the minimum observed value across all rows to minimize collision bias:
    $$\hat{a}_i = \min_{j \in [0, d-1]} M[j, h_j(i)]$$
 
 ### Error and Confidence Guarantees
@@ -26,6 +27,8 @@ For a log-base parameter $b \ge 2.0$, approximation error $\epsilon$, and failur
 
 This guarantees that:
 $$a_i \le \hat{a}_i \quad \text{and} \quad P\left(\hat{a}_i > a_i + \epsilon \|A\|_1\right) \le \delta$$
+
+`Init` validates its inputs: the log base $b \ge 2$, $0 < \epsilon \le 0.5$, $0 < \delta \le 0.5$, and the hash function's universality constant $c \ge 1$; out-of-range values return an error rather than silently producing an under-sized sketch.
 
 ---
 
@@ -42,7 +45,7 @@ type Sketch struct {
 	base     float64
 }
 
-func New() sketch.Sketch
+func New() frequency.Sketch
 ```
 
 ---
@@ -68,8 +71,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/mortzdk/go-synopsis/pkg/sketch/countmin"
+	"github.com/mortzdk/go-synopsis/pkg/frequency/countmin"
 	"github.com/mortzdk/go-synopsis/pkg/uhash/multiplyshift"
+	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
 func main() {
@@ -77,13 +81,14 @@ func main() {
 	s := countmin.New()
 
 	// Initialize with universal hash function, base = 2.0, epsilon = 0.01, delta = 0.01
-	hash := multiplyshift.New2Uni()
+	hash := multiplyshift.New2Uni(mwc.New(42))
 	err := s.Init(hash, 2.0, 0.01, 0.01)
 	if err != nil {
 		panic(err)
 	}
 
-	// Update stream counts (must be non-negative)
+	// Update stream counts (negative counts/decrements are allowed too, as
+	// long as every item's true frequency stays non-negative at all times)
 	s.Update(1001, 450)
 	s.Update(1001, 50)
 	s.Update(2002, 100)

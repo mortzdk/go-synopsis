@@ -4,7 +4,10 @@ Succinct Subset Sampling (SSS) is an independent subset sampling algorithm desig
 
 ## Theoretical Foundation
 
-- **Research Context**: Part of the research on succinct data structures for discrete distributions led by **Kasper Green Larsen** (Aarhus University).
+- **Paper**: *"Efficient Sampling Methods for Discrete Distributions"*
+- **Authors**: **Karl Bringmann** and **Konstantinos Panagiotou**
+- **Year**: 2016 (preliminary version at ICALP 2012); journal version in Algorithmica, 2017
+- **Note**: This package implements the paper's `SortedSubsetSampling` problem (hence `SSS`).
 - **Core Principle**: 
   - SSS requires that weights are sorted in descending order.
   - It partitions the sorted weights into power-of-two blocks $[2^k, 2^{k+1}-1]$. Since the weights are sorted, the first element of each block $p_{2^k}$ acts as a mathematical upper bound for all elements in that block.

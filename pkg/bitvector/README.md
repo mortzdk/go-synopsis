@@ -38,10 +38,12 @@ type Bitvector interface {
 
 | Operation | Standard (Wordvector) | **Optimized (Simdvector / Fast-Path)** | **Improvement** |
 | :--- | :--- | :--- | :--- |
-| **Elias-Fano Rank** | $O(N)$ (Linear Scan) | **$O(1)$ Average (Zero-Select Index)** | **55,000x faster** |
-| **Bulk Load (SetRange)** | ~900,000 ns/op | **~63,000 ns/op (Word-aligned)** | **14x faster** |
-| **Ones Count (Popcount)** | Baseline | **AVX2 SIMD Accelerated** | **2.3x faster** |
-| **Search (Leading Zeros)** | Baseline | **AVX2 Zero-Skip** | **13x faster** |
+| **Ones Count (Popcount)** | 20,412 ns/op | **17,346 ns/op (AVX2 SIMD Accelerated)** | **~1.2x faster** |
+| **Search (Leading Zeros)** | 73,578 ns/op | **8,063 ns/op (AVX2 Zero-Skip)** | **~9x faster** |
+| **Bulk Load (SetRange)** | 115,631 ns/op | **64,451 ns/op** | **~1.8x faster** |
+
+(1,000,000-bit vectors, `BenchmarkWordvector_*`/`BenchmarkSimdvector_*` in
+`pkg/bitvector/bitvector_benchmark_test.go`.)
 
 ## Key Capabilities
 
