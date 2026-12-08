@@ -39,10 +39,12 @@ $$w = \left\lceil \frac{2k}{\epsilon} \right\rceil$$
 ### 2. Final Verification Failure Probability ($\delta'$)
 The overall query failure probability $\delta$ bounds the probability of returning *any* false positive heavy hitter at the leaf level. Because candidate leaves survive approximate checks geometrically, the expected number of candidate leaf queries $E[V]$ is bounded.
 
-Applying the **Union Bound** over the expected candidates, the individual leaf-level verification sketch failure probability $\delta'$ must satisfy:
-$$\delta' \le \frac{\delta}{E[V]} = \frac{\delta^2 \cdot \phi}{4 k^2}$$
+By the same Markov's-inequality argument used for the counter width above, and a union bound over the expected candidate count, $E[V]$ is bounded by $\frac{4k}{\delta \cdot \phi}$ (using a Markov threshold constant of $2/\delta$, so that the probability of exceeding it is at most $\delta/2$). Applying the **Union Bound** over these $E[V]$ expected candidates, the individual leaf-level verification sketch failure probability $\delta'$ must satisfy:
+$$\delta' \le \frac{\delta/2}{E[V]} = \frac{\delta^2 \cdot \phi}{8 k}$$
 
-This generalization preserves the strict thesis bounds (which specified $\delta' = \frac{\delta^2 \cdot \phi}{16}$ for $k = 2$) across any arbitrary branching factor $k$.
+This generalization preserves the strict thesis bounds (which specified $\delta' = \frac{\delta^2 \cdot \phi}{16}$ for $k = 2$) across any arbitrary branching factor $k$ — the two formulas agree exactly at $k=2$.
+
+> **Note**: an earlier revision of this document and the corresponding code stated $\delta' = \frac{\delta^2 \cdot \phi}{4k^2}$, which does not follow from the derivation above (it also agrees with the thesis at $k=2$, but diverges for $k>2$, computing a stricter/smaller $\delta'$ than the proof requires). That was a transcription error, not an alternate valid derivation; it has been corrected here and in code.
 
 ### 3. Crossover Transition and Offset Indexing
 To store early exact prefixes without indexing gaps or memory bloating, the structure transitions from exact counters to approximate sketches based on $k$ directly:

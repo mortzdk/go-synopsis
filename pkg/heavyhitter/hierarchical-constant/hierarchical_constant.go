@@ -20,12 +20,18 @@ import (
 // CountSketch analysis), as identified by Jonas Nicolai Hovmand & Morten
 // Houmøller Nygaard's thesis (Aarhus University, 2016), §4.6 "Hierarchical
 // Constant-Min Structure" (Theorem 5), which attributes this data structure
-// directly to that paper. Internal (non-leaf) levels use a *constant*
-// failure probability per level (deltaLevel = 0.5/branching, generalizing
-// the paper's k=2 case of delta=1/4 - see AGENTS.md's "HHH-Constant Bound
+// directly to that paper. Theorem 5 itself is proven only for branching
+// factor k=2 (delta=1/4); this package generalizes it to arbitrary k (see
+// README.md's "Generalized Bound Analysis" for the derivation re-worked from
+// the thesis's own proof steps). Internal (non-leaf) levels use a *constant*
+// failure probability per level (deltaLevel = 0.5/branching, preserving the
+// invariant k*delta=0.5 that the paper's k=2 case relies on for its
+// geometric-series convergence - see AGENTS.md's "HHH-Constant Bound
 // Rules"), trading worst-case per-query guarantees for expected-case query
 // time; a separately, more precisely error-scaled sketch at the leaf level
-// (the `sketch` field) performs final verification to discard the
+// (the `sketch` field, deltaVerification = delta^2*phi/(8*branching), linear
+// in k, derived via the same Markov-inequality-plus-union-bound argument as
+// the internal levels) performs final verification to discard the
 // false-positive paths the constant-probability internal levels let
 // through. QueryHierarchical's top-down discounting search otherwise
 // follows the same Section 4.1 Cormode-Korn-Muthukrishnan-Srivastava
@@ -148,7 +154,7 @@ func New(
 
 	// Pilot sketch initialization for error bounds
 	s := sketchFactory()
-	deltaVerification := (delta * delta * phi) / (4.0 * float64(branching*branching))
+	deltaVerification := (delta * delta * phi) / (8.0 * float64(branching))
 	if err := s.Init(hash, base, initEps, deltaVerification); err != nil {
 		return nil, err
 	}
