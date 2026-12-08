@@ -43,7 +43,7 @@ import (
 	"errors"
 	"math"
 	"math/bits"
-	"sort"
+	"slices"
 	"unsafe"
 
 	"github.com/mortzdk/go-synopsis/pkg/cardinality"
@@ -141,9 +141,13 @@ func (s *Sketch) flushSparse() {
 		return
 	}
 
-	sort.Slice(s.sparseTemp, func(i, j int) bool {
-		return (s.sparseTemp[i] >> 6) < (s.sparseTemp[j] >> 6)
-	})
+	// Entries are packed as (idx<<6)|rho with rho always in [0,63], so a
+	// plain ascending sort of the raw uint32 values is bit-for-bit
+	// equivalent to sorting by (idx, rho) lexicographically - the merge
+	// below only cares about idx order and recomputes the max rho per idx
+	// group regardless of rho sub-order. slices.Sort avoids sort.Slice's
+	// reflection-based closure overhead.
+	slices.Sort(s.sparseTemp)
 
 	merged := make([]uint32, 0, len(s.sparseList)+len(s.sparseTemp))
 	i, j := 0, 0
@@ -222,28 +226,51 @@ func estimateBias(rawEstimate float64, p uint8) float64 {
 	estimates := rawEstimateData[p-4]
 	biases := biasData[p-4]
 
-	type neighbor struct {
-		dist float64
-		idx  int
-	}
-	neighbors := make([]neighbor, len(estimates))
+	// Track the k smallest distances seen so far (and their indices) in a
+	// fixed-size, stack-allocated, ascending-sorted window - a running
+	// top-k via tiny insertion sort. This selects the same 6 nearest
+	// neighbors as a full sort-then-take-6 would, with zero heap
+	// allocation and no reflection-based sort.
+	const k = 6
+	var dist [k]float64
+	var idx [k]int
+	n := 0
+
 	for i, e := range estimates {
 		d := rawEstimate - e
 		if d < 0 {
 			d = -d
 		}
-		neighbors[i] = neighbor{dist: d, idx: i}
-	}
-	sort.Slice(neighbors, func(i, j int) bool { return neighbors[i].dist < neighbors[j].dist })
 
-	const k = 6
-	n := k
-	if n > len(neighbors) {
-		n = len(neighbors)
+		if n < k {
+			j := n
+			for j > 0 && dist[j-1] > d {
+				dist[j] = dist[j-1]
+				idx[j] = idx[j-1]
+				j--
+			}
+			dist[j] = d
+			idx[j] = i
+			n++
+			continue
+		}
+
+		if d >= dist[k-1] {
+			continue
+		}
+		j := k - 1
+		for j > 0 && dist[j-1] > d {
+			dist[j] = dist[j-1]
+			idx[j] = idx[j-1]
+			j--
+		}
+		dist[j] = d
+		idx[j] = i
 	}
+
 	var sum float64
 	for i := 0; i < n; i++ {
-		sum += biases[neighbors[i].idx]
+		sum += biases[idx[i]]
 	}
 	return sum / float64(n)
 }

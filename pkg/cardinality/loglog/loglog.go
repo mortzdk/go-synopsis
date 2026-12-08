@@ -89,7 +89,7 @@ func (s *Sketch) Estimate(
 	avg := sum / float64(s.m)
 
 	// Durand-Flajolet Estimate = alpha * m * 2^avg
-	rawEstimate := s.alpha * float64(s.m) * math.Pow(2.0, avg)
+	rawEstimate := s.alpha * float64(s.m) * math.Exp2(avg)
 	return uint64(math.Round(rawEstimate))
 }
 

@@ -90,7 +90,7 @@ func (s *Sketch) Estimate() uint64 {
 	avgR := sumR / float64(s.m)
 
 	// Estimate = m * 2^avgR / phi, where phi = 0.77351
-	rawEstimate := float64(s.m) * math.Pow(2.0, avgR) / 0.77351
+	rawEstimate := float64(s.m) * math.Exp2(avgR) / 0.77351
 	return uint64(math.Round(rawEstimate))
 }
 

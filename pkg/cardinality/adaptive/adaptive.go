@@ -99,7 +99,7 @@ func (s *Sketch) Estimate() uint64 {
 
 	// LogLog Estimation
 	avg := sum / float64(s.m)
-	rawEstimate := s.alpha * float64(s.m) * math.Pow(2.0, avg)
+	rawEstimate := s.alpha * float64(s.m) * math.Exp2(avg)
 	return uint64(math.Round(rawEstimate))
 }
 
