@@ -22,7 +22,7 @@ type GuideTable struct {
 	n     int
 	m     int
 	cdf   []uint64
-	guide []int
+	guide []uint32
 	rng   urand.Source
 }
 
@@ -63,14 +63,14 @@ func New(weights []uint64, rng urand.Source) *GuideTable {
 	cdfF[n-1] = 1.0
 
 	m := n
-	guide := make([]int, m)
+	guide := make([]uint32, m)
 	idx := 0
 	for j := 0; j < m; j++ {
 		target := float64(j) / float64(m)
 		for idx < n-1 && cdfF[idx] < target {
 			idx++
 		}
-		guide[j] = idx
+		guide[j] = uint32(idx)
 	}
 
 	return &GuideTable{
@@ -89,7 +89,7 @@ func (g *GuideTable) Draw() uint64 {
 	j := int(hi)
 	// lo is the fractional part U * m - j
 	// But we need the original U_bits for comparison with fixed-point CDF
-	idx := g.guide[j]
+	idx := int(g.guide[j])
 	for idx < g.n-1 && U_bits >= g.cdf[idx] {
 		idx++
 	}
@@ -98,5 +98,5 @@ func (g *GuideTable) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (g *GuideTable) Space() uint64 {
-	return uint64(unsafe.Sizeof(*g)) + uint64(cap(g.cdf))*8 + uint64(cap(g.guide))*8
+	return uint64(unsafe.Sizeof(*g)) + uint64(cap(g.cdf))*8 + uint64(cap(g.guide))*4
 }

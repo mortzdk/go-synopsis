@@ -16,7 +16,7 @@ import (
 // Systematic implementation of the systematic sampling method from Bringmann and Larsen (2013).
 type Systematic struct {
 	weights  []uint64
-	a        []uint64
+	a        []uint32
 	nOverSum float64
 	totalAF  float64
 	rng      urand.Source
@@ -45,12 +45,12 @@ func New(weights []uint64, rng urand.Source) *Systematic {
 		totalA += int(float64(w)*nOverSum) + 1
 	}
 
-	a := make([]uint64, totalA)
+	a := make([]uint32, totalA)
 	offset := 0
 	for i, w := range weights {
 		amount := int(float64(w)*nOverSum) + 1
 		for j := 0; j < amount; j++ {
-			a[offset+j] = uint64(i)
+			a[offset+j] = uint32(i)
 		}
 		offset += amount
 	}
@@ -80,11 +80,11 @@ func (s *Systematic) Draw() uint64 {
 			}
 		}
 
-		return res
+		return uint64(res)
 	}
 }
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *Systematic) Space() uint64 {
-	return uint64(cap(s.a))*8 + uint64(unsafe.Sizeof(*s)) + uint64(cap(s.weights))*8
+	return uint64(cap(s.a))*4 + uint64(unsafe.Sizeof(*s)) + uint64(cap(s.weights))*8
 }

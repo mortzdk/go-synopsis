@@ -65,12 +65,17 @@ func (b *Binary) Draw() uint64 {
 
 	for idx < size {
 		left := b.tree[2*idx]
-		if r < left {
-			idx = 2 * idx
-		} else {
-			r -= left
-			idx = 2*idx + 1
-		}
+		// Branchless select: bits.Sub64 yields an exact unsigned borrow flag
+		// (borrow==1 iff r < left) with no overflow risk, which borrow-1
+		// turns into a full-width mask: all-ones when r >= left (go right
+		// and subtract left), all-zeros when r < left (go left, no
+		// subtract). This replaces the data-dependent branch, which
+		// mispredicts roughly 50% of the time at each tree level, with
+		// pure arithmetic.
+		_, borrow := bits.Sub64(r, left, 0)
+		notMask := borrow - 1
+		r -= left & notMask
+		idx = 2*idx + int(notMask&1)
 	}
 
 	res := uint64(idx - size)

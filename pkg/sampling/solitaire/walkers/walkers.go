@@ -13,12 +13,20 @@ import (
 	"unsafe"
 )
 
+// entry packs the cutoff and alias fields for a single table slot. Draw()
+// always reads both fields for the same index together, so interleaving them
+// (array-of-structs) keeps them on the same cache line, instead of landing in
+// two independent heap allocations that typically straddle different lines.
+type entry struct {
+	Cutoff uint64
+	Alias  uint64
+}
+
 // Walkers implementation of Walker's alias method for sampling from a discrete distribution.
 type Walkers struct {
-	n      int
-	alias  []uint64
-	cutoff []uint64
-	rng    urand.Source
+	n     int
+	table []entry
+	rng   urand.Source
 }
 
 // New creates a new Walkers sampler.
@@ -74,21 +82,21 @@ func New(weights []uint64, rng urand.Source) *Walkers {
 		}
 	}
 
-	cutoff := make([]uint64, n)
+	table := make([]entry, n)
 	for i := 0; i < n; i++ {
 		// Store probability cutoff as fixed-point uint64 [0, 2^64)
+		table[i].Alias = alias[i]
 		if probs[i] >= 1.0 {
-			cutoff[i] = ^uint64(0)
+			table[i].Cutoff = ^uint64(0)
 		} else {
-			cutoff[i] = uint64(probs[i] * 18446744073709551616.0)
+			table[i].Cutoff = uint64(probs[i] * 18446744073709551616.0)
 		}
 	}
 
 	return &Walkers{
-		n:      n,
-		alias:  alias,
-		cutoff: cutoff,
-		rng:    rng,
+		n:     n,
+		table: table,
+		rng:   rng,
 	}
 }
 
@@ -96,13 +104,14 @@ func New(weights []uint64, rng urand.Source) *Walkers {
 func (w *Walkers) Draw() uint64 {
 	hi, lo := bits.Mul64(w.rng.Uint64(), uint64(w.n))
 	i := int(hi)
-	if lo < w.cutoff[i] {
+	e := &w.table[i]
+	if lo < e.Cutoff {
 		return uint64(i)
 	}
-	return w.alias[i]
+	return e.Alias
 }
 
 // Space returns the memory usage in bytes of the data structure.
 func (w *Walkers) Space() uint64 {
-	return uint64(unsafe.Sizeof(*w)) + uint64(cap(w.alias))*8 + uint64(cap(w.cutoff))*8
+	return uint64(unsafe.Sizeof(*w)) + uint64(cap(w.table))*uint64(unsafe.Sizeof(entry{}))
 }
