@@ -58,8 +58,10 @@ func (s *Systematic) Draw() []uint64 {
 	// Certainty units extraction loop
 	for kRemaining > 0 && len(active) > 0 && sum > 0.0 {
 		threshold := sum / float64(kRemaining)
-		certaintyUnits := make([]activeUnit, 0)
-		nextActive := make([]activeUnit, 0)
+		// Pre-size with capacity len(active): worst case either slice holds
+		// everything, so this avoids repeated grow-reallocation via append.
+		certaintyUnits := make([]activeUnit, 0, len(active))
+		nextActive := make([]activeUnit, 0, len(active))
 
 		for _, u := range active {
 			if u.weight >= threshold {

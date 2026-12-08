@@ -72,7 +72,7 @@ func (c *Chao) Draw() []uint64 {
 
 		if c.rng.Float64() < p {
 			// Replace a uniformly selected element in the reservoir
-			replaceIdx := int(c.rng.Uint64() % uint64(c.k))
+			replaceIdx := urand.Intn(c.rng, c.k)
 			res[replaceIdx] = uint64(i)
 		}
 	}

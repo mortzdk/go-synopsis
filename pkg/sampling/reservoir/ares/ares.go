@@ -82,7 +82,11 @@ func (a *ARes[T]) Update(item T, weight float64) {
 		return
 	}
 	u := a.rng.Float64()
-	key := math.Pow(u, 1.0/weight)
+	// math.Pow has no amd64 assembly fast path for a general (x, y) pair;
+	// math.Exp/math.Log do. u is in [0, 1), so this is the algebraically
+	// identical formula computed via the faster code path (u==0 degenerates
+	// identically: Exp(Log(0)/weight) = Exp(-Inf) = 0 = Pow(0, 1/weight)).
+	key := math.Exp(math.Log(u) / weight)
 
 	if len(*a.pq) < a.k {
 		heapPush(a.pq, itemWithKey[T]{item: item, key: key})
