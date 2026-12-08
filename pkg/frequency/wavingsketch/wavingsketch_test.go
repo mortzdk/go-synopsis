@@ -259,8 +259,11 @@ func TestWavingSketchAlgorithm1CaseTrace(t *testing.T) {
 
 	// Case 2 (line 6-7): Heavy Part has room, item 1 is inserted directly.
 	s.Update(1, 5)
-	if got, want := s.cells[0], (cell{Item: 1, Freq: 5, Confirmed: true}); got != want {
+	if got, want := s.cells[0], (cell{Item: 1, Freq: 5}); got != want {
 		t.Fatalf("after Update(1,5): cells[0] = %+v, want %+v", got, want)
+	}
+	if got, want := s.confirmed[0], true; got != want {
+		t.Fatalf("after Update(1,5): confirmed[0] = %v, want %v", got, want)
 	}
 	if s.counters[0] != 0 {
 		t.Fatalf("after Update(1,5): counter = %d, want 0", s.counters[0])
@@ -273,8 +276,11 @@ func TestWavingSketchAlgorithm1CaseTrace(t *testing.T) {
 	if s.counters[0] != 100 {
 		t.Fatalf("after Update(2,100): counter = %d, want 100", s.counters[0])
 	}
-	if got, want := s.cells[0], (cell{Item: 1, Freq: 5, Confirmed: true}); got != want {
+	if got, want := s.cells[0], (cell{Item: 1, Freq: 5}); got != want {
 		t.Fatalf("after Update(2,100): cells[0] = %+v, want %+v (no eviction yet)", got, want)
+	}
+	if got, want := s.confirmed[0], true; got != want {
+		t.Fatalf("after Update(2,100): confirmed[0] = %v, want %v (no eviction yet)", got, want)
 	}
 
 	// Case 3, with replacement (line 12 true): item 2 arrives again. Now
@@ -286,8 +292,11 @@ func TestWavingSketchAlgorithm1CaseTrace(t *testing.T) {
 	if s.counters[0] != 106 {
 		t.Fatalf("after second Update(2,1): counter = %d, want 106", s.counters[0])
 	}
-	if got, want := s.cells[0], (cell{Item: 2, Freq: 101, Confirmed: false}); got != want {
+	if got, want := s.cells[0], (cell{Item: 2, Freq: 101}); got != want {
 		t.Fatalf("after second Update(2,1): cells[0] = %+v, want %+v", got, want)
+	}
+	if got, want := s.confirmed[0], false; got != want {
+		t.Fatalf("after second Update(2,1): confirmed[0] = %v, want %v", got, want)
 	}
 
 	// Point queries reflect this exact state: item 2 is tracked directly
