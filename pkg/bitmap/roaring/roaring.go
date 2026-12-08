@@ -35,12 +35,7 @@ func (r *RoaringBitmap) Add(x uint64) bool {
 	if x > 0xFFFFFFFF {
 		return false
 	}
-	val := uint32(x)
-	if r.rb.Contains(val) {
-		return false
-	}
-	r.rb.Add(val)
-	return true
+	return r.rb.CheckedAdd(uint32(x))
 }
 
 // Contains checks if the integer x is present.
@@ -56,12 +51,7 @@ func (r *RoaringBitmap) Remove(x uint64) bool {
 	if x > 0xFFFFFFFF {
 		return false
 	}
-	val := uint32(x)
-	if !r.rb.Contains(val) {
-		return false
-	}
-	r.rb.Remove(val)
-	return true
+	return r.rb.CheckedRemove(uint32(x))
 }
 
 // Union computes the union of this bitmap and another, returning a new Bitmap.

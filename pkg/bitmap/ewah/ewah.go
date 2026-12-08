@@ -10,6 +10,7 @@
 package ewah
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math/bits"
 
@@ -230,6 +231,43 @@ func (e *EWAHBitmap) splitCleanRunAt(loc blockLocation, literalVal uint32) {
 	e.activeRLW = e.recomputeActiveRLW()
 }
 
+// locateInActiveSpan attempts, in O(1), to locate blockIdx within the
+// active (last) marker's own clean-run or dirty-word span, without walking
+// the stream from the start the way locateBlock does. This is the common
+// case for Add/Remove calls that touch the block(s) currently under
+// construction, or most recently appended, at the tail of the stream - e.g.
+// every bit after the first that fills a given 32-bit block during a
+// monotonic Add sequence, which previously fell through to locateBlock's
+// O(number of marker groups) walk on every call.
+//
+// It relies on the invariant that the sum of every marker's own
+// cleanCount+dirtyCount in the stream always equals the current total block
+// count, (numBits+wordBits-1)/wordBits (see the activeRLW field's own doc
+// comment: activeRLW is always the last marker, so its own span necessarily
+// ends exactly at that total). Returns found=false, mutating nothing, when
+// blockIdx lies strictly before that span (or the invariant is ever
+// violated, which would otherwise show up as an underflow here rather than
+// a wrong answer) so the caller can fall back to the generic locateBlock
+// walk.
+func (e *EWAHBitmap) locateInActiveSpan(blockIdx uint64) (blockLocation, bool) {
+	currentBlocks := (e.numBits + wordBits - 1) / wordBits
+	marker := e.words[e.activeRLW]
+	cleanCount := uint64(markerCleanCount(marker))
+	dirtyCount := uint64(markerDirtyCount(marker))
+	spanStart := currentBlocks - cleanCount - dirtyCount
+
+	if blockIdx < spanStart || blockIdx >= currentBlocks {
+		return blockLocation{}, false
+	}
+
+	offset := blockIdx - spanStart
+	if offset < cleanCount {
+		return blockLocation{markerIdx: e.activeRLW, cleanOffset: offset, cleanType: markerCleanType(marker)}, true
+	}
+	literalIdx := e.activeRLW + 1 + int(offset-cleanCount)
+	return blockLocation{markerIdx: e.activeRLW, isLiteral: true, literalIdx: literalIdx}, true
+}
+
 // Add inserts an integer x into the bitmap. Returns true if added, false if
 // already present.
 func (e *EWAHBitmap) Add(x uint64) bool {
@@ -252,7 +290,11 @@ func (e *EWAHBitmap) Add(x uint64) bool {
 		return true
 	}
 
-	if loc, found := e.locateBlock(blockIdx); found {
+	loc, found := e.locateInActiveSpan(blockIdx)
+	if !found {
+		loc, found = e.locateBlock(blockIdx)
+	}
+	if found {
 		if loc.isLiteral {
 			e.words[loc.literalIdx] |= uint32(1) << bitIdx
 		} else {
@@ -293,7 +335,11 @@ func (e *EWAHBitmap) Remove(x uint64) bool {
 
 	blockIdx := x / wordBits
 	bitIdx := uint32(x % wordBits)
-	loc, _ := e.locateBlock(blockIdx) // guaranteed found: Contains(x) was true
+
+	loc, found := e.locateInActiveSpan(blockIdx)
+	if !found {
+		loc, _ = e.locateBlock(blockIdx) // guaranteed found: Contains(x) was true
+	}
 
 	if loc.isLiteral {
 		e.words[loc.literalIdx] &^= uint32(1) << bitIdx
@@ -304,10 +350,21 @@ func (e *EWAHBitmap) Remove(x uint64) bool {
 }
 
 // readBlock reads 32 bits of raw data starting at bit offset blockIdx*32,
-// treating any bit beyond numBits as 0.
+// treating any bit beyond numBits as 0. Since wordBits (32) is byte-aligned,
+// every full in-bounds block is read with a single 4-byte load instead of
+// 32 individual bit tests; only the stream's final, possibly-truncated block
+// (or a block for which data itself is too short) falls back to the
+// bit-by-bit path.
 func readBlock(data []byte, blockIdx uint64, numBits uint64) uint32 {
-	var val uint32
 	startBit := blockIdx * wordBits
+	if startBit+wordBits <= numBits {
+		byteIdx := startBit / 8
+		if byteIdx+4 <= uint64(len(data)) {
+			return binary.LittleEndian.Uint32(data[byteIdx : byteIdx+4])
+		}
+	}
+
+	var val uint32
 	for i := uint64(0); i < wordBits; i++ {
 		bitPos := startBit + i
 		if bitPos >= numBits {
@@ -345,14 +402,69 @@ func (e *EWAHBitmap) Compress(data []byte, numBits uint64) {
 }
 
 // Decompress decodes the EWAH compressed words back into a Bytevector.
+//
+// Since wordBits (32) is byte-aligned, every block boundary in the output is
+// also byte-aligned: clean runs are therefore filled in bulk via direct byte
+// writes (memset-style) instead of one SetUint8 call per bit, and literal
+// (dirty) words are written with a single 4-byte store instead of 32. Only
+// the stream's final, possibly-truncated block (when numBits is not a
+// multiple of 32, or the underlying byte slice is too short for a full
+// 4-byte store) falls back to the bit-by-bit path.
 func (e *EWAHBitmap) Decompress() *bytevector.Bytevector {
 	if e.numBits == 0 {
 		return bytevector.New(0)
 	}
 	bv := bytevector.New(e.numBits)
+	data := bv.Data()
 	var bitPos uint64
 
-	writeBlock := func(val uint32) {
+	// writeClean bulk-fills count consecutive wordBits-wide blocks (every
+	// bit equal to cleanType) starting at the (always byte-aligned) bitPos,
+	// clipping to e.numBits, then advances bitPos by count*wordBits.
+	writeClean := func(cleanType uint32, count uint64) {
+		total := count * wordBits
+		if count == 0 {
+			return
+		}
+		if bitPos >= e.numBits {
+			bitPos += total
+			return
+		}
+		avail := total
+		if bitPos+avail > e.numBits {
+			avail = e.numBits - bitPos
+		}
+
+		var fill byte
+		if cleanType == 1 {
+			fill = 0xFF
+		}
+		startByte := bitPos / 8
+		fullBytes := avail / 8
+		for i := uint64(0); i < fullBytes; i++ {
+			data[startByte+i] = fill
+		}
+		rem := avail % 8
+		if rem > 0 {
+			bv.SetUint8(bitPos+fullBytes*8, rem, fill&uint8((1<<rem)-1))
+		}
+		bitPos += total
+	}
+
+	// writeLiteral writes val's low wordBits bits starting at the (always
+	// byte-aligned) bitPos with a single 4-byte store, falling back to a
+	// per-bit store only for the stream's final, possibly-truncated block.
+	writeLiteral := func(val uint32) {
+		if bitPos >= e.numBits {
+			bitPos += wordBits
+			return
+		}
+		byteIdx := bitPos / 8
+		if bitPos+wordBits <= e.numBits && byteIdx+4 <= uint64(len(data)) {
+			binary.LittleEndian.PutUint32(data[byteIdx:byteIdx+4], val)
+			bitPos += wordBits
+			return
+		}
 		for i := uint64(0); i < wordBits; i++ {
 			if bitPos >= e.numBits {
 				return
@@ -367,18 +479,12 @@ func (e *EWAHBitmap) Decompress() *bytevector.Bytevector {
 	i := 0
 	for i < len(e.words) {
 		marker := e.words[i]
-		cleanCount := markerCleanCount(marker)
-		dirtyCount := markerDirtyCount(marker)
-		var cleanVal uint32
-		if markerCleanType(marker) == 1 {
-			cleanVal = 0xFFFFFFFF
-		}
-		for c := uint32(0); c < cleanCount; c++ {
-			writeBlock(cleanVal)
-		}
+		cleanCount := uint64(markerCleanCount(marker))
+		dirtyCount := uint64(markerDirtyCount(marker))
+		writeClean(markerCleanType(marker), cleanCount)
 		i++
-		for d := uint32(0); d < dirtyCount; d++ {
-			writeBlock(e.words[i])
+		for d := uint64(0); d < dirtyCount; d++ {
+			writeLiteral(e.words[i])
 			i++
 		}
 	}
