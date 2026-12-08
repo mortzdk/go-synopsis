@@ -8,17 +8,26 @@
 package nonsystematic
 
 import (
-	"math"
-
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/rank/rank9"
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/urand"
 
+	"math/bits"
 	"unsafe"
 )
 
 // Nonsystematic implementation of the non-systematic sampling method from Bringmann and Larsen (2013).
+//
+// Draw's hot path uses the same fixed-point technique as vose.New/vose.Draw:
+// a single rng.Uint64() draw is split via bits.Mul64 into an unbiased index
+// (hi) and a full-64-bit-precision uniform remainder (lo), used for the
+// per-branch rejection test instead of reusing a float64's shared, and
+// therefore narrower, mantissa bits for both the index and the rejection
+// draw. The large-sum branch compares lo directly against the raw stored
+// weight (both are already scaled to the same 2^64 denominator, since w is
+// always 64); the small-sum branch uses a precomputed fixed-point cutoff,
+// identical in spirit to systematic.go/succinct.go's acceptCutoff.
 type Nonsystematic struct {
 	n       int
 	c       uint8
@@ -32,12 +41,10 @@ type Nonsystematic struct {
 	bRank   bitvector.Rank
 	rng     urand.Source
 	// Cached fields
-	invTwoW  float64
-	nF       float64
-	w64      uint64
-	wc64     uint64
-	totalBF  float64
-	nOverSum float64
+	acceptCutoff []uint64 // small-sum case only
+	w64          uint64
+	wc64         uint64
+	totalB       uint64 // small-sum case only
 }
 
 // New returns a new Nonsystematic sampler.
@@ -66,23 +73,15 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 	// t := sum >= 2^(w-c-1) * n
 	t := sumF >= float64(uint64(1)<<(wc-1))*float64(n)
 
-	// Precompute static constants
-	invTwoW := 1.0 / math.Max(1.0, math.Pow(2, float64(w)))
-	if w == 64 {
-		invTwoW = urand.MaxUint64Inv
-	}
-
 	ns := &Nonsystematic{
-		n:       n,
-		c:       c,
-		w:       w,
-		t:       t,
-		sum:     sumF,
-		rng:     rng,
-		invTwoW: invTwoW,
-		nF:      float64(n),
-		w64:     uint64(w),
-		wc64:    uint64(wc),
+		n:    n,
+		c:    c,
+		w:    w,
+		t:    t,
+		sum:  sumF,
+		rng:  rng,
+		w64:  uint64(w),
+		wc64: uint64(wc),
 	}
 
 	if t {
@@ -124,7 +123,6 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		ns.iRank = rank9.New(iBv)
 
 		nOverSum := float64(n) / sumF
-		ns.nOverSum = nOverSum
 
 		var totalB uint64
 		for _, weight := range weights {
@@ -139,7 +137,28 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		}
 		ns.bBv = bBv
 		ns.bRank = rank9.New(bBv)
-		ns.totalBF = float64(bBv.Bits() - 1)
+		ns.totalB = bBv.Bits() - 1
+
+		// Precompute, for each original item, the fixed-point accept
+		// cutoff used on the designated rejection-test slot of that
+		// item's run: accept iff lo >= cutoff, where cutoff =
+		// (1-frac)*2^64 and frac is the fractional part of
+		// weights[i]*nOverSum. weights[i] is used directly here (rather
+		// than re-deriving it from the compressed bitvector, as Draw used
+		// to) since the compression is lossless and decodes back to the
+		// exact same value.
+		acceptCutoff := make([]uint64, n)
+		for i, weight := range weights {
+			val := float64(weight) * nOverSum
+			frac := val - float64(int(val))
+			oneMinusFrac := 1.0 - frac
+			if oneMinusFrac >= 1.0 {
+				acceptCutoff[i] = ^uint64(0)
+			} else {
+				acceptCutoff[i] = uint64(oneMinusFrac * 18446744073709551616.0)
+			}
+		}
+		ns.acceptCutoff = acceptCutoff
 	}
 
 	return ns
@@ -149,38 +168,29 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 func (ns *Nonsystematic) Draw() uint64 {
 	if ns.t {
 		for {
-			rU1 := ns.rng.Float64() * ns.nF
-			i := uint64(rU1)
+			// w is always 64 (see New), so the raw stored weight p and lo
+			// share the same 2^64 denominator: accepting iff lo < p is
+			// exactly equivalent to accepting with probability p/2^64,
+			// without needing any float64 multiply or precomputed cutoff.
+			hi, lo := bits.Mul64(ns.rng.Uint64(), uint64(ns.n))
+			i := hi
 			p, _ := ns.weights.Uint64(i*ns.w64, ns.w64)
 
-			if rU1 < float64(i)+(1.0-float64(p)*ns.invTwoW) {
+			if lo >= p {
 				continue
 			}
 			return i
 		}
 	} else {
 		for {
-			rU1 := ns.rng.Float64() * ns.totalBF
-			k := uint64(rU1)
+			hi, lo := bits.Mul64(ns.rng.Uint64(), ns.totalB)
+			k := hi
 
 			res := ns.bRank.Rank(k + 1)
 
 			bit, _ := ns.bBv.Uint8(k+1, 1)
 			if k == 0 || bit == 1 {
-				countHigh := ns.iRank.Rank(res)
-				offset := countHigh*ns.w64 + (res-countHigh)*ns.wc64
-
-				var p uint64
-				bitI, _ := ns.iBv.Uint8(res, 1)
-				if bitI == 1 {
-					p, _ = ns.weights.Uint64(offset, ns.w64)
-				} else {
-					p, _ = ns.weights.Uint64(offset, ns.wc64)
-				}
-
-				val := float64(p) * ns.nOverSum
-				frac := val - float64(int(val))
-				if rU1 < float64(k)+1.0-frac {
+				if lo < ns.acceptCutoff[res] {
 					continue
 				}
 			}
@@ -193,7 +203,7 @@ func (ns *Nonsystematic) Draw() uint64 {
 func (ns *Nonsystematic) Space() uint64 {
 	total := ns.weights.Space() + uint64(unsafe.Sizeof(*ns))
 	if !ns.t {
-		total += ns.iBv.Space() + ns.iRank.Space() + ns.bBv.Space() + ns.bRank.Space()
+		total += ns.iBv.Space() + ns.iRank.Space() + ns.bBv.Space() + ns.bRank.Space() + uint64(cap(ns.acceptCutoff))*8
 	}
 	return total
 }
