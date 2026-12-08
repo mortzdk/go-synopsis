@@ -28,7 +28,20 @@ type Estimator interface {
 }
 
 // HashUint64 applies a 64-bit MurmurHash3 finalizer mixer to distribute bits uniformly.
+//
+// x is perturbed by a fixed odd constant before mixing so that x=0 - a
+// value common in real streams (counters, default zero values, empty
+// keys) - does not hit the finalizer's own degenerate fixed point: every
+// step of the unperturbed finalizer (xor-shift, multiply) maps 0 to 0, so
+// HashUint64(0) used to equal 0 exactly, handing every register-based
+// cardinality estimator built on this hash a hash value with an all-zero
+// bit pattern. Adding a constant first is a bijection (mod 2^64), so it
+// does not change the output distribution for uniformly-distributed
+// inputs; it only relabels which input maps to which output, moving the
+// trivial fixed point away from the one input value real streams
+// routinely contain.
 func HashUint64(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
 	x ^= x >> 33
 	x *= 0xff51afd7ed558ccd
 	x ^= x >> 33

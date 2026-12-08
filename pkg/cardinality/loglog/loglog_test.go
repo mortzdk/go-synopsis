@@ -103,3 +103,42 @@ func TestLogLogBytes(t *testing.T) {
 		t.Error("Expected Space() to be non-zero")
 	}
 }
+
+// TestLogLogZeroItemNoCollapse is a regression test for a real bug:
+// addHash's run-length (lz) was computed as
+// uint8(bits.LeadingZeros64(w))+1 with no cap, but w only has 64-p bits of
+// real entropy (the low p bits are structural zero padding from the
+// index-extracting shift). An all-zero (64-p)-bit suffix - guaranteed for
+// item 0 before HashUint64 was hardened against its own degenerate x=0
+// fixed point - produced lz=65, inflating that single register's
+// contribution to Estimate's arithmetic-mean sum well beyond what the
+// real entropy supports and biasing the whole estimate upward.
+func TestLogLogZeroItemNoCollapse(t *testing.T) {
+	const n = 50000
+	s, err := New(12)
+	if err != nil {
+		t.Fatalf("Failed to create LogLog: %v", err)
+	}
+	for i := uint64(0); i < n; i++ {
+		s.Add(i) // includes item 0
+	}
+	est := s.Estimate()
+	diff := int64(est) - n
+	if diff < 0 {
+		diff = -diff
+	}
+	errPct := float64(diff) / float64(n)
+	if errPct > 0.10 {
+		t.Errorf("Expected estimate close to %d, got %d (error rate: %.2f%%)", n, est, errPct*100)
+	}
+
+	// Direct structural check, independent of how much the end-to-end
+	// estimate happens to be distorted: no register may exceed 64-p+1,
+	// the maximum value the real entropy in w supports.
+	maxAllowed := uint8(64 - s.p + 1)
+	for i, v := range s.registers {
+		if v > maxAllowed {
+			t.Errorf("register[%d] = %d exceeds the maximum valid run length %d", i, v, maxAllowed)
+		}
+	}
+}

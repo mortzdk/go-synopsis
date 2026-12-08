@@ -54,9 +54,19 @@ func (s *Sketch) Add(item uint64) {
 	// Use top p bits for register index selection
 	idx := h >> (64 - s.p)
 
-	// Rest of the bits are checked for leading zeros
+	// Rest of the bits are checked for leading zeros. w only has 64-s.p
+	// bits of real entropy (the low s.p bits are structural zero padding
+	// from the shift above), so the leading-zero count must be capped at
+	// 64-s.p before adding 1 - otherwise an all-zero (64-s.p)-bit suffix
+	// (made more likely by, e.g., item 0 before HashUint64 was hardened)
+	// reports lz=65, silently inflating this register's contribution to
+	// the arithmetic-mean estimate beyond what the real entropy supports.
 	w := h << s.p
-	lz := uint8(bits.LeadingZeros64(w)) + 1
+	lz := uint8(bits.LeadingZeros64(w))
+	if maxRun := uint8(64) - s.p; lz > maxRun {
+		lz = maxRun
+	}
+	lz++
 
 	if lz > s.registers[idx] {
 		s.registers[idx] = lz
@@ -69,8 +79,7 @@ func (s *Sketch) AddBytes(item []byte) {
 }
 
 // Estimate returns the estimated cardinality of unique elements.
-func (s *Sketch) Estimate(
-) uint64 {
+func (s *Sketch) Estimate() uint64 {
 	var sum float64
 	var activeCount int
 

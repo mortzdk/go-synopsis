@@ -110,3 +110,46 @@ func TestHyperLogLogBytes(t *testing.T) {
 		t.Error("Expected Space() to be non-zero")
 	}
 }
+
+// TestHyperLogLogZeroItemNoCollapse is a regression test for a real bug:
+// addHash's run-length (lz) was computed as
+// uint8(bits.LeadingZeros64(w))+1 with no cap, but w only has 64-p bits of
+// real entropy (the low p bits are structural zero padding from the
+// index-extracting shift). An all-zero (64-p)-bit suffix - guaranteed for
+// item 0 before HashUint64 was hardened against its own degenerate x=0
+// fixed point, and possible (if rare) for any item afterward - produced
+// lz=65, and uint64(1)<<65 evaluates to 0 in Go, so Estimate's harmonic
+// sum (1.0/float64(1<<val)) became +Inf and the whole estimate collapsed
+// to 0, regardless of how many other distinct items had been added.
+func TestHyperLogLogZeroItemNoCollapse(t *testing.T) {
+	const n = 50000
+	hll, err := New(12)
+	if err != nil {
+		t.Fatalf("Failed to create HLL: %v", err)
+	}
+	for i := uint64(0); i < n; i++ {
+		hll.Add(i) // includes item 0
+	}
+	est := hll.Estimate()
+	if est == 0 {
+		t.Fatalf("Estimate collapsed to 0 after adding %d distinct items (item 0 included)", n)
+	}
+	diff := int64(est) - n
+	if diff < 0 {
+		diff = -diff
+	}
+	errPct := float64(diff) / float64(n)
+	if errPct > 0.05 {
+		t.Errorf("Expected estimate close to %d, got %d (error rate: %.2f%%)", n, est, errPct*100)
+	}
+
+	// Direct structural check, independent of how much the end-to-end
+	// estimate happens to be distorted: no register may exceed 64-p+1,
+	// the maximum value the real entropy in w supports.
+	maxAllowed := uint8(64 - hll.p + 1)
+	for i, v := range hll.registers {
+		if v > maxAllowed {
+			t.Errorf("register[%d] = %d exceeds the maximum valid run length %d", i, v, maxAllowed)
+		}
+	}
+}

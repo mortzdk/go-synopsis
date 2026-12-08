@@ -20,10 +20,10 @@ import (
 
 // Sketch implements the cardinality.Estimator interface using the HyperLogLog algorithm.
 type Sketch struct {
-	p         uint8    // Precision (number of bits used for register index)
-	m         uint32   // Number of registers (2^p)
-	registers []uint8  // Registers tracking max leading zeros
-	alpha     float64  // Bias correction constant alpha_m
+	p         uint8   // Precision (number of bits used for register index)
+	m         uint32  // Number of registers (2^p)
+	registers []uint8 // Registers tracking max leading zeros
+	alpha     float64 // Bias correction constant alpha_m
 }
 
 var _ cardinality.Estimator = (*Sketch)(nil)
@@ -75,8 +75,19 @@ func (s *Sketch) addHash(h uint64) {
 	// Rest of the bits are used to compute the run of leading zeros
 	// Clear the index bits
 	w := h << s.p
-	// Add 1 to index since leading zeros range from 0 to 64-p
-	lz := uint8(bits.LeadingZeros64(w)) + 1
+	// w only has 64-s.p bits of real entropy (the low s.p bits are
+	// structural zero padding from the shift above, not hash output), so
+	// bits.LeadingZeros64(w) must be capped at 64-s.p before adding 1 -
+	// otherwise an all-zero (64-s.p)-bit suffix (rare, but routine) reads
+	// as 64 leading zeros (the real run plus the padding), giving lz=65,
+	// which later overflows uint64(1)<<lz to 0 and poisons Estimate's
+	// harmonic sum to +Inf. Capped, lz's maximum is 64-s.p+1, the correct
+	// sentinel for "every real entropy bit was zero".
+	lz := uint8(bits.LeadingZeros64(w))
+	if maxRun := uint8(64) - s.p; lz > maxRun {
+		lz = maxRun
+	}
+	lz++
 
 	if lz > s.registers[idx] {
 		s.registers[idx] = lz

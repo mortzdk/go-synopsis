@@ -3,6 +3,8 @@ package hyperloglogplusplus
 import (
 	"fmt"
 	"testing"
+
+	"github.com/mortzdk/go-synopsis/pkg/cardinality"
 )
 
 func TestHyperLogLogPlusPlusInvalidPrecision(t *testing.T) {
@@ -202,5 +204,85 @@ func TestBiasDataTableConsistency(t *testing.T) {
 		if len(rawEstimateData[p]) == 0 {
 			t.Errorf("precision index %d: empty rawEstimateData", p)
 		}
+	}
+}
+
+// TestHyperLogLogPlusPlusZeroItemNoCollapse is a regression test for a real
+// bug: addHash's run-length (rho) was computed as
+// uint8(bits.LeadingZeros64(w))+1 with no cap, but w only has 64-p bits of
+// real entropy (the low p bits are structural zero padding from the
+// index-extracting shift). An all-zero (64-p)-bit suffix - guaranteed for
+// item 0 before HashUint64 was hardened against its own degenerate x=0
+// fixed point, and possible (if rare) for any item afterward - produced
+// rho=65, which corrupted two independent things: in dense mode,
+// uint64(1)<<65 evaluates to 0 in Go, so Estimate's harmonic sum became
+// +Inf and the estimate collapsed; in sparse mode, rho was packed into a
+// fixed 6-bit field (idx<<6)|rho, and 65's 7th bit collided with idx's own
+// low bit, silently corrupting the stored index.
+func TestHyperLogLogPlusPlusZeroItemNoCollapse(t *testing.T) {
+	const n = 50000
+	s, err := New(12)
+	if err != nil {
+		t.Fatalf("Failed to create HLL++: %v", err)
+	}
+	for i := uint64(0); i < n; i++ {
+		s.Add(i) // includes item 0
+	}
+	est := s.Estimate()
+	if est == 0 {
+		t.Fatalf("Estimate collapsed to 0 after adding %d distinct items (item 0 included)", n)
+	}
+	diff := int64(est) - n
+	if diff < 0 {
+		diff = -diff
+	}
+	errPct := float64(diff) / float64(n)
+	if errPct > 0.05 {
+		t.Errorf("Expected estimate close to %d, got %d (error rate: %.2f%%)", n, est, errPct*100)
+	}
+
+	// Direct structural check, independent of how much the end-to-end
+	// estimate happens to be distorted: no dense register may exceed
+	// 64-p+1, the maximum value the real entropy in w supports.
+	if !s.isSparse {
+		maxAllowed := uint8(64 - s.p + 1)
+		for i, v := range s.registers {
+			if v > maxAllowed {
+				t.Errorf("register[%d] = %d exceeds the maximum valid run length %d", i, v, maxAllowed)
+			}
+		}
+	}
+}
+
+// TestHyperLogLogPlusPlusZeroItemSparsePackingNotCorrupted directly checks
+// the sparse-mode packing invariant the dense-mode checks above can't
+// reach: addHash packs (idx<<6)|rho into a single uint32 sparse entry,
+// which only has 6 bits of room for rho. An uncapped rho=65 (0b1000001)
+// has its 7th bit collide with idx's own low bit, silently corrupting the
+// stored index (both rho=65 and the correctly-capped rho=53 mask down to
+// a small, in-range value once read back through "& 0x3f" - the masking
+// itself destroys the overflow evidence, which is why this asserts
+// against the independently-recomputed expected index instead of
+// inspecting the packed rho field). This adds only item 0 (never enough
+// to trigger the sparse->dense conversion).
+func TestHyperLogLogPlusPlusZeroItemSparsePackingNotCorrupted(t *testing.T) {
+	s, err := New(12)
+	if err != nil {
+		t.Fatalf("Failed to create HLL++: %v", err)
+	}
+	s.Add(0)
+	if !s.isSparse {
+		t.Fatal("expected sketch to still be sparse after a single Add")
+	}
+	if len(s.sparseTemp) != 1 {
+		t.Fatalf("expected exactly 1 sparse entry after a single Add, got %d", len(s.sparseTemp))
+	}
+
+	h := cardinality.HashUint64(0)
+	expectedIdx := uint32(h >> (64 - s.p))
+
+	actualIdx := s.sparseTemp[0] >> 6
+	if actualIdx != expectedIdx {
+		t.Errorf("packed entry's index decoded as %d, want %d (an uncapped rho's overflow bit corrupted the stored index)", actualIdx, expectedIdx)
 	}
 }

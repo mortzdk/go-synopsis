@@ -114,7 +114,22 @@ func (s *Sketch) AddBytes(item []byte) {
 func (s *Sketch) addHash(h uint64) {
 	idx := uint32(h >> (64 - s.p))
 	w := h << s.p
-	rho := uint8(bits.LeadingZeros64(w)) + 1
+	// w only has 64-s.p bits of real entropy (the low s.p bits are
+	// structural zero padding from the shift above), so
+	// bits.LeadingZeros64(w) must be capped at 64-s.p before adding 1 -
+	// otherwise an all-zero (64-s.p)-bit suffix gives rho=65, which
+	// corrupts two independent things downstream: in dense mode it
+	// overflows uint64(1)<<rho to 0, poisoning Estimate's harmonic sum to
+	// +Inf; in sparse mode, rho is packed into a fixed 6-bit field
+	// (idx<<6)|rho, and 65 (0b1000001) has its 7th bit collide with idx's
+	// own low bit, silently corrupting the stored index too. Capped,
+	// rho's maximum is 64-s.p+1 (<=61 for the supported p range), which
+	// fits the 6-bit field cleanly.
+	rho := uint8(bits.LeadingZeros64(w))
+	if maxRun := uint8(64) - s.p; rho > maxRun {
+		rho = maxRun
+	}
+	rho++
 
 	if s.isSparse {
 		s.sparseTemp = append(s.sparseTemp, (idx<<6)|uint32(rho))
