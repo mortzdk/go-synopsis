@@ -23,14 +23,6 @@ import (
 // log(m)+1 for a universe of 64-bit item ids.
 const bitWidth = 64
 
-// Bucket represents a single (i,j) group Gi,j: its total count c[i][j][0],
-// plus one subgroup count c[i][j][l] per bit position l, counting only the
-// members of Gi,j whose l-th bit is 1.
-type Bucket struct {
-	Count     int64
-	BitCounts [bitWidth]int64
-}
-
 // GroupTesting tracks heavy hitters in turnstile streams using Non-Adaptive
 // Group Testing.
 //
@@ -49,13 +41,25 @@ type Bucket struct {
 // of the T rows (the paper's verification step), not merely a majority of
 // them.
 type GroupTesting struct {
-	phi      float64
-	epsilon  float64
-	delta    float64
-	k        int64       // number of hot items sought, derived from phi
-	w        int64       // W: number of groups per row
-	d        int64       // T: number of independent rows
-	rows     [][]Bucket  // T x W matrix of groups
+	phi     float64
+	epsilon float64
+	delta   float64
+	k       int64 // number of hot items sought, derived from phi
+	w       int64 // W: number of groups per row
+	d       int64 // T: number of independent rows
+
+	// The T x W group matrix is split into two parallel arrays for cache
+	// locality: counts holds only each group's total count c[i][j][0] - the
+	// only field Query()'s linear threshold scan (bucket.Count <= t) ever
+	// touches - while bitCounts holds the much larger per-bit-position
+	// subgroup counts c[i][j][l], touched only by Update() and, during
+	// decode, only for groups Query() has already confirmed clear the
+	// threshold. Same per-group counters and bit-reconstruction test as a
+	// single combined struct would hold; only where each field physically
+	// lives has changed.
+	counts    [][]int64
+	bitCounts [][][bitWidth]int64
+
 	hash     uhash.Uhash // T universal hash functions, sharing one Uhash engine
 	hSize    int         // size of the hash seed configuration per row
 	hashData []byte      // pre-serialized hash seeds for all rows
@@ -114,9 +118,11 @@ func New(h uhash.Uhash, phi float64, epsilon float64, delta float64) (*GroupTest
 	data := h.Gen()
 	o := int64(len(data))
 
-	rows := make([][]Bucket, d)
+	counts := make([][]int64, d)
+	bitCounts := make([][][bitWidth]int64, d)
 	for i := int64(0); i < d; i++ {
-		rows[i] = make([]Bucket, w)
+		counts[i] = make([]int64, w)
+		bitCounts[i] = make([][bitWidth]int64, w)
 	}
 
 	hashData := make([]byte, d*o)
@@ -125,16 +131,17 @@ func New(h uhash.Uhash, phi float64, epsilon float64, delta float64) (*GroupTest
 	}
 
 	return &GroupTesting{
-		phi:      phi,
-		epsilon:  epsilon,
-		delta:    delta,
-		k:        k,
-		w:        w,
-		d:        d,
-		rows:     rows,
-		hash:     h,
-		hSize:    int(o),
-		hashData: hashData,
+		phi:       phi,
+		epsilon:   epsilon,
+		delta:     delta,
+		k:         k,
+		w:         w,
+		d:         d,
+		counts:    counts,
+		bitCounts: bitCounts,
+		hash:      h,
+		hSize:     int(o),
+		hashData:  hashData,
 	}, nil
 }
 
@@ -156,11 +163,12 @@ func (gt *GroupTesting) Update(item int64, count int64) {
 		rowHData := hData[hStart : hStart+o]
 		bucket := h.Hash(rowHData, item)
 
-		gt.rows[j][bucket].Count += count
+		gt.counts[j][bucket] += count
+		bc := &gt.bitCounts[j][bucket]
 		temp := uint64(item)
 		for temp != 0 {
 			i := bits.TrailingZeros64(temp)
-			gt.rows[j][bucket].BitCounts[i] += count
+			bc[i] += count
 			temp = temp & (temp - 1)
 		}
 		hStart += o
@@ -194,17 +202,18 @@ func (gt *GroupTesting) Query() []int64 {
 	for i := int64(0); i < d; i++ {
 		rowHData := hData[i*o : (i+1)*o]
 		for j := int64(0); j < w; j++ {
-			bucket := &gt.rows[i][j]
-			if bucket.Count <= t {
+			c := gt.counts[i][j]
+			if c <= t {
 				continue
 			}
 
+			bc := &gt.bitCounts[i][j]
 			var x int64
 			r := int64(1)
 			ambiguous := false
 			for l := 0; l < bitWidth; l++ {
-				p := bucket.BitCounts[l]
-				q := bucket.Count - p
+				p := bc[l]
+				q := c - p
 				pAbove := p > t
 				qAbove := q > t
 				if pAbove == qAbove {
@@ -236,7 +245,7 @@ func (gt *GroupTesting) Query() []int64 {
 			for l := int64(0); l < d; l++ {
 				lHData := hData[l*o : (l+1)*o]
 				bl := h.Hash(lHData, x)
-				if gt.rows[l][bl].Count <= t {
+				if gt.counts[l][bl] <= t {
 					allPass = false
 					break
 				}
@@ -257,7 +266,8 @@ func (gt *GroupTesting) Query() []int64 {
 func (gt *GroupTesting) Reset() {
 	for j := int64(0); j < gt.d; j++ {
 		for g := int64(0); g < gt.w; g++ {
-			gt.rows[j][g] = Bucket{}
+			gt.counts[j][g] = 0
+			gt.bitCounts[j][g] = [bitWidth]int64{}
 		}
 	}
 	gt.n = 0
@@ -273,10 +283,13 @@ func (gt *GroupTesting) L1() uint64 {
 func (gt *GroupTesting) Space() uint64 {
 	space := uint64(unsafe.Sizeof(*gt))
 
-	// Rows matrix overhead
-	space += uint64(cap(gt.rows)) * 24
+	// Group matrix overhead: two parallel T x W matrices (slice headers +
+	// backing arrays) replacing the former single combined Bucket matrix.
+	space += uint64(cap(gt.counts)) * 24
+	space += uint64(cap(gt.bitCounts)) * 24
 	for j := int64(0); j < gt.d; j++ {
-		space += uint64(cap(gt.rows[j])) * uint64(unsafe.Sizeof(Bucket{}))
+		space += uint64(cap(gt.counts[j])) * uint64(unsafe.Sizeof(int64(0)))
+		space += uint64(cap(gt.bitCounts[j])) * uint64(unsafe.Sizeof([bitWidth]int64{}))
 	}
 
 	// HashData configuration slice
