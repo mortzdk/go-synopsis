@@ -33,12 +33,12 @@ The algorithm accepts any `frequency.SketchFactory` and supports three backends:
 
 ## Complexity Analysis
 
-Let $h$ be the height of the tree ($\log_k M$), and $d$ be the depth of each sketch in the tree:
+Let $h$ be the height of the tree ($\log_k M$), $d$ be the depth of each sketch in the tree, and $n_{HH}$ be the number of heavy hitters returned by the query:
 
 | Operation | Time Complexity (Average) | Time Complexity (Worst) | Space Complexity |
 | :--- | :--- | :--- | :--- |
 | **Update** | $O(h \cdot d)$ | $O(h \cdot d)$ | $O(1)$ |
-| **Query (BFS)**| $O(k \cdot |HH| \cdot d)$ | $O(k \cdot M \cdot d)$ | $O(k \cdot |HH|)$ |
+| **Query (BFS)**| $O(k \cdot n_{HH} \cdot d)$ | $O(k \cdot M \cdot d)$ | $O(k \cdot n_{HH})$ |
 
 ---
 
