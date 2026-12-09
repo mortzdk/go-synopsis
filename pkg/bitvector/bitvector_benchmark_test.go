@@ -8,6 +8,7 @@
 package bitvector_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/bitvector"
@@ -15,6 +16,13 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/bitvector/wordvector"
 	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
+
+// sizes is the bit-length sweep shared by every benchmark below, matching
+// the sweep used elsewhere in this repo (e.g.
+// pkg/sampling/solitaire's BenchmarkLargeDistributions), so each
+// implementation's cost and Space can be compared across N instead of at
+// one fixed size.
+var sizes = []uint64{10000, 100000, 1000000}
 
 func runBenchmarkOnesInRange(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64) {
 	bv := factory(size)
@@ -81,64 +89,75 @@ func runBenchmarkSetRange(b *testing.B, factory func(uint64) bitvector.Bitvector
 	b.ReportMetric(float64(bv.Space()), "Space")
 }
 
-const BenchSize = 1000000
+// runVectorSweep runs fn at every size in the sweep, naming each
+// sub-benchmark size_<N> so cmd/benchviz's existing underscore-based
+// parameter parser (which already understands trailing key_value pairs for
+// this Bytevector/Wordvector/Simdvector dispatch) picks up "size" without
+// any parser changes.
+func runVectorSweep(b *testing.B, factory func(uint64) bitvector.Bitvector, fn func(b *testing.B, factory func(uint64) bitvector.Bitvector, size uint64)) {
+	for _, size := range sizes {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			fn(b, factory, size)
+		})
+	}
+}
 
 func BenchmarkBytevector_OnesInRange(b *testing.B) {
-	runBenchmarkOnesInRange(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, runBenchmarkOnesInRange)
 }
 
 func BenchmarkWordvector_OnesInRange(b *testing.B) {
-	runBenchmarkOnesInRange(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, runBenchmarkOnesInRange)
 }
 
 func BenchmarkSimdvector_OnesInRange(b *testing.B) {
-	runBenchmarkOnesInRange(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, runBenchmarkOnesInRange)
 }
 
 func BenchmarkBytevector_Uint64(b *testing.B) {
-	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, runBenchmarkUint64)
 }
 
 func BenchmarkWordvector_Uint64(b *testing.B) {
-	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, runBenchmarkUint64)
 }
 
 func BenchmarkSimdvector_Uint64(b *testing.B) {
-	runBenchmarkUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, runBenchmarkUint64)
 }
 
 func BenchmarkBytevector_SetUint64(b *testing.B) {
-	runBenchmarkSetUint64(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, runBenchmarkSetUint64)
 }
 
 func BenchmarkWordvector_SetUint64(b *testing.B) {
-	runBenchmarkSetUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, runBenchmarkSetUint64)
 }
 
 func BenchmarkSimdvector_SetUint64(b *testing.B) {
-	runBenchmarkSetUint64(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, runBenchmarkSetUint64)
 }
 
 func BenchmarkBytevector_LeadingZeros(b *testing.B) {
-	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, runBenchmarkLeadingZeros)
 }
 
 func BenchmarkWordvector_LeadingZeros(b *testing.B) {
-	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, runBenchmarkLeadingZeros)
 }
 
 func BenchmarkSimdvector_LeadingZeros(b *testing.B) {
-	runBenchmarkLeadingZeros(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, runBenchmarkLeadingZeros)
 }
 
 func BenchmarkBytevector_SetRange(b *testing.B) {
-	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return bytevector.New(n) }, runBenchmarkSetRange)
 }
 
 func BenchmarkWordvector_SetRange(b *testing.B) {
-	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.New(n) }, runBenchmarkSetRange)
 }
 
 func BenchmarkSimdvector_SetRange(b *testing.B) {
-	runBenchmarkSetRange(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, BenchSize)
+	runVectorSweep(b, func(n uint64) bitvector.Bitvector { return wordvector.NewSimd(n) }, runBenchmarkSetRange)
 }

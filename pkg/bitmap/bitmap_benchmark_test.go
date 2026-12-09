@@ -26,6 +26,17 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
+// sizes is the population-size sweep shared by every general-purpose
+// benchmark below (Add, Contains, Union, Intersection, Rank, Select,
+// ForEach), matching the sweep used elsewhere in this repo (e.g.
+// pkg/sampling/solitaire's BenchmarkLargeDistributions) so each operation's
+// cost and Space can be compared across N instead of at one arbitrary,
+// fixed size. BenchmarkUnionLarge/BenchmarkIntersectionLarge below are a
+// deliberately separate, single-size (2M-bit universe) demonstration of
+// WAH/EWAH's compressed-domain merge behavior and are not part of this
+// sweep; see their own doc comments.
+var sizes = []uint64{10000, 100000, 1000000}
+
 func newBitmap(name string) bitmap.Bitmap {
 	switch name {
 	case "Dense":
@@ -43,118 +54,128 @@ func newBitmap(name string) bitmap.Bitmap {
 	}
 }
 
-// BenchmarkAdd benchmarks the performance of inserting items into the bitmap.
+// BenchmarkAdd benchmarks the performance of inserting items into the
+// bitmap, at each size in the sweep. Each sub-benchmark pre-fills the
+// bitmap to size items first (untimed), then times b.N further inserts
+// starting past that point - this measures Add's cost once the structure
+// already holds size items, which is the realistic case for every size but
+// the smallest, rather than only ever measuring Add into an empty
+// structure. Space is reported for the bitmap as left after the sweep
+// point's pre-fill plus whatever the timed loop added.
 func BenchmarkAdd(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 
-	// Reference item count for the post-benchmark Space probe below: Add
-	// grows the bitmap during the timed loop itself, so bm.Space() right
-	// after it would reflect whatever b.N the Go benchmark framework's
-	// calibration happened to pick (which can differ run to run and
-	// implementation to implementation), not a stable, comparable figure.
-	// A separate fixed-size build, timed loop untouched, gives a
-	// deterministic number instead.
-	const spaceProbeSize = 10000
+	for _, size := range sizes {
+		// Sequential addition
+		for _, impl := range implementations {
+			b.Run(fmt.Sprintf("N%d/%s/Sequential", size, impl), func(b *testing.B) {
+				bm := newBitmap(impl)
+				for i := uint64(0); i < size; i++ {
+					bm.Add(i)
+				}
 
-	// Sequential addition
-	for _, impl := range implementations {
-		b.Run(fmt.Sprintf("%s/Sequential", impl), func(b *testing.B) {
-			bm := newBitmap(impl)
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				bm.Add(uint64(i))
-			}
-			b.StopTimer()
-			probe := newBitmap(impl)
-			for i := uint64(0); i < spaceProbeSize; i++ {
-				probe.Add(i)
-			}
-			b.ReportMetric(float64(probe.Space()), "Space")
-		})
-	}
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					bm.Add(size + uint64(i))
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(bm.Space()), "Space")
+			})
+		}
 
-	// Random addition (scattered range up to 10M)
-	for _, impl := range implementations {
-		b.Run(fmt.Sprintf("%s/Random", impl), func(b *testing.B) {
-			bm := newBitmap(impl)
-			// Pre-generate random keys to avoid benchmarking rand.Uint64()
-			rng := rand.New(rand.NewSource(42))
-			keys := make([]uint64, 100000)
-			for i := range keys {
-				keys[i] = rng.Uint64() % 10000000
-			}
+		// Random addition (scattered over a 10x-size universe)
+		for _, impl := range implementations {
+			b.Run(fmt.Sprintf("N%d/%s/Random", size, impl), func(b *testing.B) {
+				bm := newBitmap(impl)
+				// Pre-generate random keys to avoid benchmarking rand.Uint64()
+				rng := rand.New(rand.NewSource(42))
+				universe := size * 10
 
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				// Use modulo to loop over pre-generated keys
-				bm.Add(keys[i%len(keys)])
-			}
-			b.StopTimer()
-			probe := newBitmap(impl)
-			for _, k := range keys[:spaceProbeSize] {
-				probe.Add(k)
-			}
-			b.ReportMetric(float64(probe.Space()), "Space")
-		})
+				prefill := make([]uint64, size)
+				for i := range prefill {
+					prefill[i] = rng.Uint64() % universe
+				}
+				for _, k := range prefill {
+					bm.Add(k)
+				}
+
+				keys := make([]uint64, 100000)
+				for i := range keys {
+					keys[i] = rng.Uint64() % universe
+				}
+
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					// Use modulo to loop over pre-generated keys
+					bm.Add(keys[i%len(keys)])
+				}
+				b.StopTimer()
+				b.ReportMetric(float64(bm.Space()), "Space")
+			})
+		}
 	}
 }
 
-// BenchmarkContains benchmarks point queries on populated bitmaps.
+// BenchmarkContains benchmarks point queries on populated bitmaps, at each
+// size in the sweep.
 func BenchmarkContains(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(50000)
 
-	for _, impl := range implementations {
-		bm := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm.Add(i)
+				}
 			}
+
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					// Query both present and absent elements
+					bm.Contains(uint64(i) % (size * 2))
+				}
+				b.ReportMetric(float64(bm.Space()), "Space")
+			})
 		}
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				// Query both present and absent elements
-				bm.Contains(uint64(i) % (size * 2))
-			}
-			b.ReportMetric(float64(bm.Space()), "Space")
-		})
 	}
 }
 
-// BenchmarkUnion benchmarks the bitwise Union operation.
+// BenchmarkUnion benchmarks the bitwise Union operation, at each size in
+// the sweep.
 func BenchmarkUnion(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(20000)
 
-	for _, impl := range implementations {
-		bm1 := newBitmap(impl)
-		bm2 := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm1.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm1 := newBitmap(impl)
+			bm2 := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm1.Add(i)
+				}
+				if i%3 == 0 {
+					bm2.Add(i)
+				}
 			}
-			if i%3 == 0 {
-				bm2.Add(i)
-			}
+
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					_ = bm1.Union(bm2)
+				}
+				b.ReportMetric(float64(bm1.Space()), "Space")
+			})
 		}
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				_ = bm1.Union(bm2)
-			}
-			b.ReportMetric(float64(bm1.Space()), "Space")
-		})
 	}
 }
 
@@ -196,12 +217,13 @@ func fillLargeDist(bm bitmap.Bitmap, n uint64, stride uint64) {
 // BenchmarkUnionLarge demonstrates that WAH's and EWAH's compressed-domain
 // Union (mergeWAH/mergeEWAH, dispatched automatically when both operands
 // share the same concrete type) scales with the number of runs rather than
-// the universe size. Unlike BenchmarkUnion above (a modest, moderately
-// dense 20K-bit universe), this uses a 2M-bit universe with very sparse and
-// very dense (long clean/fill-run) distributions - exactly the shape of
-// input the old decompress-then-recompress Union scaled O(universe size)
-// on, and the new fast path instead completes in time proportional to the
-// handful of runs each operand actually has.
+// the universe size. Unlike BenchmarkUnion above (a sweep over modest,
+// moderately dense universes), this uses a fixed 2M-bit universe with very
+// sparse and very dense (long clean/fill-run) distributions - exactly the
+// shape of input the old decompress-then-recompress Union scaled
+// O(universe size) on, and the new fast path instead completes in time
+// proportional to the handful of runs each operand actually has. This is a
+// distinct, single-size demonstration, not part of the general sizes sweep.
 func BenchmarkUnionLarge(b *testing.B) {
 	implementations := []string{"WAH", "EWAH"}
 	size := uint64(2000000)
@@ -276,146 +298,152 @@ func BenchmarkIntersectionLarge(b *testing.B) {
 	}
 }
 
-// BenchmarkIntersection benchmarks the bitwise Intersection operation.
+// BenchmarkIntersection benchmarks the bitwise Intersection operation, at
+// each size in the sweep.
 func BenchmarkIntersection(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(20000)
 
-	for _, impl := range implementations {
-		bm1 := newBitmap(impl)
-		bm2 := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm1.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm1 := newBitmap(impl)
+			bm2 := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm1.Add(i)
+				}
+				if i%3 == 0 {
+					bm2.Add(i)
+				}
 			}
-			if i%3 == 0 {
-				bm2.Add(i)
-			}
+
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					_ = bm1.Intersection(bm2)
+				}
+				b.ReportMetric(float64(bm1.Space()), "Space")
+			})
 		}
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				_ = bm1.Intersection(bm2)
-			}
-			b.ReportMetric(float64(bm1.Space()), "Space")
-		})
 	}
 }
 
-// BenchmarkRank benchmarks the Rank operation (elements <= x).
+// BenchmarkRank benchmarks the Rank operation (elements <= x), at each size
+// in the sweep.
 func BenchmarkRank(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(50000)
 
-	for _, impl := range implementations {
-		bm := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm.Add(i)
+				}
 			}
-		}
-		rs, ok := bm.(bitmap.RankSelectBitmap)
-		if !ok {
-			b.Skipf("%s does not implement RankSelectBitmap", impl)
-		}
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				_ = rs.Rank(uint64(i) % (size * 2))
+			rs, ok := bm.(bitmap.RankSelectBitmap)
+			if !ok {
+				b.Skipf("%s does not implement RankSelectBitmap", impl)
 			}
-			b.ReportMetric(float64(bm.Space()), "Space")
-		})
 
-		// Benchmark best bitvector rank indexes if supported
-		if exporter, ok := bm.(interface{ Bitvector() bitvector.Bitvector }); ok {
-			bv := exporter.Bitvector()
-			r9 := rank9.New(bv)
-			b.Run(fmt.Sprintf("%s/BV_Rank9", impl), func(b *testing.B) {
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
 				b.ResetTimer()
 				p := pmu.Start()
 				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
-					_ = r9.Rank(uint64(i) % (size * 2))
+					_ = rs.Rank(uint64(i) % (size * 2))
 				}
-				b.ReportMetric(float64(r9.Space()), "Space")
+				b.ReportMetric(float64(bm.Space()), "Space")
 			})
 
-			il := interleaved.New(bv)
-			b.Run(fmt.Sprintf("%s/BV_Interleaved", impl), func(b *testing.B) {
-				b.ResetTimer()
-				p := pmu.Start()
-				defer p.Stop(b)
-				for i := 0; i < b.N; i++ {
-					_ = il.Rank(uint64(i) % (size * 2))
-				}
-				b.ReportMetric(float64(il.Space()), "Space")
-			})
+			// Benchmark best bitvector rank indexes if supported
+			if exporter, ok := bm.(interface{ Bitvector() bitvector.Bitvector }); ok {
+				bv := exporter.Bitvector()
+				r9 := rank9.New(bv)
+				b.Run(fmt.Sprintf("N%d/%s/BV_Rank9", size, impl), func(b *testing.B) {
+					b.ResetTimer()
+					p := pmu.Start()
+					defer p.Stop(b)
+					for i := 0; i < b.N; i++ {
+						_ = r9.Rank(uint64(i) % (size * 2))
+					}
+					b.ReportMetric(float64(r9.Space()), "Space")
+				})
+
+				il := interleaved.New(bv)
+				b.Run(fmt.Sprintf("N%d/%s/BV_Interleaved", size, impl), func(b *testing.B) {
+					b.ResetTimer()
+					p := pmu.Start()
+					defer p.Stop(b)
+					for i := 0; i < b.N; i++ {
+						_ = il.Rank(uint64(i) % (size * 2))
+					}
+					b.ReportMetric(float64(il.Space()), "Space")
+				})
+			}
 		}
 	}
 }
 
-// BenchmarkSelect benchmarks the Select operation (k-th smallest element).
+// BenchmarkSelect benchmarks the Select operation (k-th smallest element),
+// at each size in the sweep.
 func BenchmarkSelect(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(50000)
 
-	for _, impl := range implementations {
-		bm := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm.Add(i)
+				}
 			}
-		}
-		rs, ok := bm.(bitmap.RankSelectBitmap)
-		if !ok {
-			b.Skipf("%s does not implement RankSelectBitmap", impl)
-		}
-
-		card := rs.Cardinality()
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				k := uint64(i)%card + 1
-				_, _ = rs.Select(k)
+			rs, ok := bm.(bitmap.RankSelectBitmap)
+			if !ok {
+				b.Skipf("%s does not implement RankSelectBitmap", impl)
 			}
-			b.ReportMetric(float64(bm.Space()), "Space")
-		})
 
-		// Benchmark best bitvector select indexes if supported
-		if exporter, ok := bm.(interface{ Bitvector() bitvector.Bitvector }); ok {
-			bv := exporter.Bitvector()
-			cl := clark.New(bv)
-			b.Run(fmt.Sprintf("%s/BV_Clark", impl), func(b *testing.B) {
+			card := rs.Cardinality()
+
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
 				b.ResetTimer()
 				p := pmu.Start()
 				defer p.Stop(b)
 				for i := 0; i < b.N; i++ {
 					k := uint64(i)%card + 1
-					_ = cl.Select(k)
+					_, _ = rs.Select(k)
 				}
-				b.ReportMetric(float64(cl.Space()), "Space")
+				b.ReportMetric(float64(bm.Space()), "Space")
 			})
 
-			rr := rrr.New(bv)
-			b.Run(fmt.Sprintf("%s/BV_RRR", impl), func(b *testing.B) {
-				b.ResetTimer()
-				p := pmu.Start()
-				defer p.Stop(b)
-				for i := 0; i < b.N; i++ {
-					k := uint64(i)%card + 1
-					_ = rr.Select(k)
-				}
-				b.ReportMetric(float64(rr.Space()), "Space")
-			})
+			// Benchmark best bitvector select indexes if supported
+			if exporter, ok := bm.(interface{ Bitvector() bitvector.Bitvector }); ok {
+				bv := exporter.Bitvector()
+				cl := clark.New(bv)
+				b.Run(fmt.Sprintf("N%d/%s/BV_Clark", size, impl), func(b *testing.B) {
+					b.ResetTimer()
+					p := pmu.Start()
+					defer p.Stop(b)
+					for i := 0; i < b.N; i++ {
+						k := uint64(i)%card + 1
+						_ = cl.Select(k)
+					}
+					b.ReportMetric(float64(cl.Space()), "Space")
+				})
+
+				rr := rrr.New(bv)
+				b.Run(fmt.Sprintf("N%d/%s/BV_RRR", size, impl), func(b *testing.B) {
+					b.ResetTimer()
+					p := pmu.Start()
+					defer p.Stop(b)
+					for i := 0; i < b.N; i++ {
+						k := uint64(i)%card + 1
+						_ = rr.Select(k)
+					}
+					b.ReportMetric(float64(rr.Space()), "Space")
+				})
+			}
 		}
 	}
 }
@@ -470,30 +498,32 @@ func TestPrintSpaceUsage(t *testing.T) {
 	}
 }
 
-// BenchmarkForEach benchmarks the ForEach operation.
+// BenchmarkForEach benchmarks the ForEach operation, at each size in the
+// sweep.
 func BenchmarkForEach(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
-	size := uint64(50000)
 
-	for _, impl := range implementations {
-		bm := newBitmap(impl)
-		for i := uint64(0); i < size; i++ {
-			if i%2 == 0 {
-				bm.Add(i)
+	for _, size := range sizes {
+		for _, impl := range implementations {
+			bm := newBitmap(impl)
+			for i := uint64(0); i < size; i++ {
+				if i%2 == 0 {
+					bm.Add(i)
+				}
 			}
+
+			b.Run(fmt.Sprintf("N%d/%s", size, impl), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					var count uint64
+					bm.ForEach(func(x uint64) {
+						count++
+					})
+				}
+				b.ReportMetric(float64(bm.Space()), "Space")
+			})
 		}
-
-		b.Run(impl, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				var count uint64
-				bm.ForEach(func(x uint64) {
-					count++
-				})
-			}
-			b.ReportMetric(float64(bm.Space()), "Space")
-		})
 	}
 }

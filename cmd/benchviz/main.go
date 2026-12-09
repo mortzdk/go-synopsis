@@ -370,6 +370,13 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 			}
 			res.Algorithm = alg
 		}
+		if len(slashParts) >= 3 && strings.HasPrefix(slashParts[2], "size_") {
+			size := strings.TrimPrefix(slashParts[2], "size_")
+			if idx := strings.Index(size, "-"); idx != -1 {
+				size = size[:idx]
+			}
+			res.Params["size"] = size
+		}
 		return
 	}
 
@@ -385,10 +392,17 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 		res.Mode = "Standard"
 		slashParts := strings.Split(res.Name, "/")
 
+		// Every sub-benchmark below is named Benchmark.../N<size>/<alg>[/<subtype>],
+		// the sweep-point size sitting right after the top-level benchmark
+		// name - see pkg/bitmap/bitmap_benchmark_test.go's sizes sweep.
+		if len(slashParts) >= 2 && strings.HasPrefix(slashParts[1], "N") {
+			res.Params["n"] = strings.TrimPrefix(slashParts[1], "N")
+		}
+
 		if strings.HasPrefix(res.Name, "BenchmarkAdd/") {
-			if len(slashParts) >= 3 {
-				alg := slashParts[1]
-				typePart := slashParts[2]
+			if len(slashParts) >= 4 {
+				alg := slashParts[2]
+				typePart := slashParts[3]
 				if idx := strings.Index(typePart, "-"); idx != -1 {
 					typePart = typePart[:idx]
 				}
@@ -397,8 +411,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Add (" + typePart + ")"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkContains/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
 				if idx := strings.Index(alg, "-"); idx != -1 {
 					alg = alg[:idx]
 				}
@@ -407,8 +421,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Contains"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkUnion/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
 				if idx := strings.Index(alg, "-"); idx != -1 {
 					alg = alg[:idx]
 				}
@@ -417,8 +431,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Union"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkIntersection/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
 				if idx := strings.Index(alg, "-"); idx != -1 {
 					alg = alg[:idx]
 				}
@@ -427,10 +441,10 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Intersection"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkRank/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
-				if len(slashParts) >= 3 {
-					typePart := slashParts[2]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
+				if len(slashParts) >= 4 {
+					typePart := slashParts[3]
 					if idx := strings.Index(typePart, "-"); idx != -1 {
 						typePart = typePart[:idx]
 					}
@@ -446,10 +460,10 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Rank"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkSelect/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
-				if len(slashParts) >= 3 {
-					typePart := slashParts[2]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
+				if len(slashParts) >= 4 {
+					typePart := slashParts[3]
 					if idx := strings.Index(typePart, "-"); idx != -1 {
 						typePart = typePart[:idx]
 					}
@@ -465,8 +479,8 @@ func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 				res.Operation = "Select"
 			}
 		} else if strings.HasPrefix(res.Name, "BenchmarkForEach/") {
-			if len(slashParts) >= 2 {
-				alg := slashParts[1]
+			if len(slashParts) >= 3 {
+				alg := slashParts[2]
 				if idx := strings.Index(alg, "-"); idx != -1 {
 					alg = alg[:idx]
 				}
@@ -3080,6 +3094,19 @@ const htmlTemplate = `<!DOCTYPE html>
                 </div>
             </div>
 
+            <!-- Parameters Filtering Panel -->
+            <div class="filter-panel animate-slide stagger-2">
+                <div class="filter-title">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Configuration Filters
+                </div>
+                <div class="filter-inputs">
+                    <select id="bitvector-size-select" class="select-input" onchange="renderBitvectorView()">
+                        <!-- JS populated -->
+                    </select>
+                </div>
+            </div>
+
             <!-- General Primitives Section -->
             <div style="margin-top: 1rem; color: var(--accent-cyan); font-weight: 600; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;" class="animate-slide stagger-2">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
@@ -3185,7 +3212,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                 <th data-sort="operation" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','operation',this)">Operation<span class="sort-arrow">▲</span></th>
                                 <th data-sort="ns_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                 <th data-sort="qps" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
-                                <th data-sort="bytes_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','bytes_op',this)" class="text-right">Bytes/Op<span class="sort-arrow">▲</span></th>
+                                <th data-sort="space" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','space',this)" class="text-right">Space<span class="sort-arrow">▲</span></th>
                                 <th data-sort="allocs_op" data-table="bitvector-rows" onclick="handleSort('bitvector-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                 <th>Time Bound</th>
                                 <th>Space Bound</th>
@@ -3230,6 +3257,9 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="Rank">Rank</option>
                         <option value="Select">Select</option>
                         <option value="ForEach">ForEach</option>
+                    </select>
+                    <select id="bitmap-size-select" class="select-input" onchange="renderBitmapView()">
+                        <!-- JS populated -->
                     </select>
                 </div>
             </div>
@@ -4408,6 +4438,22 @@ const htmlTemplate = `<!DOCTYPE html>
             populateCashRegisterDropdowns();
             populateMedianDropdowns();
             populateCardinalityDropdowns();
+            populateBitmapDropdowns();
+            populateBitvectorDropdowns();
+        }
+
+        function populateBitvectorDropdowns() {
+            const sizeSelect = document.getElementById('bitvector-size-select');
+            if (!sizeSelect) return;
+            const sizeVals = getUniqueValues('Bitvector', 'size');
+            sizeSelect.innerHTML = sizeVals.map(v => '<option value="' + v + '">Size: ' + Number(v).toLocaleString() + '</option>').join('');
+        }
+
+        function populateBitmapDropdowns() {
+            const sizeSelect = document.getElementById('bitmap-size-select');
+            if (!sizeSelect) return;
+            const sizeVals = getUniqueValues('Bitmap', 'n');
+            sizeSelect.innerHTML = sizeVals.map(v => '<option value="' + v + '">Size: ' + Number(v).toLocaleString() + '</option>').join('');
         }
 
         function getUniqueValues(category, paramKey) {
@@ -5126,7 +5172,13 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Bitvector View Renderer
         function renderBitvectorView() {
-            const bitvectorBenches = BENCHMARK_DATA.filter(r => r.category === 'Bitvector');
+            const sizeSelect = document.getElementById('bitvector-size-select');
+            const selectedSize = sizeSelect ? sizeSelect.value : '';
+            // Every Bitvector record carries a size, so unlike an operation
+            // filter there is no "All" here - mixing sizes into one bar per
+            // algorithm would compare different structure sizes as if they
+            // were the same measurement.
+            const bitvectorBenches = BENCHMARK_DATA.filter(r => r.category === 'Bitvector' && (!selectedSize || (r.params && r.params.size === selectedSize)));
             
             // 1. Bitvector Primitives (Byte, Word, Simd)
             const primOps = ['OnesInRange', 'LeadingZeros', 'Uint64', 'SetUint64'];
@@ -5829,15 +5881,25 @@ const htmlTemplate = `<!DOCTYPE html>
             destroyAllCharts();
 
             const opSelect = document.getElementById('bitmap-op-select');
+            const sizeSelect = document.getElementById('bitmap-size-select');
             if (!opSelect) return;
 
             const selectedOp = opSelect.value;
+            const selectedSize = sizeSelect ? sizeSelect.value : '';
 
             // Filter for Bitmap category
             const bitmapBenches = BENCHMARK_DATA.filter(r => r.category === 'Bitmap');
 
             // Apply operation filter if not 'All'
-            const filtered = selectedOp === 'All' ? bitmapBenches : bitmapBenches.filter(r => r.operation === selectedOp);
+            let filtered = selectedOp === 'All' ? bitmapBenches : bitmapBenches.filter(r => r.operation === selectedOp);
+
+            // Apply size filter: every Bitmap record carries an N, so unlike
+            // the operation filter there is no "All" here - mixing sizes into
+            // one bar per algorithm would be comparing different population
+            // sizes as if they were the same measurement.
+            if (selectedSize) {
+                filtered = filtered.filter(r => r.params && r.params.n === selectedSize);
+            }
 
             const emptyState = document.getElementById('bitmap-empty-state');
             const vizArea = document.getElementById('bitmap-viz-area');

@@ -24,44 +24,55 @@ import (
 	"github.com/mortzdk/go-synopsis/pkg/pmu"
 )
 
+// sizes is the bit-length sweep shared by BenchmarkSelectImplementations,
+// matching the sweep used elsewhere in this repo (e.g.
+// pkg/sampling/solitaire's BenchmarkLargeDistributions) so each select
+// index's cost and Space can be compared across N instead of at one fixed
+// size. BenchmarkSelect9DensitySweep/BenchmarkSelect9TierComparisonDensitySweep
+// below are a deliberately separate, single-size (20M-bit universe) density
+// sweep for a specific prior investigation and are not part of this sweep;
+// see their own doc comments.
+var sizes = []uint64{10000, 100000, 1000000}
+
 func BenchmarkSelectImplementations(b *testing.B) {
-	r := rand.New(rand.NewSource(42))
-	size := uint64(1000000)
-	bv := wordvector.New(size)
-	var ones []uint64
-	for i := uint64(0); i < size; i++ {
-		if r.Float64() < 0.1 {
-			bv.SetUint8(i, 1, 1)
-			ones = append(ones, i+1)
-		}
-	}
-
-	implementations := []struct {
-		name string
-		s    bselect.Select
-	}{
-		{"RRR", rrr.New(bv)},
-		{"Clark", clark.New(bv)},
-		{"BinarySearch", binarysearch.New(bv)},
-		{"Select9", bselect9.New(bv)},
-		{"Sparse", sparse.New(bv)},
-		{"NaivePopcount", naivepopcount.New(bv)},
-		{"Broadword", broadword.New(bv)},
-	}
-
-	for _, impl := range implementations {
-		b.Run(impl.name, func(b *testing.B) {
-			b.ResetTimer()
-			p := pmu.Start()
-			defer p.Stop(b)
-			for i := 0; i < b.N; i++ {
-				b.StopTimer()
-				target := uint64(i%len(ones)) + 1
-				b.StartTimer()
-				_ = impl.s.Select(target)
+	for _, size := range sizes {
+		r := rand.New(rand.NewSource(42))
+		bv := wordvector.New(size)
+		var ones []uint64
+		for i := uint64(0); i < size; i++ {
+			if r.Float64() < 0.1 {
+				bv.SetUint8(i, 1, 1)
+				ones = append(ones, i+1)
 			}
-			b.ReportMetric(float64(impl.s.Space()), "Space")
-		})
+		}
+
+		implementations := []struct {
+			name string
+			s    bselect.Select
+		}{
+			{"RRR", rrr.New(bv)},
+			{"Clark", clark.New(bv)},
+			{"BinarySearch", binarysearch.New(bv)},
+			{"Select9", bselect9.New(bv)},
+			{"Sparse", sparse.New(bv)},
+			{"NaivePopcount", naivepopcount.New(bv)},
+			{"Broadword", broadword.New(bv)},
+		}
+
+		for _, impl := range implementations {
+			b.Run(fmt.Sprintf("%s/size_%d", impl.name, size), func(b *testing.B) {
+				b.ResetTimer()
+				p := pmu.Start()
+				defer p.Stop(b)
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					target := uint64(i%len(ones)) + 1
+					b.StartTimer()
+					_ = impl.s.Select(target)
+				}
+				b.ReportMetric(float64(impl.s.Space()), "Space")
+			})
+		}
 	}
 }
 
