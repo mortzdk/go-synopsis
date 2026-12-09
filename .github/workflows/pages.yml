@@ -15,7 +15,7 @@ name: Deploy Benchmark Report to Pages
 
 on:
   push:
-    branches: [develop]
+    branches: [master]
     paths:
       - 'benchmark_report.html'
   workflow_dispatch: {}
