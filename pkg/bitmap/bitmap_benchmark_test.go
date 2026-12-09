@@ -47,6 +47,15 @@ func newBitmap(name string) bitmap.Bitmap {
 func BenchmarkAdd(b *testing.B) {
 	implementations := []string{"Dense", "Sparse", "WAH", "EWAH", "Roaring"}
 
+	// Reference item count for the post-benchmark Space probe below: Add
+	// grows the bitmap during the timed loop itself, so bm.Space() right
+	// after it would reflect whatever b.N the Go benchmark framework's
+	// calibration happened to pick (which can differ run to run and
+	// implementation to implementation), not a stable, comparable figure.
+	// A separate fixed-size build, timed loop untouched, gives a
+	// deterministic number instead.
+	const spaceProbeSize = 10000
+
 	// Sequential addition
 	for _, impl := range implementations {
 		b.Run(fmt.Sprintf("%s/Sequential", impl), func(b *testing.B) {
@@ -57,6 +66,12 @@ func BenchmarkAdd(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				bm.Add(uint64(i))
 			}
+			b.StopTimer()
+			probe := newBitmap(impl)
+			for i := uint64(0); i < spaceProbeSize; i++ {
+				probe.Add(i)
+			}
+			b.ReportMetric(float64(probe.Space()), "Space")
 		})
 	}
 
@@ -78,6 +93,12 @@ func BenchmarkAdd(b *testing.B) {
 				// Use modulo to loop over pre-generated keys
 				bm.Add(keys[i%len(keys)])
 			}
+			b.StopTimer()
+			probe := newBitmap(impl)
+			for _, k := range keys[:spaceProbeSize] {
+				probe.Add(k)
+			}
+			b.ReportMetric(float64(probe.Space()), "Space")
 		})
 	}
 }
@@ -103,6 +124,7 @@ func BenchmarkContains(b *testing.B) {
 				// Query both present and absent elements
 				bm.Contains(uint64(i) % (size * 2))
 			}
+			b.ReportMetric(float64(bm.Space()), "Space")
 		})
 	}
 }
@@ -131,6 +153,7 @@ func BenchmarkUnion(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				_ = bm1.Union(bm2)
 			}
+			b.ReportMetric(float64(bm1.Space()), "Space")
 		})
 	}
 }
@@ -209,6 +232,7 @@ func BenchmarkUnionLarge(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					_ = bm1.Union(bm2)
 				}
+				b.ReportMetric(float64(bm1.Space()), "Space")
 			})
 		}
 	}
@@ -246,6 +270,7 @@ func BenchmarkIntersectionLarge(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					_ = bm1.Intersection(bm2)
 				}
+				b.ReportMetric(float64(bm1.Space()), "Space")
 			})
 		}
 	}
@@ -275,6 +300,7 @@ func BenchmarkIntersection(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				_ = bm1.Intersection(bm2)
 			}
+			b.ReportMetric(float64(bm1.Space()), "Space")
 		})
 	}
 }
@@ -303,6 +329,7 @@ func BenchmarkRank(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				_ = rs.Rank(uint64(i) % (size * 2))
 			}
+			b.ReportMetric(float64(bm.Space()), "Space")
 		})
 
 		// Benchmark best bitvector rank indexes if supported
@@ -358,6 +385,7 @@ func BenchmarkSelect(b *testing.B) {
 				k := uint64(i)%card + 1
 				_, _ = rs.Select(k)
 			}
+			b.ReportMetric(float64(bm.Space()), "Space")
 		})
 
 		// Benchmark best bitvector select indexes if supported
@@ -461,6 +489,7 @@ func BenchmarkForEach(b *testing.B) {
 					count++
 				})
 			}
+			b.ReportMetric(float64(bm.Space()), "Space")
 		})
 	}
 }
