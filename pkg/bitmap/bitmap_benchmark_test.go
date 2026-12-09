@@ -343,6 +343,7 @@ func BenchmarkRank(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					_ = r9.Rank(uint64(i) % (size * 2))
 				}
+				b.ReportMetric(float64(r9.Space()), "Space")
 			})
 
 			il := interleaved.New(bv)
@@ -353,6 +354,7 @@ func BenchmarkRank(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					_ = il.Rank(uint64(i) % (size * 2))
 				}
+				b.ReportMetric(float64(il.Space()), "Space")
 			})
 		}
 	}
@@ -400,6 +402,7 @@ func BenchmarkSelect(b *testing.B) {
 					k := uint64(i)%card + 1
 					_ = cl.Select(k)
 				}
+				b.ReportMetric(float64(cl.Space()), "Space")
 			})
 
 			rr := rrr.New(bv)
@@ -411,6 +414,7 @@ func BenchmarkSelect(b *testing.B) {
 					k := uint64(i)%card + 1
 					_ = rr.Select(k)
 				}
+				b.ReportMetric(float64(rr.Space()), "Space")
 			})
 		}
 	}
