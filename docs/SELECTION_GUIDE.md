@@ -145,7 +145,7 @@ Discrete samplers draw indices from a fixed probability distribution of size $N$
 Independent subset samplers select a random subset of elements where each element $i$ is included with probability $p_i$.
 
 * **[Linear](../pkg/sampling/subset/linear)**: $O(1)$ init, $O(N)$ draw. Simple, best for small datasets ($N < 1000$).
-* **[SSS (Sorted Subset Hashing)](../pkg/sampling/subset/sss)** / **[USS (Uniform Subset Hashing)](../pkg/sampling/subset/uss)**: $O(N \log N)$ init, $O(\mu \log N)$ expected draw (where $\mu$ is the expected sample size). Ideal for massive datasets ($N \ge 10^5$) where the sample rate is extremely low.
+* **[SSS (Sorted Subset Sampling)](../pkg/sampling/subset/sss)** / **[USS (Unsorted Subset Sampling)](../pkg/sampling/subset/uss)**: $O(N \log N)$ init, $O(\mu \log N)$ expected draw (where $\mu$ is the expected sample size). Ideal for massive datasets ($N \ge 10^5$) where the sample rate is extremely low.
 * **[Poisson](../pkg/sampling/subset/poisson)**: $O(1)$ init, $O(S)$ expected draw (where $S$ is sample size). Ensures the chosen sample size follows a Poisson distribution.
 
 ---
@@ -157,10 +157,14 @@ Reservoir samplers draw a fixed-size $k$-sample of elements from a streaming sou
 ### Online (Streaming) Samplers
 * **[Algorithm R (Waterman)](../pkg/sampling/reservoir/algr)**: Standard streaming reservoir sampler. Simple and quick updates, but draws random numbers for every streaming element.
 * **[Algorithm L (Li)](../pkg/sampling/reservoir/algl)**: High-performance skipping sampler. Calculates how many elements to skip before the next insertion, resulting in extremely fast updates for large streams.
+* **[Algorithm Z (Vitter)](../pkg/sampling/reservoir/vitterz)**: Skip-count/rejection-acceptance streaming sampler. An alternative skip-distance derivation to Algorithm L, with comparable update performance on large streams.
 * **[A-Res](../pkg/sampling/reservoir/ares)**: Online weighted reservoir sampler. Fits Efraimidis-Spirakis priority-based weighted stream models.
+* **[A-ExpJ](../pkg/sampling/reservoir/aexpj)**: Jump-ahead variant of A-Res that skips rejected items without drawing a key for each one — faster than A-Res on weighted streams with many low-weight items.
 * **[AChao](../pkg/sampling/reservoir/achao)**: Online weighted reservoir sampler using Chao's algorithm.
+* **[VarOpt_k](../pkg/sampling/reservoir/varopt)**: Cohen, Duffield, Kaplan, Lund & Thorup's variance-optimal weighted reservoir sampler — minimizes the variance of per-item inclusion estimates, best when downstream analysis needs low-variance weighted estimates from the sample.
 
 ### Offline Samplers
+* **[RSTree](../pkg/sampling/reservoir/rstree)**: High-performance sum-path tree reservoir sampler running in $O(k \log n)$ time — the fastest general-purpose offline weighted sampler in this package, per its own benchmarks (40x to 300,000x faster than traditional exact samplers depending on $k$ and weight distribution).
 * **[Chao](../pkg/sampling/reservoir/chao)**: Traditional offline weighted sampler running in $O(N)$ time with $O(k)$ space.
 * **[Efraimidis](../pkg/sampling/reservoir/efraimidis)**: Priority queue-based weighted offline sampler.
 * **[Exact / ExactWalkers](../pkg/sampling/reservoir/exact)**: Rejection-based offline samplers, best for small $k$ relative to $N$.

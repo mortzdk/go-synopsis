@@ -1,6 +1,6 @@
-# Succinct Subset Sampling (SSS)
+# Sorted Subset Sampling (SSS)
 
-Succinct Subset Sampling (SSS) is an independent subset sampling algorithm designed for high-performance selection from discrete distributions.
+Sorted Subset Sampling (SSS) is an independent subset sampling algorithm designed for high-performance selection from discrete distributions.
 
 ## Theoretical Foundation
 
