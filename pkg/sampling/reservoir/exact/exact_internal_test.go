@@ -8,16 +8,22 @@
 package exact
 
 import (
+	"math/bits"
 	"testing"
 
 	"github.com/mortzdk/go-synopsis/pkg/urand/mwc"
 )
 
-// TestDrawRestoresScratchExactly validates the undo-log restoration added to
-// replace the previous eager copy(e.scratch, e.tree) at the start of every
-// Draw() call. The invariant that must hold both before the first Draw()
-// and after every subsequent Draw() is that e.scratch is bit-identical to
-// e.tree - i.e. exactly what a fresh copy(scratch, tree) would have produced.
+// TestDrawRestoresScratchExactly validates the undo-log restoration, one of
+// Draw's two restore strategies (see Draw's doc comment) - the other,
+// drawEagerCopy, intentionally does not maintain this invariant (it copies
+// fresh at the start of the *next* call instead), so this test forces
+// e.useUndoLog = true after construction rather than relying on New's
+// threshold, which would route some of these small n/k combinations to
+// drawEagerCopy instead. The invariant that must hold both before the first
+// Draw() and after every subsequent Draw() is that e.scratch is
+// bit-identical to e.tree - i.e. exactly what a fresh copy(scratch, tree)
+// would have produced.
 //
 // This is a stronger and more direct check than comparing against a
 // parallel old-copy-based implementation: it proves the undo-log reverses
@@ -47,6 +53,15 @@ func TestDrawRestoresScratchExactly(t *testing.T) {
 				e := New(k, weights, rng)
 				if e == nil {
 					t.Fatalf("New returned nil for n=%d k=%d", n, k)
+				}
+				if !e.useUndoLog {
+					e.useUndoLog = true
+					e.touchedLeaves = make([]int, 0, k)
+					levels := 0
+					if e.leaves > 1 {
+						levels = bits.Len64(uint64(e.leaves)) - 1
+					}
+					e.touchedAncestors = make([]int, 0, k*levels)
 				}
 
 				// Invariant must hold immediately after construction.

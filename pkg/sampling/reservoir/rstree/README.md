@@ -21,11 +21,11 @@ RS-Tree is a state-of-the-art offline weighted reservoir sampling algorithm desi
 
 Our Go port features:
 1. **Pointers over Flat Allocations**: Employs a single stable pre-allocated node slice (`inlineTree`), ensuring pointers to node structures are completely stable, safe, and allocation-free on the hot path.
-2. **Speedups**: Demonstrates class-leading performance, providing over **40x to 300,000x speedups** (depending on reservoir size $k$ and weight distribution) compared to traditional exact samplers (like Efraimidis or Chao) on large datasets ($N=10^6$).
+2. **Speedups**: Demonstrates class-leading performance, providing roughly **36x to 28,000x speedups** (depending on reservoir size $k$ and weight distribution) compared to traditional exact samplers (like Efraimidis or Chao) on large datasets ($N=10^6$).
 
 ## Concurrency
 
-`RSTree` is **not safe for concurrent `Draw()` calls** on one instance, and this is deferred future work rather than fixed. `tree` is the sampler's actual working state, destructively mutated and undone in place within a single `Draw()` call via `path` (which tracks exactly which nodes were touched so only those are restored); two concurrent `Draw()` calls racing on that mutate-then-undo sequence can leave `tree` **permanently diverged** from its invariants, not merely return a wrong sample once. Use a separate `RSTree` instance per goroutine, or externally synchronize access. The same caveat applies to [`Exact`](../exact/README.md), whose undo-log pattern this package's `path`/`tree` fields mirror.
+`RSTree` is **not safe for concurrent `Draw()` calls** on one instance, and this is deferred future work rather than fixed. `tree` is the sampler's actual working state, destructively mutated and undone in place within a single `Draw()` call via `path` (which tracks exactly which nodes were touched so only those are restored); two concurrent `Draw()` calls racing on that mutate-then-undo sequence can leave `tree` **permanently diverged** from its invariants, not merely return a wrong sample once. Use a separate `RSTree` instance per goroutine, or externally synchronize access. A similar concurrency caveat applies to [`Exact`](../exact/README.md), though its restore mechanism is architecturally different: this package's `path`/`tree` fields restore via an additive parent-pointer walk (order-independent, so no sort is ever needed), whereas `Exact`'s undo-log restores by recomputing touched ancestors bottom-up, which needs a sort to get the right order — and, unlike this package, `Exact` also has an eager-copy fallback for when that sort gets expensive.
 
 ## Parameters
 

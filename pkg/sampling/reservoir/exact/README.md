@@ -9,11 +9,20 @@ Exact weighted random sampling without replacement (WRSwR) using a binary tree o
 - **Year**: 1980
 - **Venue**: SIAM Journal on Computing, Vol. 9, No. 1, pp. 111-113
 - **Core Principle**: Builds a binary tree of weight sums over the input; drawing descends the tree using a random value against each node's left-subtree sum, then zeroes the sampled leaf and recomputes ancestor sums in $O(\log n)$.
-- **Complexity**: $O(k \log n)$ per `Draw()` call ($O(n)$ construction).
+- **Complexity**: $O(k \log n)$ per `Draw()` call via the undo-log restore strategy, or $O(n)$ via the eager-copy restore strategy ($O(n)$ construction either way) — see Go Implementation Details below for which one a given instance uses.
+
+## Go Implementation Details
+
+`New` picks once, per instance, between two restore strategies for `Draw()`, based on the ratio between the tree size and a draw's worst-case touched-node count ($k \times \text{levels}$):
+
+- **Undo-log** (small $k$ relative to $n$): logs exactly which leaf and ancestor indices a draw touches and restores only those afterward. Cheap per call, but the restore pass needs the touched ancestors in dependency order, which costs a sort.
+- **Eager copy** (large $k$ relative to $n$): copies the whole tree into scratch at the start of every call instead. A single vectorized `copy()` has no per-element overhead, so once the touched set is a non-trivial fraction of the tree, this wins — sometimes by a wide margin — despite being the asymptotically worse $O(n)$.
+
+Benchmarked across the full $N \in \{10^3, 10^4, 10^5, 10^6\} \times k \in \{10, 100, 1000\}$ sweep, the ratio $\frac{\text{len(tree)}}{k \times \text{levels}}$ cleanly separates every measured win from every measured loss, with a wide margin on both sides of the chosen threshold.
 
 ## Concurrency
 
-`Exact` is **not safe for concurrent `Draw()` calls** on one instance, and this is deferred future work rather than fixed. `Draw()` destructively mutates its own persistent working tree in place and then undoes the mutation via an undo-log before returning; two concurrent `Draw()` calls racing on that mutate-then-undo sequence can leave the sampler's internal state **permanently corrupted**, not just return a wrong sample once. Use a separate `Exact` instance per goroutine, or externally synchronize access. The same caveat applies to [`RSTree`](../rstree/README.md), whose implementation this package's undo-log mirrors.
+`Exact` is **not safe for concurrent `Draw()` calls** on one instance, and this is deferred future work rather than fixed. Whichever restore strategy an instance uses, `Draw()` destructively mutates its own persistent working tree in place before restoring it (via the undo-log or via a fresh copy, see above); two concurrent `Draw()` calls racing on that mutate-then-restore sequence can leave the sampler's internal state **permanently corrupted**, not just return a wrong sample once. Use a separate `Exact` instance per goroutine, or externally synchronize access. A similar concurrency caveat applies to [`RSTree`](../rstree/README.md), though its restore mechanism is architecturally different (an additive parent-pointer walk, not a sort-based recompute) and doesn't share this package's eager-copy fallback or its threshold-based choice between the two.
 
 ## Parameters
 
