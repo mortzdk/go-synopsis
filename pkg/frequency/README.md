@@ -164,7 +164,7 @@ Implements `Query` directly.
 
 ## Performance Optimization: Power-of-Two Widths
 
-For Count-Min, Count-Min-CU, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations that provide a **~1.5–2× speedup** in Update and Point hot paths (benchmarked in [`frequency_benchmark_test.go`](frequency_benchmark_test.go)). Count-Sketch also supports `InitFixed` with a power-of-two width, but sees a much smaller and less consistent gain in practice (**~1.0–1.3× on average**): its per-row sign-hash computation and median-based `Point` extraction dominate the hot path, so shaving the width-reduction modulo contributes proportionally less:
+For Count-Min, Count-Min-CU, and Count-Median, using `InitFixed` with a power-of-two width enables bit-shift hashing optimizations in Update and Point hot paths (benchmarked in [`frequency_benchmark_test.go`](frequency_benchmark_test.go)), but the gain is config-dependent rather than a flat guarantee: most configurations see roughly **1.1–1.3×**, occasionally reaching **~1.6–1.8×**. Count-Median in particular can go the other way in some configurations — its larger per-row median-finding cost sometimes outweighs the modulo savings entirely, making its power-of-two variant measurably *slower* (observed as low as **~0.82×**). Count-Sketch also supports `InitFixed` with a power-of-two width, but sees a much smaller and less consistent gain in practice (**~1.0–1.3× on average**): its per-row sign-hash computation and median-based `Point` extraction dominate the hot path, so shaving the width-reduction modulo contributes proportionally less:
 
 ```go
 width := int64(1 << 10) // 1024

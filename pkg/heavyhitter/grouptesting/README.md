@@ -209,9 +209,9 @@ the hash engine:
 | `k=100, phi=0.01, eps=0.002, delta=0.05` | Uniform | 564.1 | 33,179 | 4,576,536 | 100% |
 | `k=100, phi=0.01, eps=0.002, delta=0.05` | Skewed | 376.4 | 61,109 | 4,576,536 | 100% |
 | `k=100, phi=0.01, eps=0.002, delta=0.05` | Sparse | 279.1 | 46,437 | 4,576,536 | 100% |
-| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Uniform | 2,058 | 1,518,653 | 62,400,664 | 100% |
-| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Skewed | 962.6 | 1,962,151 | 62,400,664 | 100% |
-| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Sparse | 442.8 | 1,566,674 | 62,400,664 | 100% |
+| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Uniform | 2,058 | 339,742 | 62,400,664 | 100% |
+| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Skewed | 962.6 | 535,309 | 62,400,664 | 100% |
+| `k=1000, phi=0.001, eps=0.0002, delta=0.05` | Sparse | 442.8 | 309,010 | 62,400,664 | 100% |
 
 `Update` throughput scales inversely with how concentrated the stream is
 (Sparse/Skewed arrival patterns benefit from better cache behavior on the
