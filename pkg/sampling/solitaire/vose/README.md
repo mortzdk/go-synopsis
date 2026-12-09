@@ -45,10 +45,10 @@ weight distributions.
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across distributions): `Vose.Draw()`
-ran 16.8-34.4 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
+ran 6.94-15.59 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
 weights with a constant 160,048 bytes of table space (16 bytes/item at
 every `N` tested, up to 16,000,048 bytes / 16 bytes/item at
-`N=1,000,000`) - matching [`walkers`](../walkers) (17.2-25.3 ns/op, same
+`N=1,000,000`) - matching [`walkers`](../walkers) (9.28-18.67 ns/op, same
 footprint) within measurement noise, since both share the identical
 cutoff/alias draw path. Choose `Vose` over `Walkers` when construction-time
 robustness matters more than a marginal constant-factor difference in

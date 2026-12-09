@@ -26,8 +26,20 @@ import (
 // therefore narrower, mantissa bits for both the index and the rejection
 // draw. The large-sum branch compares lo directly against the raw stored
 // weight (both are already scaled to the same 2^64 denominator, since w is
-// always 64); the small-sum branch uses a precomputed fixed-point cutoff,
-// identical in spirit to systematic.go/succinct.go's acceptCutoff.
+// always 64).
+//
+// The small-sum branch's rejection-test cutoff is decoded from weights (the
+// compressed, bit-packed representation already built in New - see acceptCutoff
+// below) on every Draw call, rather than cached in a separate owned []uint64
+// of the same length (an earlier version of this file did that, identical in
+// spirit to systematic.go/succinct.go's own acceptCutoff cache). weights
+// already stores this exact information, just packed at w or w-c bits per
+// item instead of a flat 64 bits, and the whole point of that packing is to
+// keep this structure's size close to the paper's succinct bound; a separate
+// full-width cache duplicates that same O(n) words of data a second time,
+// which is exactly the per-item redundancy succinctness exists to avoid - see
+// succinct.go's own doc comment for the fuller version of this argument,
+// which applies identically here.
 type Nonsystematic struct {
 	n       int
 	c       uint8
@@ -41,10 +53,25 @@ type Nonsystematic struct {
 	bRank   bitvector.Rank
 	rng     urand.Source
 	// Cached fields
-	acceptCutoff []uint64 // small-sum case only
-	w64          uint64
-	wc64         uint64
-	totalB       uint64 // small-sum case only
+	w64      uint64
+	wc64     uint64
+	totalB   uint64  // small-sum case only
+	nOverSum float64 // small-sum case only
+}
+
+// acceptCutoff computes the fixed-point accept cutoff for a decoded weight
+// w, identical in spirit to succinct.go's own acceptCutoff: accept iff
+// lo >= cutoff, where cutoff = (1-frac)*2^64 and frac is the fractional
+// part of w*nOverSum. Kept as a small, simple function so the compiler can
+// inline it into Draw's hot path.
+func acceptCutoff(w uint64, nOverSum float64) uint64 {
+	val := float64(w) * nOverSum
+	frac := val - float64(int(val))
+	oneMinusFrac := 1.0 - frac
+	if oneMinusFrac >= 1.0 {
+		return ^uint64(0)
+	}
+	return uint64(oneMinusFrac * 18446744073709551616.0)
 }
 
 // New returns a new Nonsystematic sampler.
@@ -138,27 +165,7 @@ func New(weights []uint64, rng urand.Source) *Nonsystematic {
 		ns.bBv = bBv
 		ns.bRank = rank9.New(bBv)
 		ns.totalB = bBv.Bits() - 1
-
-		// Precompute, for each original item, the fixed-point accept
-		// cutoff used on the designated rejection-test slot of that
-		// item's run: accept iff lo >= cutoff, where cutoff =
-		// (1-frac)*2^64 and frac is the fractional part of
-		// weights[i]*nOverSum. weights[i] is used directly here (rather
-		// than re-deriving it from the compressed bitvector, as Draw used
-		// to) since the compression is lossless and decodes back to the
-		// exact same value.
-		acceptCutoff := make([]uint64, n)
-		for i, weight := range weights {
-			val := float64(weight) * nOverSum
-			frac := val - float64(int(val))
-			oneMinusFrac := 1.0 - frac
-			if oneMinusFrac >= 1.0 {
-				acceptCutoff[i] = ^uint64(0)
-			} else {
-				acceptCutoff[i] = uint64(oneMinusFrac * 18446744073709551616.0)
-			}
-		}
-		ns.acceptCutoff = acceptCutoff
+		ns.nOverSum = nOverSum
 	}
 
 	return ns
@@ -190,7 +197,18 @@ func (ns *Nonsystematic) Draw() uint64 {
 
 			bit, _ := ns.bBv.Uint8(k, 1)
 			if k == 0 || bit == 1 {
-				if lo < ns.acceptCutoff[res] {
+				countHigh := ns.iRank.Rank(res)
+				offset := countHigh*ns.w64 + (res-countHigh)*ns.wc64
+
+				var p uint64
+				bitI, _ := ns.iBv.Uint8(res, 1)
+				if bitI == 1 {
+					p, _ = ns.weights.Uint64(offset, ns.w64)
+				} else {
+					p, _ = ns.weights.Uint64(offset, ns.wc64)
+				}
+
+				if lo < acceptCutoff(p, ns.nOverSum) {
 					continue
 				}
 			}
@@ -203,7 +221,7 @@ func (ns *Nonsystematic) Draw() uint64 {
 func (ns *Nonsystematic) Space() uint64 {
 	total := ns.weights.Space() + uint64(unsafe.Sizeof(*ns))
 	if !ns.t {
-		total += ns.iBv.Space() + ns.iRank.Space() + ns.bBv.Space() + ns.bRank.Space() + uint64(cap(ns.acceptCutoff))*8
+		total += ns.iBv.Space() + ns.iRank.Space() + ns.bBv.Space() + ns.bRank.Space()
 	}
 	return total
 }

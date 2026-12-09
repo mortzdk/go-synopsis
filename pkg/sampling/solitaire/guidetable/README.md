@@ -48,17 +48,17 @@ CDF.
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across distributions): `GuideTable.Draw()`
-ran 24.0-35.3 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
+ran 14.13-28.11 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
 weights (120,080 bytes, 12 bytes/item - a constant footprint at every `N`
 and distribution tested), generally slower than the alias-method packages
-at the same `N` - [`walkers`](../walkers) 17.2-25.3 ns/op,
-[`vose`](../vose) 16.8-34.4 ns/op, [`quantized`](../quantized) 15.2-24.0
+at the same `N` - [`walkers`](../walkers) 9.28-18.67 ns/op,
+[`vose`](../vose) 6.94-15.59 ns/op, [`quantized`](../quantized) 7.41-15.56
 ns/op - but consistently faster than [`systematic`](../systematic)
-(46.1-58.2 ns/op) and competitive with [`fivetable`](../fivetable)
-(28.4-44.0 ns/op, but at 267-354 bytes/item vs. `GuideTable`'s constant
-12). At `N=100,000`, `GuideTable` measured 53.6-65.6 ns/op across
+(27.54-42.67 ns/op) and competitive with [`fivetable`](../fivetable)
+(10.17-26.60 ns/op, but at 267-354 bytes/item vs. `GuideTable`'s constant
+12). At `N=100,000`, `GuideTable` measured 21.54-37.02 ns/op across
 distributions (1,200,080 bytes, still 12 bytes/item), and at
-`N=1,000,000` uniform it measured 135.3 ns/op (12,000,080 bytes) - its
+`N=1,000,000` uniform it measured 69.52 ns/op (12,000,080 bytes) - its
 scan length, unlike the alias method's strict `O(1)` worst case, grows
 somewhat with weight skew and `N`, visible in the widening gap to
 `quantized` at larger sizes.

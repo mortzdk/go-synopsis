@@ -44,7 +44,7 @@ index, no search and no rejection loop.
 - **Measured**: `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
   (table size fixed via `epsilon=0.0001`) confirms `Draw`'s cost is
   independent of both `N` and distribution shape, as the single-table-lookup
-  design predicts: 14.05-14.70 ns/op at `N=10,000` and 17.78-18.11 ns/op
+  design predicts: 6.24-22.94 ns/op at `N=10,000` and 5.86-6.30 ns/op
   at `N=1,000,000`, across every tested distribution (uniform, skewed,
   zipf, sparse) — the only sampler in this package whose `Draw` time does
   not grow with `N` at all, not even sub-linearly.

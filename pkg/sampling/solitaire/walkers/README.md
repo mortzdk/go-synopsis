@@ -44,20 +44,20 @@ and one fixed-point comparison - no loop, no CDF scan.
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across distributions): `Walkers.Draw()`
-ran 17.2-25.3 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
+ran 9.28-18.67 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
 weights, using a constant 160,048 bytes (16 bytes/item regardless of `N` or
-distribution) - essentially tied with [`vose`](../vose) (16.8-34.4 ns/op,
+distribution) - essentially tied with [`vose`](../vose) (6.94-15.59 ns/op,
 same table layout and footprint) since both packages share the identical
 `entry`/`bits.Mul64` draw path and differ only in how the alias table is
 *constructed*. Both scale the same way: at `N=1,000,000` uniform, `Walkers`
-measured 67.4 ns/op at 16,000,048 bytes (still 16 bytes/item). Use
+measured 49.89 ns/op at 16,000,048 bytes (still 16 bytes/item). Use
 `Walkers` (or `vose`) as the default choice for exact `O(1)` sampling with
 compact, predictable `2N`-word memory: both are dramatically smaller than
 [`fivetable`](../fivetable) (267-360 bytes/item depending on distribution
 and `N`) and avoid the per-draw linear-scan tail of
 [`guidetable`](../guidetable) (12 bytes/item, but scan length varies with
 weight skew) or the rejection-loop retries of
-[`systematic`](../systematic) (22-24 bytes/item, 46-205 ns/op depending on
+[`systematic`](../systematic) (14-16 bytes/item, 27.54-96.71 ns/op depending on
 `N`). Prefer [`quantized`](../quantized) instead when the host environment
 should avoid floating-point entirely even during construction, or simply
 for better throughput and half the memory - `quantized` applies this same

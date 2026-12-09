@@ -49,25 +49,28 @@ decides whether to accept or redraw.
   a true worst-case-`O(1)` alias table.
 - **Space**: `O(n)` - the array `A` has length between `n` and roughly
   `2n` (each item contributes `floor(w_i*n/sum)+1` slots), plus one
-  `uint64` `acceptCutoff` per item and a copy of the original `weights`
-  slice. Measured at 22-24 bytes/item across all tested `N` and
-  distributions (uniform, skewed, zipf, sparse) - notably stable compared
-  to [`fivetable`](../fivetable)'s highly distribution-dependent footprint.
+  `uint64` `acceptCutoff` per item. (An earlier version of this file also
+  retained the caller's `weights` slice as a field, but never read it after
+  construction - `Draw` only ever needs `A`/`acceptCutoff` - so it was
+  dropped as pure dead weight, not a space/speed tradeoff.) Measured at
+  14-16 bytes/item across all tested `N` and distributions (uniform,
+  skewed, zipf, sparse) - notably stable compared to
+  [`fivetable`](../fivetable)'s highly distribution-dependent footprint.
 
 ## When to Use
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across distributions):
-`Systematic.Draw()` ran 46.1-58.2 ns/op for `N=10,000` across
-uniform/skewed/zipf/sparse weights (220,096-240,096 bytes, 22-24
-bytes/item), and 83.6-116.5 ns/op at `N=100,000` (2,185,696-2,400,096
-bytes, still 22-24 bytes/item) - slower than the alias-method packages at
-comparable sizes ([`walkers`](../walkers) 17.2-61.2 ns/op,
-[`vose`](../vose) 16.8-72.9 ns/op, [`quantized`](../quantized) 15.2-35.4
+`Systematic.Draw()` ran 27.54-42.67 ns/op for `N=10,000` across
+uniform/skewed/zipf/sparse weights (140,064-160,064 bytes, 14-16
+bytes/item), and 34.10-53.87 ns/op at `N=100,000` (1,385,664-1,600,064
+bytes, still 14-16 bytes/item) - slower than the alias-method packages at
+comparable sizes ([`walkers`](../walkers) 8.66-29.24 ns/op,
+[`vose`](../vose) 6.94-43.86 ns/op, [`quantized`](../quantized) 7.41-36.36
 ns/op across `N=10,000` to `N=100,000`) due to the occasional
 rejection-loop retry on first-occurrence array slots. At `N=1,000,000`
-uniform, `Systematic` measured 205.5 ns/op (24,000,096 bytes). Its
-measured per-item space (22-24 bytes) sits between the alias methods'
+uniform, `Systematic` measured 96.71 ns/op (16,000,064 bytes). Its
+measured per-item space (14-16 bytes) sits between the alias methods'
 8-16 bytes/item and [`guidetable`](../guidetable)'s constant 12
 bytes/item, and far below [`fivetable`](../fivetable)'s 132-360
 bytes/item at the same sizes.

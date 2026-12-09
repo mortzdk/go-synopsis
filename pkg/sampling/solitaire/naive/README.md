@@ -36,9 +36,9 @@ original item order, with no sorting, tree structure, or lookup table.
 - **Measured**: `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
   shows `Draw`'s cost is highly sensitive to where in the *original* index
   order the heavy items happen to fall — not a deliberate ordering, just
-  incidental to the input. At `N=10,000`: 9415 ns/op (uniform), 13363
-  ns/op (skewed), 1886 ns/op (zipf), 12295 ns/op (sparse). At
-  `N=1,000,000`: roughly 0.9-1.1 ms/op across all four distributions. The
+  incidental to the input. At `N=10,000`: 4267 ns/op (uniform), 7248
+  ns/op (skewed), 917.9 ns/op (zipf), 3966 ns/op (sparse). At
+  `N=1,000,000`: roughly 0.50-0.63 ms/op across all four distributions. The
   zipf case's unusually low cost at `N=10,000` reflects that the test
   generator happens to place the heaviest-weighted item at a low index,
   which `Naive`'s original-order scan reaches quickly — a coincidence of
@@ -51,7 +51,7 @@ original item order, with no sorting, tree structure, or lookup table.
 Use `Naive` as a correctness baseline, for very small `n`, or whenever the
 weight distribution is close to uniform — the measured numbers above show
 it is not just simpler than [`venkatraman`](../venkatraman) but actually
-*faster* under uniform weights at scale (1,117,365 ns/op vs. 3,135,544
+*faster* under uniform weights at scale (503,263 ns/op vs. 668,352
 ns/op at `N=1,000,000`), since `Venkatraman`'s sort and extra permutation
 array buy nothing when no item dominates the weight, while still costing
 an extra array's worth of cache pressure per `Draw`. Prefer `Venkatraman`

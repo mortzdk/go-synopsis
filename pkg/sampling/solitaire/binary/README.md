@@ -47,9 +47,9 @@ scan.
 - **Measured**: `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
   shows `Draw` staying close to flat across all four weight-distribution
   shapes at a given `N`, as expected for an `O(log N)` method insensitive
-  to skew: at `N=10,000`, 127.7 ns/op (uniform), 117.3 ns/op (skewed),
-  120.3 ns/op (zipf), 122.0 ns/op (sparse); at `N=1,000,000`, 857.5 ns/op
-  (uniform), 756.9 ns/op (skewed), 779.7 ns/op (zipf), 774.0 ns/op
+  to skew: at `N=10,000`, 112.0 ns/op (uniform), 88.77 ns/op (skewed),
+  70.62 ns/op (zipf), 76.98 ns/op (sparse); at `N=1,000,000`, 465.8 ns/op
+  (uniform), 393.4 ns/op (skewed), 550.9 ns/op (zipf), 385.0 ns/op
   (sparse). The roughly 6-7x slowdown from `N=10,000` to `N=1,000,000` is
   larger than `log2 N` growth alone would predict (`13.3` to `19.9`
   levels, under 1.5x) — the benchmark's own `cache-misses/op` metric

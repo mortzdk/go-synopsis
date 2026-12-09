@@ -1,11 +1,14 @@
 # Nonsystematic (Bringmann & Larsen Non-Systematic Succinct Sampling)
 
 Exact sampling from a discrete distribution using the "non-systematic"
-(randomized slot assignment) succinct construction from the same paper as
-[`succinct`](../succinct), splitting into two code paths — a plain-weight
-large-sum case and a bitvector-compressed small-sum case — so that overall
-redundancy over the information-theoretic minimum stays down to a single
-bit, while `Draw()` still runs in expected `O(1)` time.
+succinct construction from the same paper as [`succinct`](../succinct),
+splitting into two code paths — a plain-weight large-sum case and a
+bitvector-compressed small-sum case — so that overall redundancy over the
+information-theoretic minimum stays down to a single bit, while `Draw()`
+still runs in expected `O(1)` time. See the top-level
+[`solitaire` README](../README.md#concepts) for what "non-systematic"
+actually means in this paper (it is about whether `Draw()` may read the
+original weights, not about how slots are assigned - see the note below).
 
 ## Theoretical Foundation
 
@@ -22,11 +25,15 @@ bit, while `Draw()` still runs in expected `O(1)` time.
   the small-sum case, each weight is compressed to either `w` or `w-c` bits
   (flagged by a 1-bit-per-item indicator bitvector with its own rank index)
   and sampling proceeds via the same conceptual-array-plus-rank-query
-  scheme as `succinct`, but with slots assigned non-systematically (the
-  paper's distinguishing construction from the systematic variant) rather
-  than in a fixed, item-order run. Together these bound total redundancy to
-  a single extra bit over the theoretical optimum in both the systematic
-  and non-systematic read-only settings.
+  scheme as `succinct`, including the same fixed, in-order boundary-marker
+  bitvector construction - "non-systematic" here does not mean slots are
+  placed differently. What makes this case non-systematic, in the paper's
+  own terms (see the top-level [`solitaire` README](../README.md#concepts)),
+  is that `Draw()` is not given read access to the original weights at all,
+  only to whatever `New()` encoded into this structure's own output; this
+  compressed `w`/`w-c`-bit representation is that encoding; a systematic
+  structure like `succinct` instead keeps a reference to the caller's
+  weights and is allowed to read it directly at `Draw()` time.
 - **Note**: This package shares a real, two-part correctness history with
   `succinct`, worth being explicit about. `succinct.go`'s "is this slot an
   item's first occurrence" off-by-one (`bv.Uint8(k+1, 1)` instead of
@@ -58,23 +65,42 @@ bit, while `Draw()` still runs in expected `O(1)` time.
 - **Time**: `New` is `O(n)`. `Draw` is expected `O(1)` on both branches:
   the large-sum path is a single Bernoulli test per uniform index draw with
   no rank query at all; the small-sum path mirrors `succinct`'s expected-`O(1)`
-  rank-plus-rejection scheme. Measured single-core `BenchmarkDraw`
-  (`n=10,000`, small-sum/compressed path): **117.4 ns/op, 0 allocs/op**.
+  rank-plus-rejection scheme, including (see `succinct`'s own README for the
+  fuller argument) decoding each rejection-test cutoff on demand in `Draw`
+  from the already-compressed `weights` bitvector, rather than caching it a
+  second time in a separately-owned `[]uint64` — a cache that would
+  duplicate exactly the per-item redundancy this compressed representation
+  exists to avoid. Both the `bBv` boundary-slot check and the `iBv`
+  large/small-item check read their bit through the `Bitvector` interface's
+  `Uint8` method, like every other bitvector access in this package, even
+  though `bRank.Rank(k+1)`/`iRank.Rank(res)` happen to load the same
+  underlying word internally; a version of this file existed briefly that
+  instead read those bits directly off each bitvector's backing `[]uint64`
+  to skip that nominally redundant fetch, but it was reverted for the same
+  reason as `succinct`'s equivalent change (see its README) - going around
+  the shared `Bitvector` abstraction isn't worth the coupling for a
+  narrowly-scoped speedup. Measured single-core `BenchmarkDraw`
+  (`n=10,000`, small-sum/compressed path): roughly **90-92 ns/op, 0 allocs/op**.
   Measured single-core `BenchmarkDrawLargeSum` (`n=16`, weights chosen to
-  satisfy condition `(*)`): **2155 ns/op, 0 allocs/op** — this path's
-  amortized cost is `2^w / weight` expected retries per accepted draw, so
-  it is fast only when per-item weights are a large fraction of `2^w`; the
-  benchmark's weights (`1<<58` out of `2^64`) deliberately sit far enough
-  below that to need roughly 64 retries per successful draw, illustrating
-  the cost rather than a typical case. The shared
-  `BenchmarkLargeDistributions` suite (small-sum path, since none of its
-  four distributions trigger condition `(*)`) confirms the small-sum path
-  stays roughly flat as `N` grows: 132.3 ns/op (`N=10,000`, uniform) to
-  259.5 ns/op (`N=1,000,000`, uniform).
+  satisfy condition `(*)`, large-sum path): **~564-568 ns/op, 0 allocs/op**
+  — this path's amortized cost is `2^w / weight` expected retries per
+  accepted draw, so it is fast only when per-item weights are a large
+  fraction of `2^w`; the benchmark's weights (`1<<58` out of `2^64`)
+  deliberately sit far enough below that to need roughly 64 retries per
+  successful draw, illustrating the cost rather than a typical case. The
+  shared `BenchmarkLargeDistributions` suite (small-sum path, since none of
+  its four distributions trigger condition `(*)`) shows the small-sum
+  path's cost growing sub-linearly with `N`: 90.69 ns/op (`N=10,000`,
+  uniform) to roughly 148-152 ns/op (`N=1,000,000`, uniform).
 - **Space**: `O(n)` bits of actual weight storage (`w` or `w-c` bits per
   item, chosen per item) plus, in the small-sum case, two `rank9` indexes
   over `O(n)`-bit marker bitvectors — the same succinct, single-redundant-bit
   profile as `succinct`, just split across two regimes instead of one.
+  Measured on `BenchmarkLargeDistributions`, uniform distribution (small-sum
+  path): **76,312 bytes** at `N=10,000` and **7,594,120 bytes** at
+  `N=1,000,000` — scales linearly with `n` at roughly 7-8 bytes/item (the
+  `w`/`w-c`-bit compressed weight storage itself, not a redundant cache on
+  top of it).
 
 ## When to Use
 

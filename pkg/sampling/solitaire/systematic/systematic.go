@@ -24,10 +24,8 @@ import (
 // reusing a float64's shared, and therefore narrower, mantissa bits for
 // both the index and the rejection draw.
 type Systematic struct {
-	weights      []uint64
 	a            []uint32
 	acceptCutoff []uint64
-	nOverSum     float64
 	rng          urand.Source
 }
 
@@ -82,10 +80,8 @@ func New(weights []uint64, rng urand.Source) *Systematic {
 	}
 
 	return &Systematic{
-		weights:      weights,
 		a:            a,
 		acceptCutoff: acceptCutoff,
-		nOverSum:     nOverSum,
 		rng:          rng,
 	}
 }
@@ -112,5 +108,5 @@ func (s *Systematic) Draw() uint64 {
 
 // Space returns the memory usage in bytes of the data structure.
 func (s *Systematic) Space() uint64 {
-	return uint64(cap(s.a))*4 + uint64(cap(s.acceptCutoff))*8 + uint64(unsafe.Sizeof(*s)) + uint64(cap(s.weights))*8
+	return uint64(cap(s.a))*4 + uint64(cap(s.acceptCutoff))*8 + uint64(unsafe.Sizeof(*s))
 }

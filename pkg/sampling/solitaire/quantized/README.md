@@ -44,12 +44,12 @@ probabilities, so `Draw()` - and, unlike [`vose`](../vose) and
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across distributions): `Quantized.Draw()`
-ran 15.2-24.0 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
+ran 7.41-15.56 ns/op for `N=10,000` across uniform/skewed/zipf/sparse
 weights using a constant 80,072 bytes (8 bytes/item) - faster *and* using
-half the memory of [`vose`](../vose) (16.8-34.4 ns/op, 160,048 bytes) and
-[`walkers`](../walkers) (17.2-25.3 ns/op, 160,048 bytes) over the same
-inputs; the gap persists at `N=1,000,000` uniform (Quantized 54.7 ns/op /
-8,000,072 bytes vs. Vose 71.9 ns/op / 16,000,048 bytes and Walkers 67.4
+half the memory of [`vose`](../vose) (6.94-15.59 ns/op, 160,048 bytes) and
+[`walkers`](../walkers) (9.28-18.67 ns/op, 160,048 bytes) over the same
+inputs; the gap persists at `N=1,000,000` uniform (Quantized 15.92 ns/op /
+8,000,072 bytes vs. Vose 46.80 ns/op / 16,000,048 bytes and Walkers 49.89
 ns/op / 16,000,048 bytes). This makes `Quantized` the preferred default
 among this package's alias-method implementations whenever `n` fits in
 32-bit indices and the caller does not need `float64`-precision weight

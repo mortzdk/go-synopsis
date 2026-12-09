@@ -47,8 +47,8 @@ with no multiplication, division, or floating-point arithmetic at all.
 
 Measured via `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
 (`-benchtime=1s`, one consistent run across uniform/skewed/zipf/sparse
-weights): at `N=10,000`, `FiveTable.Draw()` ran 28.4-44.0 ns/op depending
-on distribution, versus `walkers` (17.2-25.3 ns/op) and `vose` (16.8-34.4
+weights): at `N=10,000`, `FiveTable.Draw()` ran 10.17-26.60 ns/op depending
+on distribution, versus `walkers` (9.28-18.67 ns/op) and `vose` (6.94-15.59
 ns/op) over the same inputs - comparable or somewhat slower at this size.
 Its measured `Space()` was **3,400,140 bytes for 10,000 uniform items**
 (340 bytes/item) versus 160,048 bytes (16 bytes/item) for `walkers`/`vose`

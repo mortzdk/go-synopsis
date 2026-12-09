@@ -2,6 +2,57 @@
 
 `solitaire` provides high-performance algorithms for sampling from a discrete distribution. Given a set of weights $w_1, w_2, \dots, w_n$, these algorithms allow drawing an index $i$ with probability $p_i = \frac{w_i}{\sum w_j}$.
 
+## Concepts
+
+The **Type** column below separates two independent distinctions worth
+being explicit about, since package names alone don't make either one
+obvious.
+
+**Exact vs. Approximate.** Every implementation except [`additive`](./additive/README.md)
+draws index $i$ with probability *exactly* $w_i / \sum w_j$ (to within
+floating/fixed-point precision). `Additive` instead quantizes the
+distribution into a flat table of `ceil(1/epsilon)` slots up front
+(Marsaglia, 1963) — `Draw()` becomes a single table lookup with no search
+or rejection loop at all, at the cost of a small, tunable, bounded
+rounding error (at most roughly `epsilon` per item) instead of an exact
+match to the true distribution.
+
+**Systematic vs. Non-systematic.** This is Bringmann & Larsen's (2013)
+own terminology for [`systematic`](./systematic/README.md),
+[`succinct`](./succinct/README.md), and [`nonsystematic`](./nonsystematic/README.md),
+and it is *not* about whether slot placement is randomized — all three
+place items' conceptual slots in the same fixed, in-order, deterministic
+way. The distinction the paper actually draws is about **what the query
+algorithm is allowed to read**:
+
+- In the **systematic case** (`systematic`, `succinct`), the original
+  weights remain read-only and available at `Draw()` time, so the
+  structure's redundancy is measured only in *extra* bits on top of that
+  input — it is not charged for the input itself. Both packages exploit
+  this: `systematic` keeps a flat `O(n)`-word conceptual array, `succinct`
+  instead keeps only a bitvector-plus-rank-index marking that array's
+  boundaries and a reference to the caller's own weights slice, decoding
+  each item's rejection-test fraction from it on every `Draw()` call
+  rather than caching it — see [`succinct`](./succinct/README.md)'s own
+  README for why that specific tradeoff was chosen over a faster,
+  separately-owned cache.
+- In the **non-systematic case** (`nonsystematic`), the query algorithm is
+  *not* given access to the original weights at all — only to whatever
+  the preprocessing step encoded into the structure's own output. The
+  structure must therefore be fully self-contained: `nonsystematic`
+  compresses each weight into its own bit-packed representation (`w` or
+  `w-c` bits per item, per the paper's large-sum/small-sum split) rather
+  than retaining any reference to the caller's slice, because the paper's
+  own model does not allow it to.
+
+This is a genuine, proven separation, not an implementation detail: the
+paper shows a non-systematic structure can reach a single bit of
+redundancy over the information-theoretic minimum (Theorem 1.4), a bound
+proved impossible to reach for *any* systematic structure (Theorem 1.2).
+`succinct`, despite being "succinct" in name, is still bound by the
+weaker systematic-case trade-off precisely because it is allowed to (and
+does) lean on read access to the caller's own weights.
+
 ## Implementations
 
 All algorithms are implemented in their own subpackages and follow a standard `New(weights, ...urand.Source)` constructor pattern.

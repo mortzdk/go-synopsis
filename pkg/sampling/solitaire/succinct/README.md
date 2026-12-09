@@ -53,13 +53,35 @@ item while still answering `Draw()` in expected `O(1)` time.
 - **Space**: succinct in the information-theoretic sense — a bitvector of
   `totalB` bits (`totalB` is `O(n)`, not `O(sum)`) plus the `rank9` index's
   constant-factor overhead over the raw bitvector, versus the `O(n log n)`
-  extra bits of a classic alias table. A measured `BenchmarkDraw` over
-  `n=10,000` weights ran at **166.8 ns/op, 0 allocs/op** (single-core,
-  `go test ./pkg/sampling/solitaire/succinct/... -bench BenchmarkDraw`).
-  The shared `BenchmarkLargeDistributions` suite confirms this stays
-  roughly flat as `N` grows across distribution shapes: 170.8 ns/op
-  (`N=10,000`, uniform) to 269.2 ns/op (`N=1,000,000`, uniform) — far
-  below the linear growth a naive scan would show.
+  extra bits of a classic alias table. `New` keeps a reference to the
+  caller's own `weights` slice and decodes each rejection-test cutoff from
+  it on demand in `Draw`, rather than precomputing and separately owning a
+  full `[]uint64` of per-item cutoffs — the latter is measurably faster per
+  call (no float64 work on the hot path) but duplicates an `O(n)`-*word*
+  array on top of the `O(n)`-*bit* structure that is this type's entire
+  reason to exist, which defeats its own succinctness claim far more than
+  it's worth; see the type's doc comment for the fuller argument and why
+  this package's own reference implementation (`succinct.c`) makes the same
+  choice. Measured on the `BenchmarkLargeDistributions` suite, uniform
+  distribution: **3,320 bytes** at `N=10,000` and **312,696 bytes** at
+  `N=1,000,000` — space grows linearly with `n` at roughly **2.5 bits per
+  item**, genuinely succinct, not the `~8 bytes/item` a cached cutoff array
+  would add on top. `Draw` cost grows correspondingly (sub-linearly in `n`,
+  from the `rank9` query and the on-demand cutoff decode): **61.82 ns/op**
+  (`N=10,000`) to **135.8 ns/op** (`N=1,000,000`), both 0 allocs/op. A
+  standalone `BenchmarkDraw` over `n=10,000` weights runs at roughly
+  **65-67 ns/op, 0 allocs/op** (single-core,
+  `go test ./pkg/sampling/solitaire/succinct/... -bench BenchmarkDraw`). The
+  "is `k` an item's designated boundary slot" check reads that bit through
+  the `Bitvector` interface's `Uint8` method, the same as every other
+  bitvector access in this package, even though `rank9.Rank(k+1)` happens to
+  load the same underlying word internally; a version of this file existed
+  briefly that instead read the bit directly off the bitvector's backing
+  `[]uint64` to skip that nominally redundant fetch, saving roughly 20-27%
+  of `Draw`'s cost, but it was reverted - going around the shared
+  `Bitvector` abstraction for one read couples this file to
+  `wordvector.Wordvector`'s specific bit layout for a modest, narrowly-scoped
+  win that isn't worth that coupling.
 
 ## When to Use
 

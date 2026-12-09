@@ -44,11 +44,11 @@ heaviest-weight items first.
   indices (`perm`).
 - **Measured**: `go test ./pkg/sampling/solitaire/... -bench BenchmarkLargeDistributions`
   shows the expected-case payoff from descending-probability sorting is
-  large and strongly distribution-dependent. At `N=10,000`: 9512 ns/op
+  large and strongly distribution-dependent. At `N=10,000`: 7323 ns/op
   (uniform — no distribution-shape benefit, since every item has equal
-  probability and the scan still averages roughly `N`/2 entries), 8124
-  ns/op (skewed), 1914 ns/op (zipf), 1403 ns/op (sparse). At `N=1,000,000`:
-  3,135,544 ns/op (uniform) down to 102,523 ns/op (sparse) and 1,059,813
+  probability and the scan still averages roughly `N`/2 entries), 3942
+  ns/op (skewed), 772.2 ns/op (zipf), 459.2 ns/op (sparse). At `N=1,000,000`:
+  668,352 ns/op (uniform) down to 55,033 ns/op (sparse) and 538,152
   ns/op (zipf) — one to two orders of magnitude faster than the uniform
   case at the same `N`, once a small number of items actually dominate the
   weight for the sort to exploit.
@@ -64,8 +64,8 @@ methods for realistic (Zipf-like, skewed) distributions, though it does not
 change the `O(n)` worst case. For a uniform or near-uniform distribution
 where no sort order helps, prefer `naive` outright: the measured numbers
 above show `Venkatraman` is not merely "no better" than `naive` under
-uniform weights but measurably *worse* at large `N` (3,135,544 ns/op vs.
-`naive`'s 1,117,365 ns/op at `N=1,000,000`) — the extra `perm` indirection
+uniform weights but measurably *worse* at large `N` (668,352 ns/op vs.
+`naive`'s 503,263 ns/op at `N=1,000,000`) — the extra `perm` indirection
 and second array it carries cost real cache pressure with no offsetting
 benefit when the sort order carries no information. For guaranteed
 logarithmic worst-case time regardless of skew, use [`binary`](../binary)
