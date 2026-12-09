@@ -1223,6 +1223,39 @@ const htmlTemplate = `<!DOCTYPE html>
             flex: 1;
             padding: 2.5rem;
             max-width: calc(100% - var(--sidebar-width));
+            min-width: 0;
+        }
+
+        /* Mobile/tablet sidebar toggle + backdrop (hidden on desktop) */
+        .sidebar-toggle {
+            display: none;
+            position: fixed;
+            top: 1.25rem;
+            left: 1.25rem;
+            z-index: 200;
+            width: 44px;
+            height: 44px;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-card);
+            border: 1px solid var(--border-glow);
+            border-radius: 10px;
+            color: var(--text-primary);
+            cursor: pointer;
+            box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.35);
+        }
+
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 8, 16, 0.65);
+            backdrop-filter: blur(2px);
+            z-index: 99;
+        }
+
+        .sidebar-overlay.active {
+            display: block;
         }
 
         header {
@@ -1230,6 +1263,8 @@ const htmlTemplate = `<!DOCTYPE html>
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
             border-bottom: 1px solid var(--border-glow);
             padding-bottom: 1.5rem;
         }
@@ -1418,6 +1453,61 @@ const htmlTemplate = `<!DOCTYPE html>
             }
             .analytics-layout.three-split {
                 grid-template-columns: 1fr 1fr 1fr;
+            }
+        }
+
+        /* Tablet and below: collapse the sidebar into an off-canvas drawer
+           toggled by .sidebar-toggle, since a fixed 280px rail leaves too
+           little width for content once the viewport itself is that
+           narrow. */
+        @media (max-width: 1024px) {
+            .sidebar {
+                transform: translateX(-100%);
+                transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .sidebar-toggle {
+                display: flex;
+            }
+
+            .main-content {
+                margin-left: 0;
+                max-width: 100%;
+                padding: 2rem 1.5rem;
+                padding-top: 4.5rem;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .main-content {
+                padding: 1.5rem 1rem;
+                padding-top: 4.25rem;
+            }
+
+            .header-title h1 {
+                font-size: 1.6rem;
+            }
+
+            .sys-specs {
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+
+            .summary-grid,
+            div[style*="grid-template-columns: repeat(auto-fit"] {
+                grid-template-columns: 1fr !important;
+            }
+
+            .filter-panel {
+                padding: 1rem;
+            }
+
+            .chart-box {
+                min-height: 320px;
             }
         }
 
@@ -1805,6 +1895,12 @@ const htmlTemplate = `<!DOCTYPE html>
     </style>
 </head>
 <body>
+    <!-- Mobile/tablet sidebar controls -->
+    <button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()" aria-label="Toggle navigation">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
     <!-- Navigation Sidebar -->
     <div class="sidebar">
         <div class="sidebar-brand">
@@ -4288,8 +4384,21 @@ const htmlTemplate = `<!DOCTYPE html>
         };
 
         // Switch Sidebar Tab View
+        function toggleSidebar() {
+            document.querySelector('.sidebar').classList.toggle('open');
+            document.getElementById('sidebarOverlay').classList.toggle('active');
+        }
+
+        function closeSidebar() {
+            document.querySelector('.sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+        }
+
         function switchView(viewName, element) {
             currentViewName = viewName;
+            // Close the off-canvas sidebar after navigating on mobile/tablet;
+            // a no-op on desktop where it's not off-canvas to begin with.
+            closeSidebar();
             // Update active navbar state
             const items = document.querySelectorAll('.nav-item');
             items.forEach(i => i.classList.remove('active'));
