@@ -335,7 +335,7 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 			}
 
 			// Parse metadata from benchmark name
-			parseBenchmarkMetadata(&res)
+			parseBenchmarkMetadata(&res, suite.Pkg)
 			results = append(results, res)
 		}
 	}
@@ -343,8 +343,35 @@ func parseBenchmarks(lines []string, suite *BenchmarkSuite) []BenchmarkResult {
 	return results
 }
 
-func parseBenchmarkMetadata(res *BenchmarkResult) {
+func parseBenchmarkMetadata(res *BenchmarkResult, pkg string) {
 	res.Params = make(map[string]string)
+
+	// BenchmarkRank/<Algorithm> is produced by both pkg/bitmap (a bitmap
+	// implementation's own Rank support, e.g. Dense/WAH/EWAH/Roaring) and
+	// pkg/bitvector/rank (a standalone rank structure over a generic
+	// Bitvector, e.g. Rank9/Poppy/Classic) - same literal benchmark func
+	// name (func BenchmarkRank), different packages, otherwise
+	// indistinguishable from res.Name alone. Route the latter to
+	// "Bitvector" (matching the dedicated Rank/Select handling further
+	// below, which renderBitvectorView's "Rank Operations" chart reads)
+	// before the shared "Bitmap" dispatch below claims every
+	// "BenchmarkRank/" name by prefix alone, which used to silently tag
+	// pkg/bitvector/rank's results as "Bitmap" and leave that chart empty.
+	if pkg == "github.com/mortzdk/go-synopsis/pkg/bitvector/rank" && strings.HasPrefix(res.Name, "BenchmarkRank/") {
+		res.Category = "Bitvector"
+		res.Type = "Rank"
+		res.Operation = "Rank"
+		res.Mode = "Standard"
+		slashParts := strings.Split(res.Name, "/")
+		if len(slashParts) >= 2 {
+			alg := slashParts[1]
+			if idx := strings.Index(alg, "-"); idx != -1 {
+				alg = alg[:idx]
+			}
+			res.Algorithm = alg
+		}
+		return
+	}
 
 	if strings.HasPrefix(res.Name, "BenchmarkAdd/") ||
 		strings.HasPrefix(res.Name, "BenchmarkContains/") ||
@@ -1464,6 +1491,24 @@ const htmlTemplate = `<!DOCTYPE html>
             box-shadow: 0 0 8px rgba(0, 240, 255, 0.15);
         }
 
+        .reset-btn {
+            background: hsla(230, 20%, 8%, 0.85);
+            border: 1px solid var(--accent-amber);
+            border-radius: 8px;
+            color: var(--accent-amber);
+            padding: 0.45rem 0.85rem;
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .reset-btn:hover {
+            background: var(--accent-amber);
+            color: hsla(230, 20%, 8%, 1);
+        }
+
         .search-input {
             min-width: 200px;
             cursor: text;
@@ -2145,7 +2190,10 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="SBF">Spectral Bloom Filter</option>
                         <option value="WavingSketch">WavingSketch</option>
                     </select>
-                    
+                    <select id="sketch-dist-select" class="select-input" onchange="onSketchFilterChange(this)">
+                        <!-- JS populated -->
+                    </select>
+
                     <!-- Dynamic mode filters -->
                     <div id="sketch-dyn-filters" style="display: flex; gap: 0.75rem;">
                         <select id="sketch-eps-select" class="select-input" onchange="onSketchFilterChange(this)">
@@ -2171,6 +2219,7 @@ const htmlTemplate = `<!DOCTYPE html>
                             <!-- JS populated -->
                         </select>
                     </div>
+                    <button type="button" class="reset-btn" onclick="resetSketchFilters()">Reset Filters</button>
                 </div>
             </div>
 
@@ -2226,7 +2275,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <div class="chart-header">
                             <div class="chart-title-area">
                                 <h3>Point Query Precision: AAE</h3>
-                                <p>Average Absolute Error (lower is better) on 100K loaded items</p>
+                                <p title="Mean of |estimate - true frequency| across every distinct item in the 100K-item loaded stream. Same units as the raw frequency count; lower is better.">Average Absolute Error: mean |estimate - true frequency| across all distinct items (lower is better) on 100K loaded items</p>
                             </div>
                         </div>
                         <div class="chart-container">
@@ -2238,7 +2287,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <div class="chart-header">
                             <div class="chart-title-area">
                                 <h3>Point Query Precision: ARE</h3>
-                                <p>Average Relative Error (lower is better) on 100K loaded items</p>
+                                <p title="Mean of |estimate - true frequency| / true frequency across every distinct item in the 100K-item loaded stream. Dimensionless (a fraction); lower is better.">Average Relative Error: mean |estimate - true frequency| / true frequency across all distinct items (lower is better) on 100K loaded items</p>
                             </div>
                         </div>
                         <div class="chart-container">
@@ -2264,8 +2313,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th>Parameters</th>
                                     <th data-sort="ns_op" data-table="sketch-rows" onclick="handleSort('sketch-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="qps" data-table="sketch-rows" onclick="handleSort('sketch-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="aae" data-table="sketch-rows" onclick="handleSort('sketch-rows','aae',this)" class="text-right">AAE<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="are" data-table="sketch-rows" onclick="handleSort('sketch-rows','are',this)" class="text-right">ARE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="aae" data-table="sketch-rows" onclick="handleSort('sketch-rows','aae',this)" class="text-right" title="Average Absolute Error: mean |estimate - true frequency| across every distinct item in the loaded stream (lower is better)">AAE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="are" data-table="sketch-rows" onclick="handleSort('sketch-rows','are',this)" class="text-right" title="Average Relative Error: mean |estimate - true frequency| / true frequency across every distinct item (lower is better)">ARE<span class="sort-arrow">▲</span></th>
                                     <th data-sort="space" data-table="sketch-rows" onclick="handleSort('sketch-rows','space',this)" class="text-right">Memory<span class="sort-arrow">▲</span></th>
                                     <th data-sort="allocs_op" data-table="sketch-rows" onclick="handleSort('sketch-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
@@ -2339,6 +2388,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <option value="Update">Update (Add)</option>
                         <option value="Query">Query (Estimate)</option>
                     </select>
+                    <button type="button" class="reset-btn" onclick="resetCardinalityFilters()">Reset Filters</button>
                 </div>
             </div>
 
@@ -2413,7 +2463,7 @@ const htmlTemplate = `<!DOCTYPE html>
                         <div class="chart-header">
                             <div class="chart-title-area">
                                 <h3>Estimation Accuracy: ARE</h3>
-                                <p>Average Relative Error (lower is better)</p>
+                                <p title="|estimated cardinality - true distinct count| / true distinct count for this benchmark run. Cardinality estimators return one aggregate number (not a per-item estimate), so unlike frequency sketches' AAE/ARE this isn't averaged across items.">Relative Error: |estimate - true distinct count| / true distinct count (lower is better)</p>
                             </div>
                         </div>
                         <div class="chart-container">
@@ -2438,8 +2488,8 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th>Parameters</th>
                                     <th data-sort="ns_op" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="qps" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="aae" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','aae',this)" class="text-right">AAE<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="are" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','are',this)" class="text-right">ARE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="aae" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','aae',this)" class="text-right" title="Absolute Error: |estimated cardinality - true distinct count| for this benchmark run (lower is better)">AAE<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="are" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','are',this)" class="text-right" title="Relative Error: |estimated cardinality - true distinct count| / true distinct count for this benchmark run (lower is better)">ARE<span class="sort-arrow">▲</span></th>
                                     <th data-sort="space" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','space',this)" class="text-right">Memory<span class="sort-arrow">▲</span></th>
                                     <th data-sort="allocs_op" data-table="cardinality-rows" onclick="handleSort('cardinality-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
@@ -2504,6 +2554,14 @@ const htmlTemplate = `<!DOCTYPE html>
                 </div>
             </div>
 
+            <!-- Sparse Recovery comparability caveat -->
+            <div class="card animate-slide stagger-2" style="border-left: 4px solid var(--accent-amber); margin-bottom: 1.5rem; padding: 1rem 1.25rem;">
+                <div style="font-weight: bold; color: var(--accent-amber); font-size: 0.85rem; text-transform: uppercase; margin-bottom: 0.35rem;">Sparse Recovery is not directly comparable here</div>
+                <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
+                    Every tracker on this page is sized by the same <span class="bounds-tag">k</span>, but <strong>Sparse Recovery's <span class="bounds-tag">k</span> means something different</strong>: it bounds the stream's <em>total</em> distinct non-zero item count (heavy or not), not a top-<span class="bounds-tag">k</span> slot count the way every other tracker's <span class="bounds-tag">k</span> does. On a stream with many more distinct items than <span class="bounds-tag">k</span> - as these benchmark distributions have - its recall degrades well below the other trackers' 100%, even for true heavy items, which is an artifact of this benchmark's stream shape exceeding what Sparse Recovery is designed for, not a defect in the algorithm. Its throughput/space numbers below are real, but a head-to-head "best" comparison against Hierarchical, Hierarchical Constant, or Group Testing at the same <span class="bounds-tag">k</span> is not apples-to-apples. See <span class="bounds-tag">pkg/heavyhitter/sparserecovery/README.md</span> and <span class="bounds-tag">docs/SELECTION_GUIDE.md</span> for the full explanation.
+                </div>
+            </div>
+
             <!-- Parameters Filter Panel -->
             <div class="filter-panel animate-slide stagger-2">
                 <div class="filter-title">
@@ -2535,6 +2593,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     <select id="hh-dist-select" class="select-input" onchange="onHHFilterChange()">
                         <!-- JS populated -->
                     </select>
+                    <button type="button" class="reset-btn" onclick="resetHHFilters()">Reset Filters</button>
                 </div>
             </div>
 
@@ -2603,9 +2662,9 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th data-sort="ns_op" data-table="hh-rows" onclick="handleSort('hh-rows','ns_op',this)" class="text-right">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="qps" data-table="hh-rows" onclick="handleSort('hh-rows','qps',this)" class="text-right">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="space" data-table="hh-rows" onclick="handleSort('hh-rows','space',this)" class="text-right">Memory Space<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="recall" data-table="hh-rows" onclick="handleSort('hh-rows','recall',this)" class="text-right">Recall %<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="false_pos" data-table="hh-rows" onclick="handleSort('hh-rows','false_pos',this)" class="text-right">False Positives<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="actual_err" data-table="hh-rows" onclick="handleSort('hh-rows','actual_err',this)" class="text-right">Actual Errors<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="recall" data-table="hh-rows" onclick="handleSort('hh-rows','recall',this)" class="text-right" title="Percentage of true heavy hitters (true frequency >= phi*N) that the tracker actually returned. 100% = found every true heavy hitter; higher is better.">Recall %<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="false_pos" data-table="hh-rows" onclick="handleSort('hh-rows','false_pos',this)" class="text-right" title="Count of returned items that are not true heavy hitters. Includes items in the (phi,eps)-approximation's allowed slack band (true frequency between (phi-eps)*N and phi*N), which the guarantee explicitly permits - not necessarily a defect.">False Positives<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="actual_err" data-table="hh-rows" onclick="handleSort('hh-rows','actual_err',this)" class="text-right" title="Count of false positives whose true frequency also falls below the (phi-eps)*N slack threshold - items the (phi,eps)-approximation guarantee says should never be returned. Should be 0 for a correct tracker; nonzero means a genuine guarantee violation, not allowed slack.">Actual Errors<span class="sort-arrow">▲</span></th>
                                     <th data-sort="allocs_op" data-table="hh-rows" onclick="handleSort('hh-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -2749,9 +2808,9 @@ const htmlTemplate = `<!DOCTYPE html>
                                     <th data-sort="ns_op" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','ns_op',this)">Speed (ns/op)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="qps" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','qps',this)">Throughput (ops/sec)<span class="sort-arrow">▲</span></th>
                                     <th data-sort="space" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','space',this)">Memory Space<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="recall" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','recall',this)" class="text-right">Recall %<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="false_pos" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','false_pos',this)" class="text-right">False Positives<span class="sort-arrow">▲</span></th>
-                                    <th data-sort="actual_err" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','actual_err',this)" class="text-right">Actual Errors<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="recall" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','recall',this)" class="text-right" title="Percentage of true heavy hitters (true frequency >= phi*N) that the tracker actually returned. 100% = found every true heavy hitter; higher is better.">Recall %<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="false_pos" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','false_pos',this)" class="text-right" title="Count of returned items that are not true heavy hitters. Includes items in the (phi,eps)-approximation's allowed slack band (true frequency between (phi-eps)*N and phi*N), which the guarantee explicitly permits - not necessarily a defect.">False Positives<span class="sort-arrow">▲</span></th>
+                                    <th data-sort="actual_err" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','actual_err',this)" class="text-right" title="Count of false positives whose true frequency also falls below the (phi-eps)*N slack threshold - items the (phi,eps)-approximation guarantee says should never be returned. Should be 0 for a correct tracker; nonzero means a genuine guarantee violation, not allowed slack.">Actual Errors<span class="sort-arrow">▲</span></th>
                                     <th data-sort="allocs_op" data-table="cashregisterhh-rows" onclick="handleSort('cashregisterhh-rows','allocs_op',this)" class="text-right">Allocs/Op<span class="sort-arrow">▲</span></th>
                                     <th>Time Bound</th>
                                     <th>Space Bound</th>
@@ -4368,6 +4427,85 @@ const htmlTemplate = `<!DOCTYPE html>
             });
         }
 
+        // One left-to-right pass over an ordered list of selects: each select's
+        // option list is narrowed to only the values reachable in pool given
+        // every EARLIER select's current choice (not the other way around), so a
+        // panel reads as a fixed top-to-bottom hierarchy instead of needing an
+        // all-pairs consistency pass. If a select's current value is no longer
+        // reachable it jumps to the first value that is, and pool itself is
+        // narrowed by that select's (possibly just-updated) value before moving
+        // on to the next one.
+        function cascadeFilterOptions(pool, selects) {
+            selects.forEach(sel => {
+                const el = document.getElementById(sel.id);
+                if (!el) return;
+                const values = Array.from(new Set(pool.map(sel.get).filter(v => v !== undefined && v !== null && v !== '')))
+                    .sort((a, b) => {
+                        const na = parseFloat(a), nb = parseFloat(b);
+                        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+                        return String(a).localeCompare(String(b));
+                    });
+                const currentValue = el.value;
+                el.innerHTML = '';
+                values.forEach(v => {
+                    const opt = document.createElement('option');
+                    opt.value = v;
+                    opt.textContent = sel.label(v);
+                    el.appendChild(opt);
+                });
+                el.value = values.includes(currentValue) ? currentValue : (values[0] || '');
+                pool = pool.filter(r => sel.get(r) === el.value);
+            });
+        }
+
+        function applyHHCascade() {
+            const pool = BENCHMARK_DATA.filter(r => r.category === 'HeavyHitter');
+            cascadeFilterOptions(pool, [
+                { id: 'hh-phi-select', get: r => r.params && r.params.phi, label: v => 'Threshold (phi): ' + v },
+                { id: 'hh-eps-select', get: r => r.params && r.params.eps, label: v => 'Target Error (eps): ' + v },
+                { id: 'hh-delta-select', get: r => r.params && r.params.delta, label: v => 'Delta: ' + v },
+                { id: 'hh-base-select', get: r => r.params && r.params.base, label: v => 'Sketch Base (b): ' + v },
+                { id: 'hh-gran-select', get: r => r.params && r.params.gran, label: v => {
+                    const k = Math.pow(2, parseInt(v));
+                    return 'Branch factor (k): ' + k + ' (gran=' + v + ')';
+                } },
+                { id: 'hh-uni-select', get: r => r.params && r.params.uni, label: v => {
+                    const num = parseInt(v);
+                    let label = v;
+                    if (num === 1048576) label = '2^20 (1,048,576)';
+                    else if (num === 4194304) label = '2^22 (4,194,304)';
+                    else if (num === 16777216) label = '2^24 (16,777,216)';
+                    else if (num === 67108864) label = '2^26 (67,108,864)';
+                    else if (num === 1024) label = '2^10 (1,024)';
+                    return 'Universe size: ' + label;
+                } },
+                { id: 'hh-dist-select', get: r => r.params && r.params.distribution, label: v => 'Distribution: ' + v }
+            ]);
+        }
+
+        function applySketchCascade() {
+            // Only eps/delta/dist are narrowed here: renderSketchView() never
+            // actually reads sketch-base-select/width/depth/fixed-base - they're
+            // populated but dead for filtering purposes in both modes - so
+            // cascading them would narrow options the render path ignores anyway.
+            const mode = document.getElementById('sketch-mode-select').value;
+            const type = document.getElementById('sketch-type-select').value;
+            const pool = BENCHMARK_DATA.filter(r => r.category === 'Sketch' && r.mode === mode && (type === 'All' || r.type === type));
+            cascadeFilterOptions(pool, [
+                { id: 'sketch-eps-select', get: r => r.params && r.params.eps, label: v => 'Epsilon (eps): ' + v },
+                { id: 'sketch-delta-select', get: r => r.params && r.params.delta, label: v => 'Delta: ' + v },
+                { id: 'sketch-dist-select', get: r => r.params && r.params.dist, label: v => 'Distribution: ' + v }
+            ]);
+        }
+
+        function applyCardinalityCascade() {
+            const pool = BENCHMARK_DATA.filter(r => r.category === 'Cardinality');
+            cascadeFilterOptions(pool, [
+                { id: 'cardinality-precision-select', get: r => r.params && r.params.precision, label: v => v + ' Precision' },
+                { id: 'cardinality-dist-select', get: r => r.params && r.params.dist, label: v => v + ' Distribution' }
+            ]);
+        }
+
         function populateSketchDropdowns() {
             // Dynamic mode uniques
             const epsVals = getUniqueValues('Sketch', 'eps');
@@ -4386,6 +4524,8 @@ const htmlTemplate = `<!DOCTYPE html>
             // Fixed mode uniques
             const widths = getUniqueValues('Sketch', 'width');
             const depths = getUniqueValues('Sketch', 'depth');
+
+            const dists = getUniqueValues('Sketch', 'dist');
 
             // Populate HTML selectors
             const epsSelect = document.getElementById('sketch-eps-select');
@@ -4411,7 +4551,11 @@ const htmlTemplate = `<!DOCTYPE html>
             const fixBaseSelect = document.getElementById('sketch-fixed-base-select');
             fixBaseSelect.innerHTML = '';
             baseVals.forEach(v => fixBaseSelect.innerHTML += '<option value="' + v + '">Base (b): ' + v + '</option>');
-            
+
+            const distSelect = document.getElementById('sketch-dist-select');
+            distSelect.innerHTML = '';
+            dists.forEach(v => distSelect.innerHTML += '<option value="' + v + '">Distribution: ' + v + '</option>');
+
             // Find first valid configuration matching sketch data and pre-select
             preselectValidCombination('Sketch');
         }
@@ -4424,6 +4568,7 @@ const htmlTemplate = `<!DOCTYPE html>
                     if (first.params) {
                         if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
                         if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
+                        if (first.params.dist) document.getElementById('sketch-dist-select').value = first.params.dist;
                         const firstBase = first.params.base || first.params.k;
                         if (firstBase) document.getElementById('sketch-base-select').value = firstBase;
                     }
@@ -4687,18 +4832,36 @@ const htmlTemplate = `<!DOCTYPE html>
                         succinctFilter: r => r.algorithm !== 'Zobrist' && r.algorithm !== 'Tabulation'
                     },
                     {
+                        // Count-Min gives an L1-norm guarantee; Count-Sketch is the
+                        // sign-based, median-estimated variant giving an unbiased
+                        // L2-norm guarantee instead (see pkg/frequency/README.md).
                         name: 'Frequency Estimation (frequency)',
                         category: 'Sketch',
                         color: 'emerald',
+                        bestLabel: 'Best L1, Min (Count-Min)',
+                        succinctLabel: 'Best L2 (Count-Sketch)',
                         bestFilter: r => r.type === 'CountMin',
-                        succinctFilter: r => r.type === 'CountMedian'
+                        succinctFilter: r => r.type === 'CountSketch'
                     },
                     {
+                        // Turnstile HHH has four benchmarked variants: Hierarchical
+                        // (baseline, a full sketch per tree level),
+                        // HierarchicalConstant (Hovmand & Nygaard 2016 + Larsen et
+                        // al.'s constant-sized-sketch-per-level optimization),
+                        // HierarchicalGroupTesting, and HierarchicalSparseRecovery.
+                        // The first three share the same phi/eps/delta turnstile
+                        // model and are directly comparable. SparseRecovery is
+                        // deliberately excluded from both filters below: its k
+                        // bounds the stream's *total* distinct-item count, not a
+                        // top-k slot count the way every sibling tracker's k does
+                        // (see pkg/heavyhitter/sparserecovery/README.md and
+                        // docs/SELECTION_GUIDE.md), so its numbers at the same k
+                        // are not a fair head-to-head comparison here.
                         name: 'Turn-stile Heavy Hitters',
                         category: 'HeavyHitter',
                         color: 'magenta',
-                        bestFilter: r => r.type === 'Hierarchical',
-                        succinctFilter: r => r.type === 'HierarchicalConstant' || r.type === 'HierarchicalConstantMin'
+                        bestFilter: r => r.type === 'Hierarchical' || r.type === 'HierarchicalConstant' || r.type === 'HierarchicalGroupTesting',
+                        succinctFilter: r => r.type === 'HierarchicalConstant'
                     },
                     {
                         name: 'Cash Register Heavy Hitters',
@@ -4727,6 +4890,76 @@ const htmlTemplate = `<!DOCTYPE html>
                         color: 'emerald',
                         bestFilter: r => r.algorithm === 'Vose' || r.algorithm === 'Walkers' || r.algorithm === 'FiveTable',
                         succinctFilter: r => r.algorithm === 'Succinct' || r.algorithm === 'Nonsystematic'
+                    },
+                    {
+                        // README's own "Default Choice" vs "Ultra-Constrained
+                        // Memory" guidance (pkg/cardinality/README.md).
+                        name: 'Distinct Count (cardinality)',
+                        category: 'Cardinality',
+                        color: 'amber',
+                        bestLabel: 'Default Choice (HyperLogLog)',
+                        succinctLabel: 'Ultra-Constrained Memory (HyperBitBit)',
+                        bestFilter: r => r.algorithm === 'HyperLogLog' || r.algorithm === 'HyperLogLogPlusPlus',
+                        succinctFilter: r => r.algorithm === 'HyperBitBit'
+                    },
+                    {
+                        // README's own "Default Option" vs "Historical
+                        // Archive/Cold Storage" guidance (pkg/bitmap/README.md).
+                        // Restricted to one operation (Add/Sequential) since
+                        // Bitmap's benchmarks span several incomparable
+                        // operations (Add, Contains, Union, Rank, Select, ...)
+                        // that a single ns_op-minimum can't fairly compare.
+                        name: 'Bitmap Collections (bitmap)',
+                        category: 'Bitmap',
+                        color: 'cyan',
+                        bestLabel: 'Default Option (Roaring)',
+                        succinctLabel: 'Cold Storage (WAH/EWAH)',
+                        bestFilter: r => r.algorithm === 'Roaring' && r.operation === 'Add (Sequential)',
+                        succinctFilter: r => (r.algorithm === 'WAH' || r.algorithm === 'EWAH') && r.operation === 'Add (Sequential)'
+                    },
+                    {
+                        // Subset/Reservoir/Online Reservoir have no documented
+                        // "succinct family" the way Cardinality/Bitmap/Sampling
+                        // do - their algorithms differ by approach (tree, alias,
+                        // rejection, ...), not by a memory-footprint axis. So
+                        // "succinct" here is defined generically from the actual
+                        // recorded Space (succinctMetric), not a curated name
+                        // list, to avoid asserting a distinction the docs don't
+                        // make.
+                        name: 'Subset Sampling (subset)',
+                        category: 'Subset',
+                        color: 'magenta',
+                        succinctLabel: 'Most Memory-Efficient',
+                        succinctMetric: 'space',
+                        bestFilter: r => true,
+                        succinctFilter: r => true
+                    },
+                    {
+                        name: 'Reservoir Sampling (reservoir)',
+                        category: 'Reservoir',
+                        color: 'indigo',
+                        succinctLabel: 'Most Memory-Efficient',
+                        succinctMetric: 'space',
+                        bestFilter: r => true,
+                        succinctFilter: r => true
+                    },
+                    {
+                        name: 'Online Reservoir (Unweighted)',
+                        category: 'OnlineReservoir',
+                        color: 'rose',
+                        succinctLabel: 'Most Memory-Efficient',
+                        succinctMetric: 'space',
+                        bestFilter: r => r.type === 'OnlineUnweighted',
+                        succinctFilter: r => r.type === 'OnlineUnweighted'
+                    },
+                    {
+                        name: 'Online Reservoir (Weighted)',
+                        category: 'OnlineReservoir',
+                        color: 'amber',
+                        succinctLabel: 'Most Memory-Efficient',
+                        succinctMetric: 'space',
+                        bestFilter: r => r.type === 'OnlineWeighted',
+                        succinctFilter: r => r.type === 'OnlineWeighted'
                     }
                 ];
 
@@ -4800,10 +5033,72 @@ const htmlTemplate = `<!DOCTYPE html>
                     }
 
                     const bestList = list.filter(pkg.bestFilter);
-                    const best = bestList.length > 0 ? bestList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, bestList[0]) : null;
-
                     const succinctList = list.filter(pkg.succinctFilter);
-                    const succinct = succinctList.length > 0 ? succinctList.reduce((min, cur) => cur.ns_op < min.ns_op ? cur : min, succinctList[0]) : null;
+
+                    // Categories like Sketch/HeavyHitter/ComparableHH benchmark both
+                    // Update and Query for every algorithm. A single ns_op-minimum
+                    // across both silently hid whichever operation is slower
+                    // (almost always Update, since point queries are typically much
+                    // faster) - so when a category genuinely has both, show both
+                    // instead of mixing them into one number.
+                    const hasUpdateQuery = list.some(r => r.operation === 'Update') && list.some(r => r.operation === 'Query');
+
+                    // metric defaults to 'ns_op' (speed); packages with no
+                    // documented "succinct family" (Subset/Reservoir/Online
+                    // Reservoir) instead pick their succinct slot by actual
+                    // recorded Space, via pkg.succinctMetric - see those entries
+                    // in summaryPackages above for why.
+                    function pickBestByOp(l, op, metric) {
+                        metric = metric || 'ns_op';
+                        const filtered = l.filter(r => r.operation === op);
+                        return filtered.length > 0 ? filtered.reduce((min, cur) => cur[metric] < min[metric] ? cur : min, filtered[0]) : null;
+                    }
+                    function pickBestAny(l, metric) {
+                        metric = metric || 'ns_op';
+                        return l.length > 0 ? l.reduce((min, cur) => cur[metric] < min[metric] ? cur : min, l[0]) : null;
+                    }
+                    function formatPkgEntry(r) {
+                        if (!r) return { name: 'N/A', speed: '-', qps: '-' };
+                        return {
+                            name: r.algorithm + (r.type !== r.category && r.type !== r.algorithm ? ' ' + r.type : ''),
+                            speed: r.ns_op.toFixed(1) + ' ns/op',
+                            qps: (r.qps / 1e6).toFixed(2) + 'M ops/sec'
+                        };
+                    }
+                    function buildPkgBlock(label, entries, nameColor, qpsColor, isFirst) {
+                        let rows = '';
+                        entries.forEach(e => {
+                            const fmt = formatPkgEntry(e.record);
+                            const displayName = e.opLabel ? fmt.name + ' (' + e.opLabel + ')' : fmt.name;
+                            rows +=
+                                '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                                    '<span style="font-weight: bold; color: ' + nameColor + '; font-size: 0.85rem;">' + displayName + '</span>' +
+                                    '<span class="bounds-tag" style="color: ' + qpsColor + ';">' + fmt.speed + '</span>' +
+                                '</div>' +
+                                '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + fmt.qps + '</div>';
+                        });
+                        return '<div style="display: flex; flex-direction: column; gap: 0.4rem;' + (isFirst ? '' : ' border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 0.5rem;') + '">' +
+                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">' + label + '</div>' +
+                            rows +
+                            '</div>';
+                    }
+
+                    const succinctMetric = pkg.succinctMetric || 'ns_op';
+
+                    let bestEntries, succinctEntries;
+                    if (hasUpdateQuery) {
+                        bestEntries = [
+                            { opLabel: 'Update', record: pickBestByOp(bestList, 'Update') },
+                            { opLabel: 'Query', record: pickBestByOp(bestList, 'Query') }
+                        ];
+                        succinctEntries = [
+                            { opLabel: 'Update', record: pickBestByOp(succinctList, 'Update', succinctMetric) },
+                            { opLabel: 'Query', record: pickBestByOp(succinctList, 'Query', succinctMetric) }
+                        ];
+                    } else {
+                        bestEntries = [{ opLabel: null, record: pickBestAny(bestList) }];
+                        succinctEntries = [{ opLabel: null, record: pickBestAny(succinctList, succinctMetric) }];
+                    }
 
                     const card = document.createElement('div');
                     card.className = 'card';
@@ -4814,42 +5109,16 @@ const htmlTemplate = `<!DOCTYPE html>
                     card.style.flexDirection = 'column';
                     card.style.gap = '0.75rem';
 
-                    let bestName = best ? best.algorithm + (best.type !== best.category && best.type !== best.algorithm ? ' ' + best.type : '') : 'N/A';
-                    let bestSpeed = best ? best.ns_op.toFixed(1) + ' ns/op' : '-';
-                    let bestQps = best ? (best.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
+                    const bestLabel = pkg.bestLabel || 'Best Performing';
+                    const succinctLabel = pkg.succinctLabel || 'Best Succinct Alternative';
 
-                    let succinctName = succinct ? succinct.algorithm + (succinct.type !== succinct.category && succinct.type !== succinct.algorithm ? ' ' + succinct.type : '') : 'N/A';
-                    let succinctSpeed = succinct ? succinct.ns_op.toFixed(1) + ' ns/op' : '-';
-                    let succinctQps = succinct ? (succinct.qps / 1e6).toFixed(2) + 'M ops/sec' : '-';
-
-                    let bestLabel = 'Best Performing';
-                    let succinctLabel = 'Best Succinct Alternative';
-                    if (pkg.category === 'Sketch') {
-                        bestLabel = 'Best L1 (Count-Min)';
-                        succinctLabel = 'Best L2 (Count-Median)';
-                    }
-
-                    card.innerHTML = 
+                    card.innerHTML =
                         '<div style="font-weight: bold; color: var(--text-primary); font-size: 0.95rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center;">' +
                             '<span>' + pkg.name + '</span>' +
                             '<span class="pill-tag pill-' + pkg.color + '" style="font-size: 0.7rem;">' + pkg.category.toLowerCase() + '</span>' +
                         '</div>' +
-                        '<div style="display: flex; flex-direction: column; gap: 0.4rem;">' +
-                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">' + bestLabel + '</div>' +
-                            '<div style="display: flex; justify-content: space-between; align-items: center;">' +
-                                '<span style="font-weight: bold; color: var(--accent-amber); font-size: 0.85rem;">' + bestName + '</span>' +
-                                '<span class="bounds-tag" style="color: var(--accent-cyan);">' + bestSpeed + '</span>' +
-                            '</div>' +
-                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + bestQps + '</div>' +
-                        '</div>' +
-                        '<div style="display: flex; flex-direction: column; gap: 0.4rem; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 0.5rem;">' +
-                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">' + succinctLabel + '</div>' +
-                            '<div style="display: flex; justify-content: space-between; align-items: center;">' +
-                                '<span style="font-weight: bold; color: var(--accent-indigo); font-size: 0.85rem;">' + succinctName + '</span>' +
-                                '<span class="bounds-tag" style="color: var(--accent-emerald);">' + succinctSpeed + '</span>' +
-                            '</div>' +
-                            '<div style="font-size: 0.75rem; color: var(--text-secondary); text-align: right;">' + succinctQps + '</div>' +
-                        '</div>';
+                        buildPkgBlock(bestLabel, bestEntries, 'var(--accent-amber)', 'var(--accent-cyan)', true) +
+                        buildPkgBlock(succinctLabel, succinctEntries, 'var(--accent-indigo)', 'var(--accent-emerald)', false);
                     gridBody.appendChild(card);
                 });
             }
@@ -5850,34 +6119,20 @@ const htmlTemplate = `<!DOCTYPE html>
             if (dynFilters) dynFilters.style.display = 'flex';
             if (fixedFilters) fixedFilters.style.display = 'none';
 
-            // If the change came from the type selector or mode selector, auto-select a valid param combination
-            if (el && (el.id === 'sketch-type-select' || el.id === 'sketch-mode-select')) {
-                const type = document.getElementById('sketch-type-select').value;
-                autoSelectValidParams(type, mode);
-            }
+            // Narrow eps/delta's option lists (and jump either off a now-unreachable
+            // value) to whatever mode+type+earlier-select combination is now
+            // selected, whether this change came from mode/type or from eps/delta
+            // directly - a change anywhere in the panel can orphan a later select.
+            applySketchCascade();
 
             renderSketchView();
         }
 
-        function autoSelectValidParams(type, mode) {
-            // Find the first benchmark that matches category='Sketch', type=type (if not 'All'), and mode=mode
-            const matches = BENCHMARK_DATA.filter(r => {
-                return r.category === 'Sketch' && 
-                       r.mode === mode && 
-                       (type === 'All' || r.type === type);
-            });
-
-            if (matches.length > 0) {
-                const first = matches[0];
-                if (first.params) {
-                    if (first.params.eps) document.getElementById('sketch-eps-select').value = first.params.eps;
-                    if (first.params.delta) document.getElementById('sketch-delta-select').value = first.params.delta;
-                    const firstBase = first.params.base || first.params.k;
-                    if (firstBase && document.getElementById('sketch-base-select')) {
-                        document.getElementById('sketch-base-select').value = firstBase;
-                    }
-                }
-            }
+        function resetSketchFilters() {
+            document.getElementById('sketch-mode-select').value = 'Dynamic';
+            document.getElementById('sketch-type-select').value = 'All';
+            populateSketchDropdowns();
+            onSketchFilterChange(null);
         }
 
         function renderSketchView() {
@@ -5888,15 +6143,18 @@ const htmlTemplate = `<!DOCTYPE html>
             
             const eps = document.getElementById('sketch-eps-select').value;
             const delta = document.getElementById('sketch-delta-select').value;
+            const distSelect = document.getElementById('sketch-dist-select');
+            const dist = distSelect ? distSelect.value : '';
 
             const matching = BENCHMARK_DATA.filter(r => {
                 const typeMatch = (selectedType === 'All') ? true : (r.type === selectedType);
-                return r.category === 'Sketch' && 
-                       r.mode === mode && 
+                return r.category === 'Sketch' &&
+                       r.mode === mode &&
                        typeMatch &&
-                       r.params && 
-                       r.params.eps === eps && 
-                       r.params.delta === delta;
+                       r.params &&
+                       r.params.eps === eps &&
+                       r.params.delta === delta &&
+                       r.params.dist === dist;
             });
 
             const emptyState = document.getElementById('sketch-empty-state');
@@ -6253,6 +6511,12 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Cardinality Controller
         function onCardinalityFilterChange() {
+            applyCardinalityCascade();
+            renderCardinalityView();
+        }
+
+        function resetCardinalityFilters() {
+            populateCardinalityDropdowns();
             renderCardinalityView();
         }
 
@@ -6425,6 +6689,12 @@ const htmlTemplate = `<!DOCTYPE html>
 
         // Heavy Hitters Controller
         function onHHFilterChange() {
+            applyHHCascade();
+            renderHeavyHitterView();
+        }
+
+        function resetHHFilters() {
+            populateHHDropdowns();
             renderHeavyHitterView();
         }
 
@@ -7313,10 +7583,21 @@ const htmlTemplate = `<!DOCTYPE html>
                 const spaceVal = r.space || (r.params && r.params.space ? parseInt(r.params.space, 10) : r.bytes_op);
                 const formattedSpace = spaceVal >= 1024 ? (spaceVal / 1024).toFixed(1) + ' KB' : spaceVal + ' B';
                 const bounds = getComplexityBounds('Sampling', r.type, r.algorithm, r.operation);
-                const modelType = (r.type === 'Additive' || r.type === 'Quantized') ? 'Approximate' : 'Exact';
+                // Quantized is Vose's alias method with fixed-point construction
+                // arithmetic instead of float64 - it is still an exact sampler
+                // (see pkg/sampling/solitaire/quantized/README.md), unlike Additive,
+                // which quantizes the distribution itself into a bounded-error table.
+                const modelType = (r.type === 'Additive') ? 'Approximate' : 'Exact';
                 const modelClass = modelType === 'Exact' ? 'pill-emerald' : 'pill-amber';
-                const catType = (r.type === 'Systematic' || r.type === 'Succinct') ? 'Systematic' : 'Non-Systematic';
-                const catClass = catType === 'Systematic' ? 'pill-indigo' : 'pill-cyan';
+                // "Systematic"/"Non-Systematic" is Bringmann & Larsen's (2013) own
+                // terminology and applies only to Systematic, Succinct and
+                // Nonsystematic (see pkg/sampling/solitaire/README.md#concepts) -
+                // every other sampler here (Walkers, Vose, Quantized, GuideTable,
+                // FiveTable, Binary, Venkatraman, Naive, Additive) predates that
+                // paper and isn't part of either category.
+                const catType = (r.type === 'Systematic' || r.type === 'Succinct') ? 'Systematic'
+                    : (r.type === 'Nonsystematic') ? 'Non-Systematic' : 'N/A';
+                const catClass = catType === 'Systematic' ? 'pill-indigo' : catType === 'Non-Systematic' ? 'pill-cyan' : '';
                 const formattedMaxErr = r.max_err !== undefined && r.max_err >= 0
                     ? r.max_err.toFixed(6)
                     : '-';
@@ -7693,17 +7974,23 @@ const htmlTemplate = `<!DOCTYPE html>
         // Standard Options for Chart.js
         function getStandardOptions(yTitle) {
             const scale = document.getElementById('global-scale-select')?.value || 'linear';
+            // Chart.js draws legend/title text on a <canvas> via the Canvas 2D
+            // API's fillStyle, which does not resolve CSS custom properties like
+            // var(--text-secondary) - only literal color values. An unresolved
+            // fillStyle silently falls back to black, so these use
+            // --text-secondary's literal value instead (kept in sync with the
+            // :root declaration above) rather than the var() reference.
             return {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
                     legend: {
                         position: 'top',
-                        labels: { color: 'var(--text-secondary)', font: { family: 'Outfit', size: 11 } }
+                        labels: { color: 'hsl(230, 12%, 78%)', font: { family: 'Outfit', size: 11 } }
                     },
                     tooltip: {
                         backgroundColor: 'rgba(9, 10, 16, 0.95)',
-                        borderColor: 'var(--border-glow)',
+                        borderColor: 'hsla(230, 20%, 20%, 0.35)',
                         borderWidth: 1,
                         titleColor: '#fff',
                         bodyColor: '#f1f3f9',
@@ -7741,7 +8028,7 @@ const htmlTemplate = `<!DOCTYPE html>
                                 return null;
                             }
                         },
-                        title: { display: !!yTitle, text: yTitle, color: 'var(--text-secondary)', font: { family: 'Outfit', size: 11 } }
+                        title: { display: !!yTitle, text: yTitle, color: 'hsl(230, 12%, 78%)', font: { family: 'Outfit', size: 11 } }
                     }
                 }
             };
