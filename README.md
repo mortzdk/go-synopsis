@@ -124,7 +124,9 @@ func main() {
 
 ## Benchmarking and Visualization
 
-Synopsis includes a visual dashboard for performance analysis, covering every package above (including per-distribution views for heavy hitter benchmarks and optional PMU hardware-counter metrics). To execute the benchmark suite and generate the interactive report, run:
+Synopsis includes a visual dashboard for performance analysis, covering every package above (including per-distribution views for heavy hitter benchmarks and optional PMU hardware-counter metrics). A snapshot from the last `make report` run is published at **[mortzdk.github.io/go-synopsis](https://mortzdk.github.io/go-synopsis/)** — it reflects whatever was last committed, not live, per-commit numbers.
+
+To execute the benchmark suite and generate the interactive report yourself, run:
 
 ```bash
 make report
