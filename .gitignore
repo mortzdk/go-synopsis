@@ -52,3 +52,13 @@ tags
 
 # Ignore log files
 *.log
+
+# Third-party research papers kept locally for reference (per AGENTS.md's
+# "Research-First Implementation" workflow) but not redistributed from this
+# public repo, since most are copyrighted by their publisher (ACM, Elsevier,
+# Springer, SIAM, or arXiv without a Creative Commons license) and
+# papers/REFERENCES.md already links every one at its original source.
+# Papers we're actually a co-author on are the explicit exceptions below.
+papers/*.pdf
+!papers/thesis.pdf
+!papers/reservoir_sampling_non_streaming_poster.pdf

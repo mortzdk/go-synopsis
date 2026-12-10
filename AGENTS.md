@@ -10,7 +10,7 @@ Synopsis is a high-performance library for streaming algorithms and probabilisti
 
 ### 1. Research-First Implementation
 - Every new algorithm or hash function **must** be linked to its original research paper.
-- Store relevant papers in the `papers/` directory.
+- Store relevant papers locally in the `papers/` directory for reference, but do not commit the PDF unless we hold the rights to redistribute it (e.g. we're a co-author, or it's published under a license like CC BY that permits it, listed in `.gitignore`'s exceptions). This repo is public, and most publisher/arXiv-without-CC papers are not ours to redistribute. Link the paper at its original source in `papers/REFERENCES.md` regardless — every entry needs a real **Paper** link whether or not its PDF is committed.
 - Update `papers/REFERENCES.md` with every new addition, including the paper title, authors, year, and a brief note on its universality or error bounds.
 
 ### 2. Performance & Memory
